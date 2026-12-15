@@ -62,8 +62,7 @@ Changed since this agent's last read of window 101 (~ changed, * new, - gone); E
   Window: an index not listed names an Element with the same line as before,
   `~` one whose line changed (the old line in `(was: ...)`), `*` one past
   your last read's end, `-` one no Element has now (an Action on it fails as
-  stale, nothing sent). `No change since ...` means nothing changed: wait
-  (`wait <window> text ...`) if the effect comes later.
+  stale, nothing sent). `No change since ...` means no line changed yet.
 - It prints the whole State instead, with a `Note:`, when you had no earlier
   read or when an Element inserted or removed in the middle moved indexes
   (the diff would not be shorter). Use its indexes as printed.
@@ -87,22 +86,30 @@ Changed since this agent's last read of window 101 (~ changed, * new, - gone); E
 - A failed Action prints no observation. A Batch observes after its last
   step, failed steps included. A read that fails is a `Note:`; the Action's
   own result stands.
-- On a Page (a browser Window or a Tab), the read first waits up to 1 s for
-  the Page to settle: no DOM change for 110 ms and no request finishing for
-  280 ms. A late render or a route change then shows in the read. A Page
-  still changing after 1 s is read anyway, with `Note: the Page had not
-  settled after 1s (its DOM kept changing), ...`: wait for what you need
-  (`wait <window> selector ...`, `text ...`, `idle`) and read again. A
-  request slower than 280 ms is not waited for.
-- To read again with no Action, after a `wait` or something the user did,
+- Read immediately. `--observe` and the first `get-window-state` within
+  1.5 s of your Action check for about 300 ms of quiet, up to 1.5 s.
+  A Page Action's own check counts. A busy target gets a note, not a retry.
+- To read again after something the user did,
   `winuse get-window-state <window> --diff` prints the same diff, under the
   same rules and budgets (not with `--root` or `--skeleton`, which read part
   of the Window). It is a Batch step too: `... then get-window-state --diff`.
 
 ## Wait for a change
 
-When an Action starts something slow, wait for its effect instead of
-reading the Window State over and over:
+Start with a full `get-window-state`. For slow work use `wait 101 change`
+or `batch 101 click name:Save then wait change --until text Saved`.
+It checks immediately against your latest read (`--observe` counts), then
+returns the diff after 300 ms without another line change (`--quiet 600`
+sets 600 ms). Use the resulting indexes as for `--diff`.
+
+Quiet can be a pause in a reply. Prefer a new completion marker. If you
+saw Stop for this reply, try `wait 101 change --until name:Stop gone
+--timeout 90`. Use `name:` or `id:`, not a moving index. `--until text`
+looks in Element names, descriptions and values, including on Pages.
+A timeout says no change, still changing or condition unmet. A changed
+timeout still prints its last complete diff. A closed Window fails.
+
+For a condition alone, without replacing your Window State:
 
 ```
 winuse wait window "Save As"                   # a Window of that App, or whose title holds the text, shows: prints its line
@@ -110,7 +117,6 @@ winuse wait window "Save As" --gone            # no such Window is left
 winuse wait <window> text <text>               # the text shows in the Window
 winuse wait <window> text <text> --gone        # no Element (or no Page text) holds it any more
 winuse wait <window> <ref> enabled             # also disabled, gone, value <v>, checked, unchecked, expanded, collapsed
-winuse wait 500                                # a plain pause, in milliseconds (at most 300000)
 ```
 
 Put an Action and the `wait` that checks it in one Batch, one call
@@ -130,8 +136,6 @@ instead of two: `batch 101 click name:Save then wait text Saved`.
   as it is, its line breaks included: wait for one line of it.
   `value <v>` treats LF, CRLF and CR alike, as `set-value` does (Notepad
   stores CR only); otherwise it compares exactly.
-- A wait only reads: it does not renumber your indexes, and an Action can
-  run meanwhile.
 - You need no wait for a short one. An Action refused because its Element
   is disabled, a modal dialog blocks its Window, or its `name:`/`id:`
   matches nothing yet waits up to 1.8 s on its own, without holding up

@@ -301,10 +301,13 @@ func batch(commands map[string]Command, s Services) Command {
 			if bt := tabTargetOf(ctx); err == nil && bt != nil && st.kind == "get-window-state" {
 				out, err = s.tabWindowState(ctx, bt, st.args) // the Tab's read, as standalone (tabtarget.go)
 			} else if err == nil {
-				out, err = st.cmd(ctx, st.args)
+				out, err = s.runMeasured(ctx, st.w.ID, st.kind, st.cmd, st.args)
 			}
 			if next {
 				steps[i+1].w, opened = s.openedByStep(ctx, esc, i+1, err, before, listed)
+			}
+			if err != nil && err.Out != "" {
+				lines.WriteString(stepLines(i+1, st.label(), err.Out))
 			}
 			if err != nil && (a.StopOnError || err.Exit == protocol.ExitEsc) {
 				return stop(&Error{

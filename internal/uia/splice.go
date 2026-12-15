@@ -39,7 +39,7 @@ var ErrSuperseded = errors.New("the Window was read again meanwhile")
 func (c *Client) SplicePage(ctx context.Context, hwnd uint64, base, merged []wstate.Element, from []int, origins map[int]any, pagePartial bool) error {
 	var jobErr error
 	err := c.RunFor(ctx, hwnd, func(w *worker, r *run) {
-		jobErr = c.store.splice(storeAgent(ctx), hwnd, base, merged, from, origins, pagePartial)
+		jobErr = c.readStore(ctx).splice(storeAgent(ctx), hwnd, base, merged, from, origins, pagePartial)
 	})
 	if err != nil {
 		return err

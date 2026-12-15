@@ -719,14 +719,22 @@ var BatchStepKinds = append(append([]string{
 // observe): they take no Headed or Posted flag of their own.
 var BatchReadSteps = []string{"get-window-state", "find"}
 
+// Settle reports the observed quiet interval's outcome and elapsed time.
+type Settle struct {
+	Target  string `json:"target"`
+	Status  string `json:"status"`
+	AfterMS int64  `json:"after_ms"`
+}
+
 // Response is the helper's answer.
 type Response struct {
-	OK    bool   `json:"ok"`
-	Stale bool   `json:"stale,omitempty"` // helper is from a different winuse build: it exits after answering; the CLI restarts one and retries
-	Out   string `json:"out,omitempty"`   // text the CLI prints on stdout (before the error on a failure: a Batch's steps)
-	Err   string `json:"err,omitempty"`   // single-line error message
-	Hint  string `json:"hint,omitempty"`  // recovery hint printed after the error
-	Exit  int    `json:"exit,omitempty"`  // exit code the CLI should use on failure
+	Settle *Settle `json:"settle,omitempty"`
+	OK     bool    `json:"ok"`
+	Stale  bool    `json:"stale,omitempty"` // helper is from a different winuse build: it exits after answering; the CLI restarts one and retries
+	Out    string  `json:"out,omitempty"`   // text the CLI prints on stdout (before the error on a failure: a Batch's steps)
+	Err    string  `json:"err,omitempty"`   // single-line error message
+	Hint   string  `json:"hint,omitempty"`  // recovery hint printed after the error
+	Exit   int     `json:"exit,omitempty"`  // exit code the CLI should use on failure
 
 	// A failure's code, and its delivery and retry when its text says
 	// (codes.go, desktop-parity ticket 07): set by Stamp, printed only

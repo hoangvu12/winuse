@@ -184,12 +184,9 @@ winuse drag <window> <element> <element|@x,y>
   turns it off. The text and alt text stay, so reads are the same. It
   matches file extensions, so images whose URLs have none still load.
   On the user's own Tabs it is refused. More in topic `tabs`.
-- After an Action that loads or changes the Page, `wait` for what you
-  expect (10 seconds by default, `--timeout <seconds>` up to 300), then
-  read the Window State. A Page Element goes stale when the Page navigates
-  or the node goes away. `--observe` already waits up to 1 s for the Page
-  to settle before it reads, and says so in a `Note:` when the Page was
-  still changing; wait only for what takes longer.
+- Read immediately. A Page Element goes stale when the Page navigates or
+  the node goes away. For slow work `wait <window> change --until text Done`
+  returns the diff (topic `batch-and-wait`).
 - `wait text` reads the Page's rendered text, its open shadow roots' and
   its same-origin frames'. `wait js` takes any expression: a syntax error
   fails at once, and a timeout names the last error it threw. Prefer
@@ -217,15 +214,15 @@ winuse drag <window> <element> <element|@x,y>
 - A covered, disabled, hidden or off-screen Page Element is refused with
   nothing sent, naming any covering Element, such as a cookie banner.
 - A Page `click` or `press-key` watches the Page until it settles (up to
-  1 s) and says what it saw, still with `ok` since the input was delivered:
+  1.5 s) and says what it saw, still with `ok` since the input was delivered:
   `Note: the Page navigated to <url>`; `Note: the Page is navigating to
   <url> and had not loaded when winuse looked` (then `wait <window> load`);
   `Note: the Page changed (text only)`; or `Note: no change seen in the
   Page; the click was delivered, so read the Page before repeating it`,
   which names an Element that now covers the click point or is gone. Do not
   repeat a click on that note alone: read the Page first, because a late
-  reaction or a repeat can act twice. Other changes print no note. Under
-  `--observe` only the navigation note prints; the diff shows the rest.
+  reaction or a repeat can act twice. Under `--observe` the diff replaces
+  effect notes other than navigation.
   `--json` gives the same as an `effect` field (`navigated`, `changed`,
   `text`, `none` or `unknown`).
 - A Page `scroll` that moved nothing says why, still with `ok`:

@@ -30,6 +30,7 @@ func PageUsage(cmd string) string {
 		return "usage: winuse dialog <window> accept|dismiss [text]   (text answers a prompt)"
 	case "wait":
 		return "usage: winuse wait <window> selector <css> [--gone] | text <text> [--gone] | url <url or pattern with *> | load [domcontentloaded] | idle | js <expression> | download   [--timeout <seconds>]\n" +
+			"       winuse wait <window> change [--quiet <milliseconds>] [--until text <text> | name:<name> gone | id:<id> gone] [--timeout <seconds>]\n" +
 			"       winuse wait <window> <element index | name: | id:> enabled | disabled | gone | value <value> | checked | unchecked | expanded | collapsed   [--timeout <seconds>]\n" +
 			"       winuse wait window <app or title> [--gone] [--timeout <seconds>]\n" +
 			"       winuse wait notification [--app <name>] [--text <text>] [--timeout <seconds>]\n" +
@@ -88,6 +89,8 @@ type DialogArgs struct {
 // notification whose sender holds App and whose title or text holds
 // Value, and names no Window.
 type WaitArgs struct {
+	QuietMS   int    `json:"quiet_ms,omitempty"`
+	Until     string `json:"until,omitempty"`
 	Window    string `json:"window"`
 	For       string `json:"for"`
 	Value     string `json:"value,omitempty"`
@@ -104,6 +107,7 @@ type WaitArgs struct {
 // The desktop wait kinds (desktop-parity ticket 03), beside page.go's
 // Page kinds.
 const (
+	WaitChange  = "change"
 	WaitWindow  = "window"
 	WaitElement = "element"
 	WaitMS      = "ms"

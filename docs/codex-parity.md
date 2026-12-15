@@ -276,7 +276,11 @@ whole (`--observe=full`) or the Element Indexes whose line changed since
 the Agent's last read (`--observe`, diff), with the whole State past 60%
 changed (speed observe, ADR 0021), then the one Window the Action opened,
 whole, unless the read above holds it (learn-from 01). It is opt-in:
-without it the output is the `ok` above. `get-window-state <window> --diff`
+without it the Action keeps its result and can add a timing note. The
+first prompt read by that Agent of that Window or Tab checks for quiet
+(about 300 ms, capped at 1.5 s), reusing the Page effect watch. `--json`
+reports `settle` with `target`, `status` and `after_ms`; `not measured`
+times the Action, not quiet. `get-window-state <window> --diff`
 prints the same diff on a plain read, after a `wait` or the user's input
 (reliability-council 10); cua's `get_window_state` takes
 `since: <snapshot_id>` for that. **extension**.
@@ -565,6 +569,10 @@ The desktop waits (desktop-parity 03) poll, like agent-desktop's `wait`:
 Automation tree, `wait <window> <ref> enabled|disabled|gone|value|
 checked|unchecked|expanded|collapsed` and `wait <ms>`, beside the Page
 waits; they only read, and never renumber Element Indexes.
+`wait <window> change [--quiet <ms>] [--until text <text> | name:<name> gone | id:<id> gone]`
+returns a `--diff` read instead, with its indexes, on a Window or Tab.
+A changed timeout carries its last complete diff; no change and closure
+leave the earlier read alone. **extension** (ADR 0021).
 `maximize-window` (desktop-parity 11) maximizes a Window for real, like
 agent-desktop's `maximize`; Windows has no non-activating maximize, so it
 is the one Headed Window Action and is refused with nothing sent unless

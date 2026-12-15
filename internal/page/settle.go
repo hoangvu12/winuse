@@ -36,15 +36,14 @@ import (
 )
 
 const (
-	// SettleDOMQuiet is how long the DOM must go without a mutation
-	// (bladebro's 110 ms).
-	SettleDOMQuiet = 110 * time.Millisecond
+	// SettleDOMQuiet is how long the DOM must go without a mutation.
+	SettleDOMQuiet = 280 * time.Millisecond
 	// SettleNetQuiet is how long no request may finish (bladebro's 280 ms
 	// plateau).
 	SettleNetQuiet = 280 * time.Millisecond
 	// SettleBound caps the settle before --observe reads: past it the read
 	// goes ahead, with a note.
-	SettleBound = time.Second
+	SettleBound = 1500 * time.Millisecond
 	// SettlePoll is the most the settle sleeps between two probes.
 	SettlePoll = 50 * time.Millisecond
 )

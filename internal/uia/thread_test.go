@@ -408,7 +408,7 @@ func TestInstallReadRefusesAbandonedRuns(t *testing.T) {
 
 	// A healthy read installs its Elements as the Window's state.
 	res := &captureResult{live: []comPtr{p1}, tree: &wstate.Tree{}}
-	c.installRead(defaultAgent, 101, c.store.beginRead(), res, &run{})
+	c.store.installRead(defaultAgent, 101, c.store.beginRead(), res, &run{})
 	if e, ok := c.store.element(defaultAgent, 101, 0); !ok || e != p1 {
 		t.Fatalf("element(101, 0) = %v, %v; want the healthy read's element", e, ok)
 	}
@@ -421,7 +421,7 @@ func TestInstallReadRefusesAbandonedRuns(t *testing.T) {
 	r := &run{}
 	r.markAbandoned()
 	res2 := &captureResult{live: []comPtr{p2}, tree: &wstate.Tree{}}
-	c.installRead(defaultAgent, 101, c.store.beginRead(), res2, r)
+	c.store.installRead(defaultAgent, 101, c.store.beginRead(), res2, r)
 	if e, ok := c.store.element(defaultAgent, 101, 0); !ok || e != p1 {
 		t.Fatalf("element(101, 0) = %v, %v; the abandoned read must not change it", e, ok)
 	}

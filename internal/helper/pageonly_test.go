@@ -750,7 +750,8 @@ func TestObserveSettlesThePage(t *testing.T) {
 	run := func() string {
 		ctx, cancel := context.WithTimeout(context.Background(), protocol.RequestTimeout+protocol.ObserveTimeout)
 		defer cancel()
-		out, e := r.svc.observed("click", act)(withObserve(ctx, &protocol.Observe{Mode: protocol.ObserveFull}), json.RawMessage(`{"window":"301"}`))
+		s := defaultServices(r.svc)
+		out, e := s.observed("click", s.laned("click", s.measureAction("click", act)))(withObserve(ctx, &protocol.Observe{Mode: protocol.ObserveFull}), json.RawMessage(`{"window":"301"}`))
 		if e != nil {
 			t.Fatalf("observe: %+v", e)
 		}
@@ -799,7 +800,15 @@ func TestObserveTakesTheActionsOwnSettle(t *testing.T) {
 		r.settles = 0
 		r.mu.Unlock()
 		start := time.Now()
-		out, e := r.svc.observed(name, act)(withObserve(ctx, &protocol.Observe{Mode: protocol.ObserveFull}), json.RawMessage(`{"window":"301"}`))
+		s := defaultServices(r.svc)
+		cmd := func(ctx context.Context, args json.RawMessage) (string, *Error) {
+			out, e := s.runMeasured(ctx, 301, "click", act, args)
+			if name == "batch" {
+				return s.runMeasured(ctx, 301, "eval", func(context.Context, json.RawMessage) (string, *Error) { return okOutput, nil }, args)
+			}
+			return out, e
+		}
+		out, e := s.observed(name, cmd)(withObserve(ctx, &protocol.Observe{Mode: protocol.ObserveFull}), json.RawMessage(`{"window":"301"}`))
 		if e != nil {
 			t.Fatalf("observe: %+v", e)
 		}
@@ -824,7 +833,7 @@ func TestObserveTakesTheActionsOwnSettle(t *testing.T) {
 	if n := settles(); n != 0 || took >= page.SettleBound {
 		t.Errorf("a busy Action: %d settle probes, observed after %s", n, took)
 	}
-	if !strings.Contains(out, notePrefix+"the Page had not settled after 1s (it kept loading resources), so this read may miss what it does next") {
+	if !strings.Contains(out, notePrefix+"the Page had not settled after 1.5s (it kept loading resources), so this read may miss what it does next") {
 		t.Errorf("no settle note:\n%s", out)
 	}
 

@@ -98,6 +98,11 @@ in its environment (stop the running helper, then run any winuse command
 with the variable set), and start it again without the variable when you
 are done.
 
+Read immediately after an action, without a sleep. `click 4242 name:Save --observe`
+prints the change in the same call. A prompt `get-window-state` checks for
+quiet too (about 300 ms, up to 1.5 s). Quiet does not mean finished. For
+slow work, `wait 4242 change --until text Saved` returns the diff itself.
+
 Hover, dragging, games and other apps that read raw input, and the
 other gaps listed in [ADR 0013](docs/adr/0013-headless-by-readback-posted-by-opt-in.md)
 need the real mouse and keyboard. winuse does those only when the agent
@@ -186,6 +191,7 @@ at all, and winuse says so.
 | `close-app <app> [--force]` | Closes every window of an app and waits for it to exit; `--force` ends it if it stays open |
 | `batch <window> [--timeout <s>] [--stop-on-error] ... then ...` | Runs several actions in one call and prints each one's output; a failed action does not stop the rest unless `--stop-on-error`; `batch -` reads it from stdin, one action per line; `in <window>` before an action runs it in another Window, `in new` in the one the action before opened |
 | `navigate`, `back`, `forward`, `reload` | Opens a URL or moves through a tab's history |
+| `wait <window> change [--until text <text>] [--quiet <ms>]` | Prints the diff from your last read after a change and 300 ms of quiet. For a slow reply, try `wait 4242 change --until name:Stop gone --timeout 90` once Stop is visible. |
 | `wait`, `eval` | Waits for an element, text, URL, load or download, or runs JavaScript in the page (`--file` reads it from a file, `--max` prints up to 100000 characters) |
 | `wait window`, `wait <window> <element> <state>`, `wait <ms>` | Waits for a Window to show or close, for text in any Window, for an Element to become enabled, disabled, gone, checked, expanded or reach a value, or pauses |
 | `dialog`, `upload` | Answers a JavaScript dialog, or gives files to a file input |

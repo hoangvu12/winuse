@@ -60,6 +60,47 @@ func parseWaitCommand(args []string) (protocol.WaitArgs, error) {
 	return a, err
 }
 
+func parseChange(a protocol.WaitArgs, tokens []string) (protocol.WaitArgs, error) {
+	var until []string
+	for i := 0; i < len(tokens); i++ {
+		t := tokens[i]
+		switch {
+		case t == "--quiet" || strings.HasPrefix(t, "--quiet="):
+			v := strings.TrimPrefix(t, "--quiet=")
+			if t == "--quiet" && i+1 < len(tokens) {
+				i++
+				v = tokens[i]
+			}
+			ms, err := strconv.Atoi(v)
+			if err != nil || ms <= 0 || ms > maxPauseMS || a.QuietMS != 0 {
+				return a, fmt.Errorf("--quiet takes one interval in milliseconds from 1 to %d", maxPauseMS)
+			}
+			a.QuietMS = ms
+		case t == "--until" && until == nil:
+			until = []string{}
+		case until == nil || strings.HasPrefix(t, "--"):
+			return a, fmt.Errorf("wait change takes --quiet, --until and --timeout, not %q", t)
+		default:
+			until = append(until, t)
+		}
+	}
+	if until == nil {
+		return a, nil
+	}
+	if len(until) >= 2 && until[0] == "text" && strings.TrimSpace(strings.Join(until[1:], " ")) != "" {
+		a.Until, a.Value = "text", strings.Join(until[1:], " ")
+		return a, nil
+	}
+	if len(until) == 2 && until[1] == "gone" {
+		_, ref, err := parseElementRefToken(until[0])
+		if err == nil && ref != "" {
+			a.Until, a.Ref = "gone", ref
+			return a, nil
+		}
+	}
+	return a, errors.New("--until needs text <text>, name:<name> gone or id:<id> gone; an index can move between reads")
+}
+
 // parsePause recognizes `wait <milliseconds>`: ok when the only token
 // besides --timeout is a whole number. A pause takes no --timeout (its
 // length is the number), and is above 0 and at most maxPauseMS.

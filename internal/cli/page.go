@@ -204,7 +204,7 @@ func parseWaitArgs(tokens []string) (protocol.WaitArgs, error) {
 		a.TimeoutMS = ms
 	}
 	if len(rest) == 0 {
-		return a, errors.New("wait needs what to wait for: selector, text, url, load, idle, js, download, or an element and its state")
+		return a, errors.New("wait needs what to wait for: change, selector, text, url, load, idle, js, download, or an element and its state")
 	}
 	a.For = strings.ToLower(rest[0])
 	value := strings.Join(rest[1:], " ")
@@ -212,6 +212,8 @@ func parseWaitArgs(tokens []string) (protocol.WaitArgs, error) {
 		return a, fmt.Errorf("--gone goes with wait selector and wait text, not wait %s (an Element waits for gone as its state: wait <window> <element> gone)", rest[0])
 	}
 	switch a.For {
+	case protocol.WaitChange:
+		return parseChange(a, rest[1:])
 	case "selector", "text", "url", "js":
 		if value == "" {
 			return a, fmt.Errorf("wait %s needs a value", a.For)
@@ -231,7 +233,7 @@ func parseWaitArgs(tokens []string) (protocol.WaitArgs, error) {
 	default:
 		index, ref, err := parseElementRefToken(rest[0])
 		if err != nil {
-			return a, fmt.Errorf("wait for selector, text, url, load, idle, js, download, or an element (an element index, name: or id:) and its state, not %q", rest[0])
+			return a, fmt.Errorf("wait for change, selector, text, url, load, idle, js, download, or an element (an element index, name: or id:) and its state, not %q", rest[0])
 		}
 		a.ElementIndex, a.Ref = index, ref
 		return parseElementWait(a, rest[0], rest[1:])
