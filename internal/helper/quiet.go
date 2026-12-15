@@ -170,5 +170,9 @@ func settleLine(field *protocol.Settle) string {
 	if field.Status == "not measured" {
 		return notePrefix + "Action took " + elapsed + "; the next read checks for quiet\n"
 	}
-	return notePrefix + "the " + field.Target + " " + field.Status + " after " + elapsed + "\n"
+	line := notePrefix + "the " + field.Target + " " + field.Status + " after " + elapsed
+	if field.Status == "quiet" {
+		line += "; quiet is not finished: for slow work, wait <window> change --until text <text>"
+	}
+	return line + "\n"
 }
