@@ -65,3 +65,65 @@ func (liveRegistry) Default(key string) (string, error) {
 	v, _, err := k.GetStringValue("")
 	return v, err
 }
+
+// liveExtPolicy reads a browser's policies from HKLM, then HKCU for what
+// HKLM leaves unset (Chromium's precedence for the same policy).
+func liveExtPolicy(name string) ExtPolicy {
+	var p ExtPolicy
+	key, ok := PolicyKeys[name]
+	if !ok {
+		return p
+	}
+	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+		k, err := registry.OpenKey(root, key, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		if p.DevModeSettings == nil {
+			p.DevModeSettings = policyNumber(k, "ExtensionDeveloperModeSettings")
+		}
+		if p.DevTools == nil {
+			p.DevTools = policyNumber(k, "DeveloperToolsAvailability")
+		}
+		k.Close()
+		if p.Blocklist == nil {
+			p.Blocklist = policyList(root, key+`\ExtensionInstallBlocklist`)
+		}
+		if p.Allowlist == nil {
+			p.Allowlist = policyList(root, key+`\ExtensionInstallAllowlist`)
+		}
+		if p.AllowedTypes == nil {
+			p.AllowedTypes = policyList(root, key+`\ExtensionAllowedTypes`)
+		}
+	}
+	return p
+}
+
+func policyNumber(k registry.Key, name string) *uint32 {
+	v, _, err := k.GetIntegerValue(name)
+	if err != nil {
+		return nil
+	}
+	n := uint32(v)
+	return &n
+}
+
+// policyList reads a list policy: a key of numbered string values.
+func policyList(root registry.Key, key string) []string {
+	k, err := registry.OpenKey(root, key, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+	names, err := k.ReadValueNames(0)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, n := range names {
+		if v, _, err := k.GetStringValue(n); err == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}

@@ -50,7 +50,7 @@ tab list <window> | tab new <window> [url] | tab switch <window> <tab> | tab clo
 browser status | launch | connect | stop [browser]
 browser use [browser|auto]          # pin a browser (it persists); auto removes the pin
 browser clone [browser] [--profile <folder>] [--fresh] [--close-source]
-browser ext install [browser|all] [--open] | browser ext status [browser] [--wait <s>]
+browser ext install [browser|all] [--load|--open] | browser ext status [browser] [--wait <s>]
 browser attach <window> | browser detach <window>   # a running Electron App; ask the user first
 clipboard-get [--format text|image|files] [--out <path>]
 clipboard-set <text> | --stdin | --text-file <path> | --image <png> | --file <path>... | clipboard-clear

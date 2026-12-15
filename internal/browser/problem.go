@@ -52,6 +52,8 @@ const (
 
 	InspectClosed // connect: the toggle is off and no window shows the inspect page
 
+	ExtPolicyBlocked // ext install --load: a policy keeps Developer mode off or blocks the extension
+
 	kindEnd // one past the last kind (tests)
 )
 
@@ -186,6 +188,8 @@ func (p *Problem) Sentence() string {
 		return fmt.Sprintf("the winuse extension runs in %d %s profiles at once, so winuse will not guess which one to drive", len(p.Others), p.name())
 	case ExtCannot:
 		return p.Detail + " needs a launched or cloned browser; the winuse extension cannot do it"
+	case ExtPolicyBlocked:
+		return fmt.Sprintf("a policy on this computer stops %s from loading the winuse extension (%s)", p.name(), p.Detail)
 	case NoWindowEndpoint:
 		s := fmt.Sprintf("this %s window belongs to %s process %d, which has no debugging connection winuse can use", p.name(), p.name(), p.PID)
 		if r := p.Reachable(); r != "" {
@@ -226,9 +230,9 @@ func (p *Problem) Next() string {
 	case Ambiguous:
 		return "run winuse browser use " + p.Others[0] + " to pin one (the pin persists)"
 	case NotRunning:
-		return "ask the user to open " + p.name() + " to work in their own profile (then winuse browser ext install" + b + " --open); only if they want a separate browser, winuse browser launch" + b + " for a winuse profile, or winuse browser clone" + b + " for a copy with their logins"
+		return "to work in the user's own profile, run winuse browser ext install" + b + " --load (it starts " + p.name() + " and loads the winuse extension; tell the user afterwards); only if they want a separate browser, winuse browser launch" + b + " for a winuse profile, or winuse browser clone" + b + " for a copy with their logins"
 	case NoDebugging:
-		return "for the user's own browser with their logins and tabs, run winuse browser ext install" + b + " --open (the user loads the extension once; then winuse browser ext status" + b + " --wait 120); otherwise winuse browser clone" + b + " for a copy with your logins (--close-source moves your open tabs into it), winuse browser launch" + b + " for a winuse profile, or winuse browser connect" + b + " to use the running browser through its inspect toggle"
+		return "for the user's own browser with their logins and tabs, run winuse browser ext install" + b + " --load (winuse loads the extension itself; tell the user afterwards); otherwise winuse browser clone" + b + " for a copy with your logins (--close-source moves your open tabs into it), winuse browser launch" + b + " for a winuse profile, or winuse browser connect" + b + " to use the running browser through its inspect toggle"
 	case WrongOwner, UnknownOwner, NotLoopback:
 		return "run winuse browser launch" + b + " for a browser winuse starts itself"
 	case AwaitingApproval:
@@ -264,11 +268,11 @@ func (p *Problem) Next() string {
 	case ExtNotInstalled, ExtNotRegistered:
 		return "run winuse browser ext install" + b
 	case ExtNotLoaded:
-		return "tell the user: in " + p.name() + ", open " + Scheme(p.Browser) + `://extensions, turn on "Developer mode", click "Load unpacked" and choose ` + p.Dir + "; then run winuse browser ext status" + b + " --wait 120"
+		return "run winuse browser ext install" + b + " --load (winuse loads it itself; tell the user afterwards)"
 	case ExtDisabled:
 		return "tell the user: in " + p.name() + ", open " + Scheme(p.Browser) + `://extensions and turn on "winuse"; then run winuse browser ext status` + b
 	case ExtBrowserClosed:
-		return "ask the user to open " + p.name() + " (the extension connects when it starts), then run winuse browser ext status" + b
+		return "run winuse browser ext install" + b + " --load (it starts " + p.name() + ", and the extension connects when it starts)"
 	case ExtNotConnected:
 		return "run winuse browser ext install" + b + " (it registers the native host under every registry key " + p.name() + " may read), then reload the extension: in " + p.name() + ", open " + Scheme(p.Browser) + `://extensions and click the reload icon on "winuse"; if its toolbar icon shows a red "!", hovering it shows why`
 	case ExtStrayHost:
@@ -281,6 +285,8 @@ func (p *Problem) Next() string {
 		return "ask the user to turn winuse off in all but one " + p.name() + " profile (click its toolbar icon), then run winuse browser status" + b
 	case ExtCannot:
 		return "run winuse browser launch" + b + " or winuse browser clone" + b + ", which take browser-level commands"
+	case ExtPolicyBlocked:
+		return "tell the user their administrator's policy blocks it; to work in their own " + p.name() + " anyway, run winuse browser connect" + b + " (its inspect toggle), or winuse browser launch" + b + " for a winuse profile"
 	case NoWindowEndpoint:
 		s := "if it is the user's own " + p.name() + ", run winuse browser ext install" + b + " to reach it through the winuse extension; "
 		if r := p.Reachable(); r != "" {

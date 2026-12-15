@@ -50,9 +50,10 @@ const MaxLine = 4 << 20
 // inspect toggle; clone copies a profile and may first close the user's
 // browser.
 const (
-	BrowserTimeout        = 30 * time.Second  // browser status, launch, stop
-	BrowserConnectTimeout = 90 * time.Second  // browser connect
-	BrowserCloneTimeout   = 180 * time.Second // browser clone
+	BrowserTimeout           = 30 * time.Second  // browser status, launch, stop
+	BrowserConnectTimeout    = 90 * time.Second  // browser connect
+	BrowserCloneTimeout      = 180 * time.Second // browser clone
+	BrowserExtInstallTimeout = 180 * time.Second // browser ext install --load
 )
 
 // commandTimeouts holds the per-command request budgets that differ from
@@ -67,7 +68,7 @@ var commandTimeouts = map[string]time.Duration{
 	"browser-clone":   BrowserCloneTimeout,
 	// The winuse extension (ticket 02): updating an outdated extension
 	// waits up to 15 s for it to reconnect.
-	"browser-ext-install": BrowserTimeout,
+	"browser-ext-install": BrowserExtInstallTimeout,
 	"browser-ext-status":  BrowserTimeout,
 	// The attach to a running Electron App (headless-max 15): the signal,
 	// the inspector's port and the shim's install.
@@ -334,11 +335,13 @@ type BrowserArgs struct {
 
 // BrowserExtArgs are the arguments of browser ext install and status
 // (browser-ux 02). Open asks install to open the browser's extensions page
-// and the extension folder. Wait is status --wait's seconds; the CLI polls
-// with it and the helper ignores it.
+// and the extension folder; Load asks it to load the extension itself.
+// Wait is status --wait's seconds; the CLI polls with it and the helper
+// ignores it.
 type BrowserExtArgs struct {
 	Browser string `json:"browser,omitempty"`
 	Open    bool   `json:"open,omitempty"`
+	Load    bool   `json:"load,omitempty"`
 	Wait    int    `json:"wait,omitempty"`
 }
 

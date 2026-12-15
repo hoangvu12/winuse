@@ -75,7 +75,8 @@ type extOpener interface {
 }
 
 // browserExtInstall is browser ext install's handler: the install, then,
-// with --open, the extensions page and the folder opened for the user.
+// with --open, the extensions page and the folder opened for the user; with
+// --load, the install and the load itself (ExtLoad).
 func browserExtInstall(s Services) Command {
 	return func(ctx context.Context, args json.RawMessage) (string, *Error) {
 		var a protocol.BrowserExtArgs
@@ -83,6 +84,17 @@ func browserExtInstall(s Services) Command {
 			if err := json.Unmarshal(args, &a); err != nil {
 				return "", Fail("browser-ext-install: invalid arguments: "+err.Error(), browserUsageHint("browser-ext-install"))
 			}
+		}
+		if a.Load {
+			l, ok := s.Browser.(extLoader)
+			if !ok {
+				return "", Fail("this helper cannot load the extension itself", "run winuse browser ext install and tell the user its steps")
+			}
+			out, err := l.ExtLoad(ctx, a.Browser, extDesk{s})
+			if err != nil {
+				return "", browserError(err)
+			}
+			return out, nil
 		}
 		out, err := s.Browser.ExtInstall(ctx, a.Browser)
 		if err != nil {
@@ -160,6 +172,10 @@ func browserError(err error) *Error {
 	if p, ok := browser.AsProblem(err, ""); ok {
 		return Fail(p.Sentence(), p.Next())
 	}
+	var le *browser.LoadError
+	if errors.As(err, &le) {
+		return Fail(le.Error(), le.Next())
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return Fail(err.Error(), "retry; run winuse browser status if it keeps timing out")
 	}
@@ -169,7 +185,7 @@ func browserError(err error) *Error {
 func browserUsageHint(cmd string) string {
 	sub := strings.Replace(cmd[len("browser-"):], "ext-", "ext ", 1)
 	if sub == "ext install" {
-		return "usage: winuse browser ext install [browser|all] [--open]"
+		return "usage: winuse browser ext install [browser|all] [--load|--open]"
 	}
 	return "usage: winuse browser " + sub + " [browser]"
 }

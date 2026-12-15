@@ -62,6 +62,7 @@ func Live() *System {
 		OpenBridge:     liveOpenBridge,
 		Registry:       liveRegistry{},
 		Executable:     liveExecutable,
+		ExtPolicy:      liveExtPolicy,
 		Now:            time.Now,
 		Sleep:          time.Sleep,
 	}

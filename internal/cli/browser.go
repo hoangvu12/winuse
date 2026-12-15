@@ -23,7 +23,7 @@ const browserUsage = `usage: winuse browser status [browser]
        winuse browser clone [browser] [--profile <folder>] [--fresh] [--close-source]
        winuse browser connect [browser]
        winuse browser stop [browser]
-       winuse browser ext install [browser|all] [--open]
+       winuse browser ext install [browser|all] [--load|--open]
        winuse browser ext status [browser] [--wait <seconds>]
        winuse browser attach <window>
        winuse browser detach <window>`
@@ -88,7 +88,7 @@ func parseBrowserArgs(args []string) (string, any, error) {
 // maxExtWait caps `browser ext status --wait`.
 const maxExtWait = 600
 
-// parseBrowserExtArgs parses `browser ext install [browser|all] [--open]`
+// parseBrowserExtArgs parses `browser ext install [browser|all] [--load|--open]`
 // and `browser ext status [browser] [--wait <seconds>]`.
 func parseBrowserExtArgs(args []string) (string, any, error) {
 	if len(args) == 0 {
@@ -103,6 +103,8 @@ func parseBrowserExtArgs(args []string) (string, any, error) {
 		switch arg := rest[i]; {
 		case arg == "--open" && sub == "install":
 			a.Open = true
+		case arg == "--load" && sub == "install":
+			a.Load = true
 		case arg == "--wait" && sub == "status":
 			if i+1 >= len(rest) {
 				return "", nil, errors.New("--wait needs a number of seconds, e.g. --wait 120")
@@ -120,6 +122,9 @@ func parseBrowserExtArgs(args []string) (string, any, error) {
 		default:
 			a.Browser = strings.ToLower(arg)
 		}
+	}
+	if a.Load && a.Open {
+		return "", nil, errors.New("browser ext install takes --load or --open, not both: --load loads the extension itself")
 	}
 	if a.Browser == "all" && sub == "status" {
 		return "", nil, errors.New("browser ext status takes one browser name, or none for every connected browser")

@@ -581,7 +581,7 @@ func TestExtStatusStates(t *testing.T) {
 			}
 			switch tc.kind {
 			case ExtNotLoaded:
-				if p.Dir != f.sys.ExtensionDir() || !strings.Contains(p.Next(), "Load unpacked") {
+				if !strings.Contains(p.Next(), "ext install chrome --load") {
 					t.Errorf("next = %q", p.Next())
 				}
 			case ExtDisabled:

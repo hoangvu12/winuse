@@ -40,6 +40,9 @@ func TestParseBrowserArgs(t *testing.T) {
 		{args: []string{"ext", "status"}, cmd: "browser-ext-status", want: protocol.BrowserExtArgs{}},
 		{args: []string{"ext", "status", "Brave"}, cmd: "browser-ext-status", want: protocol.BrowserExtArgs{Browser: "brave"}},
 		{args: []string{"ext", "install", "brave", "--open"}, cmd: "browser-ext-install", want: protocol.BrowserExtArgs{Browser: "brave", Open: true}},
+		{args: []string{"ext", "install", "--load", "chrome"}, cmd: "browser-ext-install", want: protocol.BrowserExtArgs{Browser: "chrome", Load: true}},
+		{args: []string{"ext", "install", "chrome", "--load", "--open"}, wantErr: "takes --load or --open, not both"},
+		{args: []string{"ext", "status", "--load"}, wantErr: "browser ext status has no option --load"},
 		{args: []string{"ext", "status", "--wait", "120", "brave"}, cmd: "browser-ext-status", want: protocol.BrowserExtArgs{Browser: "brave", Wait: 120}},
 		{args: []string{"ext", "status", "--wait"}, wantErr: "--wait needs a number of seconds"},
 		{args: []string{"ext", "status", "--wait", "0"}, wantErr: "--wait takes 1 to 600 seconds"},
@@ -158,7 +161,7 @@ func TestUsageMentionsTheBrowserCommands(t *testing.T) {
 }
 
 func TestLongBrowserCommandsHaveTheirBudgets(t *testing.T) {
-	for cmd, want := range map[string]int{"browser-status": 30, "browser-launch": 30, "browser-stop": 30, "browser-connect": 90, "browser-clone": 180, "browser-ext-install": 30, "browser-ext-status": 30} {
+	for cmd, want := range map[string]int{"browser-status": 30, "browser-launch": 30, "browser-stop": 30, "browser-connect": 90, "browser-clone": 180, "browser-ext-install": 180, "browser-ext-status": 30} {
 		d, ok := protocol.CommandTimeout(cmd)
 		if !ok || int(d.Seconds()) != want {
 			t.Errorf("%s budget = %v (%v), want %ds", cmd, d, ok, want)

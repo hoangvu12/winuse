@@ -466,13 +466,14 @@ const usageTail = `);
                                presses Allow itself
   browser stop [browser]      close a browser winuse launched or cloned,
                                keeping its profile
-  browser ext install [browser|all] [--open]
+  browser ext install [browser|all] [--load|--open]
                                set up the winuse extension, which drives your
                                running browser with your logins and no
-                               prompts, and print the one step the user does
-                               (Developer mode, Load unpacked); --open also
-                               shows the folder in Explorer (the user types
-                               the extensions page's address themselves)
+                               prompts; --load loads it too, in a browser
+                               Window winuse opens and closes, and waits
+                               until it connects; without it, print the step
+                               the user does (Developer mode, Load unpacked);
+                               --open also shows the folder in Explorer
   browser ext status [browser] [--wait <seconds>]
                                say whether the extension is connected, or in
                                one sentence what is missing and what to run;
@@ -889,7 +890,7 @@ var commandGroups = []struct {
 	{"Browsers and Pages", []commandHelp{
 		{"browser", "connect to a Chromium browser, and how", []string{
 			"winuse browser status",
-			"winuse browser ext install chrome --open",
+			"winuse browser ext install chrome --load",
 			"winuse browser ext status chrome --wait 120"}},
 		{"tab", "list, open, switch and close Tabs", []string{
 			"winuse tab list 4242",

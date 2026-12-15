@@ -30,11 +30,11 @@ Esc is the user's hard stop. Everything else is your judgment.
   account or permission changes, installing or running new software, and OS
   security or privacy settings.
 - Stop and ask the user to handle logins, auth dialogs, password managers,
-  CAPTCHAs and security-sensitive apps. The one exception is the browser's
-  own consent to winuse's connection ("Allow remote debugging?", the
-  Developer mode switch and Load unpacked for the winuse extension) when
-  the user asked you to work in their browser: see "Get a Browser
-  Connection" in topic `browser`. A Page's wall note is such a stop: never
+  CAPTCHAs and security-sensitive apps. Except winuse's own connection:
+  when you need the user's browser and the winuse extension is missing,
+  run `browser ext install <browser> --load` unasked, then tell them;
+  answer "Allow remote debugging?" too (topic `browser`, "Get a Browser
+  Connection"). A Page's wall note is such a stop: never
   click or solve the challenge.
 - Run shell commands in your own shell, not through terminal apps, the Run
   dialog or file dialogs.

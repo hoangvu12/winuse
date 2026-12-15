@@ -34,20 +34,22 @@ is (Brave), say so and use the running one only if they agree.
 Always work in the user's own browser and profile, with their logins and
 tabs, in this order:
 
-1. **The winuse extension.** `winuse browser ext install <browser> --open`
-   registers winuse and opens an Explorer window with the extension folder.
-   It cannot open the browser's extensions page (browsers ignore their own
-   pages on the command line). Before you run it, tell the user the steps
-   it prints (they cannot see your terminal): open
-   `<browser>://extensions`, turn on "Developer mode", then drag the folder
-   onto the page or click "Load unpacked" and choose it. Then `winuse browser ext status <browser> --wait 120` waits
-   until it connects (exit 0), or prints what is still missing.
-   If the user asks you to do it, do it with winuse in that Window:
-   `find <window> --name "Load unpacked"`, click it, then in the folder
-   dialog `set-value <dialog> id:1152 "<folder>"` and click `id:1`
-   (Select Folder). Turn on Developer mode the same way when it is off.
+1. **The winuse extension.** Whenever you need the user's own browser
+   and the extension is not loaded in it, run
+   `winuse browser ext install <browser> --load` yourself, without asking,
+   then tell the user you loaded the winuse extension in their browser. It
+   starts the browser if it is closed, opens a Window of its own (it takes
+   the foreground for one key press), turns on Developer mode, loads the
+   extension, waits until it connects (exit 0) and closes that Window.
+   When the extension is already there it says so and does nothing in the
+   browser; an older build is brought up to date. A failure names the step
+   and what was on screen: finish that step with winuse in a Window of
+   your own (`<browser>://extensions`, `id:devMode`, `id:loadUnpacked`, the
+   folder picker's `id:1152` and its Select Folder button), or relay the
+   steps its hint prints. An extension the user switched off stays off
+   until they turn it back on themselves; tell them where.
 2. **`winuse browser connect <browser>`**, when the extension cannot be
-   loaded (a policy blocks unpacked extensions, or the user declines it).
+   loaded (`--load` says a policy blocks it, or the user declines it).
    winuse cannot open `<browser>://inspect/#remote-debugging` (the browser
    ignores its own pages on the command line), and `connect` starts
    nothing: open it yourself, once, in a window of your own, never in one

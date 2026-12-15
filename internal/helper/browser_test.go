@@ -97,7 +97,7 @@ func TestBrowserCommandsCallTheService(t *testing.T) {
 	if _, e := cmds["browser-launch"](ctx, json.RawMessage(`{"browser":`)); e == nil || e.Hint != "usage: winuse browser launch [browser]" {
 		t.Errorf("malformed args = %+v", e)
 	}
-	if _, e := cmds["browser-ext-install"](ctx, json.RawMessage(`[`)); e == nil || e.Hint != "usage: winuse browser ext install [browser|all] [--open]" {
+	if _, e := cmds["browser-ext-install"](ctx, json.RawMessage(`[`)); e == nil || e.Hint != "usage: winuse browser ext install [browser|all] [--load|--open]" {
 		t.Errorf("malformed ext install args = %+v", e)
 	}
 	if _, e := cmds["browser-ext-status"](ctx, json.RawMessage(`[`)); e == nil || e.Hint != "usage: winuse browser ext status [browser]" {
@@ -112,9 +112,9 @@ func TestBrowserExtensionRefusalsBecomeProblems(t *testing.T) {
 	if e == nil || e.Msg != "Browser.setDownloadBehavior needs a launched or cloned browser; the winuse extension cannot do it" || e.Hint != "run winuse browser launch or winuse browser clone, which take browser-level commands" {
 		t.Errorf("refusal = %+v", e)
 	}
-	fb.err = &browser.Problem{Kind: browser.ExtNotLoaded, Browser: "edge", Dir: `C:\w\extension`}
+	fb.err = &browser.Problem{Kind: browser.ExtNotLoaded, Browser: "edge"}
 	_, e = cmds["browser-ext-status"](context.Background(), json.RawMessage(`{"browser":"edge"}`))
-	if e == nil || e.Exit != 1 || e.Msg != "the winuse extension is not loaded in Edge yet" || !strings.Contains(e.Hint, `click "Load unpacked" and choose C:\w\extension`) {
+	if e == nil || e.Exit != 1 || e.Msg != "the winuse extension is not loaded in Edge yet" || e.Hint != "run winuse browser ext install edge --load (winuse loads it itself; tell the user afterwards)" {
 		t.Errorf("ext status problem = %+v", e)
 	}
 }

@@ -139,11 +139,13 @@ tab you are not looking at.
 Run `winuse browser status` to see how winuse is connected. winuse works
 in the browser you already use first, with your logins and tabs:
 
-- `winuse browser ext install <browser> --open` sets up the winuse
-  extension and shows the extension folder. Open `<browser>://extensions`,
-  turn on Developer mode and drag the folder onto the page (or use Load
-  unpacked), once per browser. `winuse browser ext status
-  <browser> --wait 120` waits until it connects.
+- `winuse browser ext install <browser> --load` sets up the winuse
+  extension and loads it: winuse opens a window of its own on
+  `<browser>://extensions`, turns on Developer mode, loads the extension
+  folder, waits until it connects and closes that window. An agent does
+  this whenever it needs your browser and the extension is missing, and
+  tells you afterwards. Without `--load`, it prints the steps for you to
+  do once per browser (`--open` also shows the folder).
 - `winuse browser connect` uses your running browser after its remote
   debugging switch is on and the connection is allowed; an agent you
   asked to use your browser turns the switch on and allows it with

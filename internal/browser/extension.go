@@ -310,14 +310,49 @@ func AsProblem(err error, browser string) (*Problem, bool) {
 // ExtInstall answers `winuse browser ext install [browser|all]`: write the
 // unpacked extension and the native host manifest, register the host for
 // each browser, and print the one step only the user can do: load the
-// extension. It opens nothing in the user's browser (that would take the
-// foreground); `--open` adds ExtOpen. With no browser it installs for the
-// pinned one, else for every installed one.
+// extension. It opens nothing in the user's browser; `--open` adds
+// ExtOpen, and `--load` is ExtLoad, which loads it itself. With no browser
+// it installs for the pinned one, else for every installed one.
 func (m *Manager) ExtInstall(ctx context.Context, name string) (string, error) {
 	targets, err := m.extTargets(name)
 	if err != nil {
 		return "", err
 	}
+	installed, err := m.installHost(targets)
+	if err != nil {
+		return "", err
+	}
+	s := m.sys
+	var out strings.Builder
+	out.WriteString(installed)
+	var waiting []Browser
+	for _, b := range targets {
+		if hits := m.sys.liveBridges(b.Name); len(hits) > 0 {
+			note := ""
+			if _, err := s.currentBridge(ctx, hits[0]); err != nil {
+				note = fmt.Sprintf("; it is out of date and did not reload itself (%v), so ask the user to click its reload icon at %s://extensions", err, Scheme(b.Name))
+			}
+			fmt.Fprintf(&out, "ok %s is already connected through the winuse extension%s\n", b.Name, note)
+			continue
+		}
+		waiting = append(waiting, b)
+	}
+	if len(waiting) == 0 {
+		return out.String(), nil
+	}
+	out.WriteString("only the user can do the last step, once per browser. Tell them:\n")
+	for _, b := range waiting {
+		out.WriteString(LoadSteps(b.Name, s.ExtensionDir()))
+	}
+	for _, b := range waiting {
+		fmt.Fprintf(&out, "then run: winuse browser ext status %s --wait 120 (exit 0 once it is connected)\n", b.Name)
+	}
+	return out.String(), nil
+}
+
+// installHost writes the unpacked extension and the native host manifest
+// and registers the host for each browser: ext install's first two lines.
+func (m *Manager) installHost(targets []Browser) (string, error) {
 	s := m.sys
 	exe, err := s.Executable()
 	if err != nil {
@@ -346,32 +381,8 @@ func (m *Manager) ExtInstall(ctx context.Context, name string) (string, error) {
 		names = append(names, b.Name)
 	}
 
-	var out strings.Builder
-	fmt.Fprintf(&out, "ok extension written to %s (id %s, build %s)\n", s.ExtensionDir(), bridge.ExtensionID, bridge.Build())
-	fmt.Fprintf(&out, "ok native host %s registered for %s (%s)\n", bridge.HostName, strings.Join(names, ", "), exe)
-	var waiting []Browser
-	for _, b := range targets {
-		if hits := m.sys.liveBridges(b.Name); len(hits) > 0 {
-			note := ""
-			if _, err := s.currentBridge(ctx, hits[0]); err != nil {
-				note = fmt.Sprintf("; it is out of date and did not reload itself (%v), so ask the user to click its reload icon at %s://extensions", err, Scheme(b.Name))
-			}
-			fmt.Fprintf(&out, "ok %s is already connected through the winuse extension%s\n", b.Name, note)
-			continue
-		}
-		waiting = append(waiting, b)
-	}
-	if len(waiting) == 0 {
-		return out.String(), nil
-	}
-	out.WriteString("only the user can do the last step, once per browser. Tell them:\n")
-	for _, b := range waiting {
-		out.WriteString(LoadSteps(b.Name, s.ExtensionDir()))
-	}
-	for _, b := range waiting {
-		fmt.Fprintf(&out, "then run: winuse browser ext status %s --wait 120 (exit 0 once it is connected)\n", b.Name)
-	}
-	return out.String(), nil
+	return fmt.Sprintf("ok extension written to %s (id %s, build %s)\nok native host %s registered for %s (%s)\n",
+		s.ExtensionDir(), bridge.ExtensionID, bridge.Build(), bridge.HostName, strings.Join(names, ", "), exe), nil
 }
 
 // ExtOpen answers `winuse browser ext install [browser] --open` after the
@@ -604,7 +615,7 @@ func (m *Manager) diagnoseHits(ctx context.Context, name string, hits []liveBrid
 	loaded, enabled := s.extInProfiles(name)
 	switch {
 	case len(loaded) == 0:
-		return "", &Problem{Kind: ExtNotLoaded, Browser: name, Dir: s.ExtensionDir()}
+		return "", &Problem{Kind: ExtNotLoaded, Browser: name}
 	case len(enabled) == 0:
 		return "", &Problem{Kind: ExtDisabled, Browser: name, Detail: strings.Join(loaded, ", ")}
 	}

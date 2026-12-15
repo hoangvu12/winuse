@@ -109,6 +109,9 @@ type System struct {
 	// HostReconnectWait bounds how long ext status waits for the extension
 	// to connect again after it ended a stray host (0: hostReconnectWait).
 	HostReconnectWait time.Duration
+	// ExtPolicy reads a browser's enterprise policies on loading an
+	// unpacked extension (ext install --load). Nil: none set.
+	ExtPolicy func(name string) ExtPolicy
 
 	Now   func() time.Time
 	Sleep func(d time.Duration)
