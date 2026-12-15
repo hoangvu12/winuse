@@ -55,6 +55,12 @@ func (f *fakeBrowsers) Stop(ctx context.Context, name string) (string, error) {
 func (f *fakeBrowsers) ExtInstall(ctx context.Context, name string) (string, error) {
 	return f.record("ext-install", name)
 }
+func (f *fakeBrowsers) ExtLoad(ctx context.Context, name string, d browser.Desk) (string, error) {
+	if d == nil {
+		return "", errors.New("no desk")
+	}
+	return f.record("ext-load", name)
+}
 func (f *fakeBrowsers) ExtStatus(ctx context.Context, name string) (string, error) {
 	return f.record("ext-status", name)
 }
@@ -76,6 +82,7 @@ func TestBrowserCommandsCallTheService(t *testing.T) {
 		{"browser-connect", `{}`, "connect "},
 		{"browser-stop", `null`, "stop "},
 		{"browser-ext-install", `{"browser":"all"}`, "ext-install all"},
+		{"browser-ext-install", `{"browser":"chrome","load":true}`, "ext-load chrome"},
 		{"browser-ext-status", `{"browser":"brave"}`, "ext-status brave"},
 	} {
 		fb.calls = nil
@@ -116,6 +123,15 @@ func TestBrowserExtensionRefusalsBecomeProblems(t *testing.T) {
 	_, e = cmds["browser-ext-status"](context.Background(), json.RawMessage(`{"browser":"edge"}`))
 	if e == nil || e.Exit != 1 || e.Msg != "the winuse extension is not loaded in Edge yet" || e.Hint != "run winuse browser ext install edge --load (winuse loads it itself; tell the user afterwards)" {
 		t.Errorf("ext status problem = %+v", e)
+	}
+}
+
+func TestBrowserExtLoadFailureNamesTheStep(t *testing.T) {
+	le := &browser.LoadError{Browser: "edge", Dir: `C:\w\extension`, Step: "turn on Developer mode", Why: "not a toggle", Seen: `Window "Extensions"`}
+	cmds := CommandsWith(Services{Trees: &fakeTrees{}, Browser: &fakeBrowsers{err: le}})
+	_, e := cmds["browser-ext-install"](context.Background(), json.RawMessage(`{"browser":"edge","load":true}`))
+	if e == nil || e.Msg != `could not load the winuse extension in Edge: turn on Developer mode: not a toggle; on screen: Window "Extensions"` || e.Hint != le.Next() {
+		t.Errorf("load failure = %+v", e)
 	}
 }
 
