@@ -80,8 +80,7 @@ func TestATurnedOffExtensionIsNotBypassedThroughTheToggle(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := toggledChrome(t)
 			tc.set(f)
-			s := f.serve(500)
-			f.listen(9222, s.URL(), 500)
+			f.listen(9222, "ws://127.0.0.1:9222/devtools/browser/p", 500)
 
 			_, err := NewManager(f.sys).Status(ctx, "chrome")
 			problemOf(t, err, tc.kind)
