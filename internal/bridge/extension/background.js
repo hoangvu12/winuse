@@ -204,7 +204,7 @@ async function handle(c, m) {
     return {};
   }
   if (paused) {
-    throw new BridgeError(CODE_PAUSED, "winuse is turned off in this browser: the user pressed Cancel on the debugging bar or clicked the winuse icon.");
+    throw new BridgeError(CODE_PAUSED, "winuse is turned off in this browser: the user clicked the winuse icon.");
   }
   const refused = refusal(m.method, m.sessionId);
   if (refused) throw new BridgeError(refused.code, refused.message);
@@ -573,7 +573,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   forward(tabId, { method, params, sessionId });
 });
 
-chrome.debugger.onDetach.addListener((source, reason) => {
+chrome.debugger.onDetach.addListener((source) => {
   const id = source.targetId;
   if (id) {
     clearTimeout(attached.get(id));
@@ -582,9 +582,6 @@ chrome.debugger.onDetach.addListener((source, reason) => {
     dropChildren(id);
     forward(id, { method: "Target.detachedFromTarget", params: { sessionId: id, targetId: id } });
   }
-  // Cancel on the "started debugging this browser" bar is the user saying
-  // stop. Honour it for every tab, not just this one.
-  if (reason === "canceled_by_user") setPaused(true);
   updateBadge();
 });
 

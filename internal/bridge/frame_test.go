@@ -247,7 +247,6 @@ func TestExtensionIdentity(t *testing.T) {
 		"const CODE_PAUSED = -32011;",
 		"const CODE_FOREGROUND = -32013;",
 		"active: false",
-		`"canceled_by_user"`,
 		"chrome.runtime.reload()",
 		"{ targetId: parent, sessionId: m.sessionId }",
 		// The build comes from the loaded manifest, split as StampedBuild does.

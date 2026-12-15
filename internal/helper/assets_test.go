@@ -302,7 +302,7 @@ func TestBlockingTabReadsEndWithTheNote(t *testing.T) {
 
 	// The extension detached the Tab (its idle detach): the next command
 	// attaches again and blocks there again.
-	r.ext.Detach(newTabTarget, "target_closed")
+	r.ext.Detach(newTabTarget)
 	if _, e := r.as(t, "claude", "get-window-state", protocol.GetWindowArgs{Window: ref}); e != nil {
 		t.Fatal(e.Msg)
 	}

@@ -98,9 +98,11 @@ the inspector, so run `winuse browser detach <window>` when done (the
 helper also closes it when it exits).
 
 Through the extension, the browser shows a "started debugging this
-browser" bar; it is expected, so never press its Cancel. When the user
-turns winuse off with that Cancel or the winuse toolbar icon, commands say
-so: stop and tell the user, and use `launch` or `clone` only when they ask.
+browser" bar; it is expected, so never press its Cancel. Cancel only
+releases the tabs winuse was driving; the next command attaches again and
+the bar comes back. When the user turns winuse off with the winuse toolbar
+icon, commands say so: stop and tell the user, and use `launch` or `clone`
+only when they ask.
 winuse never reaches that browser through the inspect toggle while its
 extension is off or not answering, even with the toggle on.
 

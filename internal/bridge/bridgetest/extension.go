@@ -464,8 +464,8 @@ func (e *Extension) Set(tabs []Tab, windows []Window) {
 	e.Windows = append([]Window(nil), windows...)
 }
 
-// SetPaused flips the off switch (Cancel on the debugging bar, or the
-// toolbar icon). Turning it on detaches every tab.
+// SetPaused flips the off switch (the toolbar icon). Turning it on detaches
+// every tab.
 func (e *Extension) SetPaused(on bool) {
 	e.mu.Lock()
 	e.paused = on
@@ -477,7 +477,7 @@ func (e *Extension) SetPaused(on bool) {
 	}
 	e.mu.Unlock()
 	for _, id := range tabs {
-		e.Detach(id, "canceled_by_user")
+		e.Detach(id)
 	}
 }
 
@@ -503,8 +503,9 @@ func (e *Extension) Emit(tabID, sessionID, method string, params any) {
 	e.forward(tabID, map[string]any{"method": method, "params": json.RawMessage(raw), "sessionId": sessionID})
 }
 
-// Detach is chrome.debugger.onDetach for a tab: its children go too.
-func (e *Extension) Detach(tabID, reason string) {
+// Detach is chrome.debugger.onDetach for a tab (closed, or Cancel on the
+// debugging bar): its children go too, and winuse stays on.
+func (e *Extension) Detach(tabID string) {
 	e.mu.Lock()
 	delete(e.attached, tabID)
 	if e.held[tabID] {
@@ -517,9 +518,6 @@ func (e *Extension) Detach(tabID, reason string) {
 			kids = append(kids, sid)
 			delete(e.children, sid)
 		}
-	}
-	if reason == "canceled_by_user" {
-		e.paused = true
 	}
 	e.mu.Unlock()
 	for _, sid := range kids {
@@ -700,7 +698,7 @@ func (e *Extension) handle(c int, method, sessionID string, params json.RawMessa
 		return nil, nil
 	}
 	if paused {
-		return nil, &bridgeError{bridge.CodePaused, "winuse is turned off in this browser: the user pressed Cancel on the debugging bar or clicked the winuse icon."}
+		return nil, &bridgeError{bridge.CodePaused, "winuse is turned off in this browser: the user clicked the winuse icon."}
 	}
 	if code, r := bridge.Refusal(method, sessionID); code != 0 {
 		return nil, &bridgeError{code, r}

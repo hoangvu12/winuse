@@ -117,7 +117,7 @@ var problemCases = []struct {
 		`the winuse extension in Chrome was held by a native host of an older winuse that no winuse could reach (pid 77, C:\w\winuse.old.exe); winuse ended it, and the extension has not connected again yet`,
 		`the extension starts this winuse's host within 30 seconds: run winuse browser ext status chrome --wait 60; if it still does not connect, tell the user: in Chrome, open chrome://extensions and click the reload icon on "winuse"`},
 	{"ext paused", Problem{Kind: ExtPaused, Browser: "chrome"},
-		"the user turned winuse off in Chrome (Cancel on the debugging bar, or the winuse toolbar icon)",
+		"the user turned winuse off in Chrome with the winuse toolbar icon",
 		"do not work around it; if the user wants winuse back, they click the winuse icon in Chrome's toolbar (under the puzzle-piece Extensions button), or use winuse browser launch chrome for a winuse profile"},
 	{"ext unreachable", Problem{Kind: ExtUnreachable, Browser: "chrome", Detail: "i/o timeout"},
 		"the winuse extension in Chrome is running but did not answer (i/o timeout)",

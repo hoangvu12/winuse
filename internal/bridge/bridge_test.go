@@ -180,7 +180,7 @@ func TestBridgeRoutesChildSessionCommands(t *testing.T) {
 	defer childGone.Close()
 	tabGone := c.Subscribe("", "Target.detachedFromTarget")
 	defer tabGone.Close()
-	ext.Detach("T1", "target_closed")
+	ext.Detach("T1")
 	for sub, want := range map[*cdp.Subscription]string{childGone: "CHILD-1", tabGone: "T1"} {
 		select {
 		case ev := <-sub.Events():

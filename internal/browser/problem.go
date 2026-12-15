@@ -181,7 +181,7 @@ func (p *Problem) Sentence() string {
 	case ExtStrayHost:
 		return fmt.Sprintf("the winuse extension in %s was held by a native host of an older winuse that no winuse could reach (%s); winuse ended it, and the extension has not connected again yet", p.name(), p.Detail)
 	case ExtPaused:
-		return fmt.Sprintf("the user turned winuse off in %s (Cancel on the debugging bar, or the winuse toolbar icon)", p.name())
+		return fmt.Sprintf("the user turned winuse off in %s with the winuse toolbar icon", p.name())
 	case ExtUnreachable:
 		return fmt.Sprintf("the winuse extension in %s is running but did not answer (%s)", p.name(), p.Detail)
 	case ExtSeveralProfiles:
