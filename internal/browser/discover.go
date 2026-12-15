@@ -118,19 +118,18 @@ func (s *System) profileDirs(want string) []profileDir {
 //     DevToolsActivePort;
 //  3. ports 9222 to 9224.
 //
-// A browser whose extension is off or stuck (fallsThrough) is reached only
-// through a profile winuse launched or cloned, never through its inspect
-// toggle or a common port of that process. Every candidate is verified (verify) before it
-// counts. With nothing named, two different debuggable browsers are an
-// Ambiguous error that names both, never a guess.
+// Every candidate is verified (verify) before it counts. With nothing
+// named, two different debuggable browsers are an Ambiguous error that
+// names both, never a guess.
 func (s *System) discover(ctx context.Context, want string) (Endpoint, error) {
 	var found []Endpoint
 	var rejected []*Problem
-	var off *Problem
+	var extensionOffIn string
+	var extensionOffPIDs map[uint32]bool
 	if s.Extension != nil {
 		ep, err := s.Extension(ctx, want)
 		if p, ok := fallsThrough(err); ok {
-			off = p
+			extensionOffIn, extensionOffPIDs = p.Browser, s.extensionPIDs(p.Browser)
 			rejected = append(rejected, p)
 		} else if err != nil {
 			return Endpoint{}, err
@@ -138,9 +137,8 @@ func (s *System) discover(ctx context.Context, want string) (Endpoint, error) {
 			return *ep, nil
 		}
 	}
-	offPIDs := s.bridgePIDs(off)
 	for _, d := range s.profileDirs(want) {
-		if off != nil && d.mode == ModeToggle && d.browser == off.Browser {
+		if d.mode == ModeToggle && d.browser == extensionOffIn {
 			continue
 		}
 		ep, prob := s.probeDir(ctx, d)
@@ -163,7 +161,7 @@ func (s *System) discover(ctx context.Context, want string) (Endpoint, error) {
 				rejected = append(rejected, prob)
 				continue
 			}
-			if ep != nil && !offPIDs[ep.PID] {
+			if ep != nil && !extensionOffPIDs[ep.PID] {
 				found = append(found, *ep)
 			}
 		}
@@ -174,14 +172,9 @@ func (s *System) discover(ctx context.Context, want string) (Endpoint, error) {
 	return Endpoint{}, s.nothingFound(want, rejected)
 }
 
-// bridgePIDs are the browser processes running the extension that off
-// (an ExtPaused or ExtUnreachable, or nil) is about.
-func (s *System) bridgePIDs(off *Problem) map[uint32]bool {
+func (s *System) extensionPIDs(browser string) map[uint32]bool {
 	pids := map[uint32]bool{}
-	if off == nil {
-		return pids
-	}
-	for _, b := range s.liveBridges(off.Browser) {
+	for _, b := range s.liveBridges(browser) {
 		if b.info.BrowserPID > 0 {
 			pids[uint32(b.info.BrowserPID)] = true
 		}
@@ -202,15 +195,14 @@ func (s *System) bridgePIDs(off *Problem) map[uint32]bool {
 //     whose verified port owner is pid;
 //  3. ports 9222 to 9224 owned by pid, when no profile names one.
 //
-// When pid's extension is off or stuck, only winuse's launch and clone
-// profiles count, as in discover. The pin plays no part: a Window belongs to exactly one process. Two
+// The pin plays no part: a Window belongs to exactly one process. Two
 // endpoints of that process are an error naming both, never a guess, and
 // none is NoWindowEndpoint, naming the processes winuse can reach instead.
 func (s *System) discoverFor(ctx context.Context, want string, pid uint32) (Endpoint, error) {
 	ext, err := s.extensionEndpointFor(ctx, want, pid)
-	extProb, fell := fallsThrough(err)
+	extProb, extensionOff := fallsThrough(err)
 	switch {
-	case err != nil && !fell:
+	case err != nil && !extensionOff:
 		return Endpoint{}, err
 	case ext != nil:
 		return *ext, nil
@@ -230,14 +222,14 @@ func (s *System) discoverFor(ctx context.Context, want string, pid uint32) (Endp
 		mine = append(mine, *ep)
 	}
 	for _, d := range s.profileDirs(want) {
-		if fell && d.mode == ModeToggle {
+		if extensionOff && d.mode == ModeToggle {
 			continue
 		}
 		if ep, _ := s.probeDir(ctx, d); ep != nil {
 			keep(ep)
 		}
 	}
-	if len(mine) == 0 && !fell {
+	if len(mine) == 0 && !extensionOff {
 		for _, port := range commonPorts {
 			if ep, _ := s.probePort(ctx, port, want); ep != nil {
 				keep(ep)

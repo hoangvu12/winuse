@@ -79,6 +79,8 @@ func newExtFake(t *testing.T) *extFake {
 	return f
 }
 
+const extensionBrowserPID = 500
+
 // connect starts a fake extension in a browser, its host started by that
 // browser's process.
 func (f *extFake) connect(name, instance string, e *bridgetest.Extension) *bridgetest.Extension {
@@ -91,7 +93,7 @@ func (f *extFake) connect(name, instance string, e *bridgetest.Extension) *bridg
 		e.Browser = "chrome" // Chromium has no brand of its own; the process tells them apart
 	}
 	e.Instance = instance
-	e.BrowserPID = 500
+	e.BrowserPID = extensionBrowserPID
 	e.BrowserExe = f.sys.Env.CandidatePaths()[name][0]
 	return bridgetest.Start(f.t, f.sys.BridgesDir(), e)
 }

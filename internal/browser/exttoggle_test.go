@@ -11,15 +11,13 @@ import (
 	"github.com/hoangvu12/winuse/internal/cdp"
 )
 
-// toggledChrome is the user's Chrome (pid 500, the process the fake
-// extension's host records) with the inspect toggle on.
 func toggledChrome(t *testing.T) *extFake {
 	t.Helper()
 	f := newExtFake(t)
 	f.install("chrome")
-	f.process("chrome", 500)
-	s := f.serve(500)
-	f.listen(s.Port(), "", 500)
+	f.process("chrome", extensionBrowserPID)
+	s := f.serve(extensionBrowserPID)
+	f.listen(s.Port(), "", extensionBrowserPID)
 	f.toggle("chrome", s.Port(), "/devtools/browser/fake")
 	return f
 }
@@ -30,7 +28,7 @@ func TestAHeldToggleConnectionYieldsToTheExtension(t *testing.T) {
 	ctx := context.Background()
 	reach := map[string]func(m *Manager) (*Connection, error){
 		"browser command": func(m *Manager) (*Connection, error) { return m.Connection(ctx, "chrome") },
-		"window command":  func(m *Manager) (*Connection, error) { return m.WindowConnection(ctx, "chrome", 500) },
+		"window command":  func(m *Manager) (*Connection, error) { return m.WindowConnection(ctx, "chrome", extensionBrowserPID) },
 	}
 	for name, get := range reach {
 		t.Run(name, func(t *testing.T) {
@@ -44,7 +42,7 @@ func TestAHeldToggleConnectionYieldsToTheExtension(t *testing.T) {
 
 			f.connect("chrome", "ab12cd34", &bridgetest.Extension{Tabs: []bridgetest.Tab{{TargetID: "U1", URL: "https://mine.test/"}}})
 			c, err := get(m)
-			if err != nil || c.Mode != ModeExtension || c.PID != 500 {
+			if err != nil || c.Mode != ModeExtension || c.PID != extensionBrowserPID {
 				t.Fatalf("after the extension loaded = %+v, %v", c, err)
 			}
 			select {
@@ -80,13 +78,13 @@ func TestATurnedOffExtensionIsNotBypassedThroughTheToggle(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := toggledChrome(t)
 			tc.set(f)
-			f.listen(9222, "ws://127.0.0.1:9222/devtools/browser/p", 500)
+			f.listen(9222, "ws://127.0.0.1:9222/devtools/browser/p", extensionBrowserPID)
 
 			_, err := NewManager(f.sys).Status(ctx, "chrome")
 			problemOf(t, err, tc.kind)
 			_, err = NewManager(f.sys).Status(ctx, "")
 			problemOf(t, err, tc.kind)
-			_, err = NewManager(f.sys).WindowConnection(ctx, "chrome", 500)
+			_, err = NewManager(f.sys).WindowConnection(ctx, "chrome", extensionBrowserPID)
 			problemOf(t, err, tc.kind)
 			if n := f.dialCount(); n != 0 {
 				t.Errorf("dialed the user's Chrome %d times around its extension", n)

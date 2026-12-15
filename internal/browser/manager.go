@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -153,8 +152,11 @@ func (m *Manager) Connection(ctx context.Context, name string) (*Connection, err
 	if err != nil {
 		return nil, err
 	}
-	if c := m.live(want); c != nil && !m.yieldsToExtension(c) {
-		return c, nil
+	if c := m.live(want); c != nil {
+		if !m.extensionReplaces(c) {
+			return c, nil
+		}
+		m.forget(c)
 	}
 	ep, err := m.sys.discover(ctx, want)
 	if err != nil {
@@ -181,8 +183,11 @@ func (m *Manager) WindowConnection(ctx context.Context, name string, pid uint32)
 	m.mu.Lock()
 	c := m.conns[Endpoint{PID: pid}.key()]
 	m.mu.Unlock()
-	if c != nil && c.Client.Alive() && !m.yieldsToExtension(c) {
-		return c, nil
+	if c != nil && c.Client.Alive() {
+		if !m.extensionReplaces(c) {
+			return c, nil
+		}
+		m.forget(c)
 	}
 	if app, ok := m.appEndpoint(pid); ok {
 		// Keyed by the Windows' process: a WebView2 App's port belongs to
@@ -208,16 +213,11 @@ func (m *Manager) live(want string) *Connection {
 	return nil
 }
 
-// yieldsToExtension closes and forgets a held inspect-toggle connection
-// once the winuse extension runs in the same browser process, and reports
-// whether it did: the extension is the route whenever it is loaded. It
-// reads bridge files only, so a held connection costs no round trip.
-func (m *Manager) yieldsToExtension(c *Connection) bool {
-	if c.Mode != ModeToggle || !slices.ContainsFunc(m.sys.liveBridges(c.Browser), func(b liveBridge) bool {
-		return uint32(b.info.BrowserPID) == c.PID
-	}) {
-		return false
-	}
+func (m *Manager) extensionReplaces(c *Connection) bool {
+	return c.Mode == ModeToggle && m.sys.extensionPIDs(c.Browser)[c.PID]
+}
+
+func (m *Manager) forget(c *Connection) {
 	key := Endpoint{PID: c.PID}.key()
 	m.mu.Lock()
 	if m.conns[key] == c {
@@ -225,7 +225,6 @@ func (m *Manager) yieldsToExtension(c *Connection) bool {
 	}
 	m.mu.Unlock()
 	c.Client.Close()
-	return true
 }
 
 // open lists the held, still-open connections to want (every browser for
