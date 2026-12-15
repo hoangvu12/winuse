@@ -39,12 +39,13 @@ import (
 // recently used. Both happen on install, which runs on a COM thread, so
 // the dropped Elements are released there.
 type store struct {
-	mu      sync.Mutex
-	states  map[storeKey]*windowState
-	used    map[string]time.Time // each Agent's last use of the store
-	next    uint64               // read sequence counter
-	addRef  func(comPtr)         // addRef, injectable for tests
-	release func(comPtr)         // release, injectable for tests
+	discarded bool
+	mu        sync.Mutex
+	states    map[storeKey]*windowState
+	used      map[string]time.Time // each Agent's last use of the store
+	next      uint64               // read sequence counter
+	addRef    func(comPtr)         // addRef, injectable for tests
+	release   func(comPtr)         // release, injectable for tests
 
 	now       func() time.Time // the clock; injectable for tests
 	idle      time.Duration    // an Agent idle this long loses its Window States; 0 never
@@ -151,7 +152,7 @@ func (s *store) install(agent string, hwnd uint64, seq uint64, elems []comPtr, e
 	key := storeKey{agent, hwnd}
 	s.mu.Lock()
 	st := s.states[key]
-	if st != nil && seq <= st.seq {
+	if s.discarded || st != nil && seq <= st.seq {
 		s.mu.Unlock()
 		for _, p := range elems {
 			s.release(p)

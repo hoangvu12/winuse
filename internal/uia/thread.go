@@ -260,7 +260,7 @@ func (c *Client) CaptureFrame(ctx context.Context, hwnd uint64, title, app strin
 		runErr := c.Run(ctx, func(w *worker, r *run) {
 			res, jobErr = w.thread.capture(uintptr(hwnd), title, app, cfg)
 			if jobErr == nil {
-				c.installRead(storeAgent(ctx), hwnd, seq, res, r)
+				c.readStore(ctx).installRead(storeAgent(ctx), hwnd, seq, res, r)
 			}
 		})
 		if runErr != nil {
@@ -286,16 +286,16 @@ func (c *Client) CaptureFrame(ctx context.Context, hwnd uint64, title, app strin
 // the read releases its own Elements instead, whatever the stored
 // generation. The abandoned flag and the install decision share the run's
 // mutex, so the mark cannot land between the check and the install.
-func (c *Client) installRead(agent string, hwnd uint64, seq uint64, res *captureResult, r *run) {
+func (s *store) installRead(agent string, hwnd uint64, seq uint64, res *captureResult, r *run) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.abandoned {
 		for _, p := range res.live {
-			c.store.release(p)
+			s.release(p)
 		}
 		return
 	}
-	c.store.install(agent, hwnd, seq, res.live, res.tree.Elements, res.partial)
+	s.install(agent, hwnd, seq, res.live, res.tree.Elements, res.partial)
 }
 
 // responseMargin is kept between the walk's budget and the request deadline
