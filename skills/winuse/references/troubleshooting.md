@@ -40,7 +40,10 @@ Page `click` or `press-key` that succeeded adds `effect`: `navigated`,
 `changed`, `text` (only text changed), `none` or `unknown` (topic
 `browser`). `navigate`, `back`, `forward` and `reload` add
 `"http_status":404` (the code) when the Page answered 4xx or 5xx, as their
-`Note: the Page answered HTTP` line says.
+`Note: the Page answered HTTP` line says. `settle` gives `target`, `status`
+(`idle` for an App's threads, `quiet`, `still changing` or `not measured`) and `after_ms`. When quiet
+was not measured the time is the Action's. Read now; for slow work use
+`wait <window> change --until text <text>`.
 
 After `click`, `perform-secondary-action` Expand or Select, `press-key`,
 `set-value` and a Batch, winuse watches the App's Windows for a moment and

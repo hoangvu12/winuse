@@ -234,3 +234,55 @@ ticket 11's measured cost); wrapping `fetch` and `XMLHttpRequest` in the
 main world (the Page's script sees it, and it changes the Page); a settle
 on every Window (UI Automation has no cheap equivalent, and a desktop App
 mostly reacts within the read's own settle, ADR 0019).
+
+## Amendment: quiet on the first read, change for slow work (2026-12-15)
+
+Of 1,912 pauses, 52% followed Actions and 22% came in polling loops.
+Only 1% of commands used `--observe`. A faster early answer can cost a
+whole turn: in [cua-speedrun](https://arxiv.org/html/2609.40284v1), tool
+time fell from 12.7 to 0.3 s per task but task time rose from 89.5 to 99 s;
+one early frame missed a dialog. This motivates waiting before reading,
+not claiming the task is done or assuming a timing note prevents sleeps.
+
+- **Wait on the read.** Keep ADR 0019's fast Action (about 74 ms instead
+  of 302 ms for its opened-Window check on an idle App). Even if most
+  Actions have a read, a chain of writes should not pay 300 ms per step or
+  hold a Lane longer. Remember the last successful Action for 1.5 s by
+  Agent and Window ID or Browser Connection and Tab ID. The first
+  `get-window-state` or `--observe` consumes it. Batch steps record their
+  own targets; a later Action supersedes an earlier effect watch. No
+  background observer, no extra walk, no wait on unrelated reads.
+- **Desktop:** reuse ADR 0019's out-of-context process WinEvent hook.
+  Record show, hide, reorder, state, name and value changes except the
+  caret. Sample every 50 ms; a UI thread not waiting for messages or a
+  pending Window resets quiet too. Ignore unrelated worker activity:
+  the whole process need not stop. Wait for 300 ms, at most 1.5 s. A full
+  walk takes 170–490 ms; it cannot be a 50 ms probe. No UIA subscription.
+  Other Windows in the process can delay the read; providers that emit
+  no WinEvents and other processes can change unseen.
+- **Page:** both DOM and resource-completion gaps are now 280 ms; the
+  automatic bound is 1.5 s. Reuse an effect watch's result, even a cap,
+  for the same client and session. A watch lost to navigation supplies no
+  result. Neither signal sees future timers or proves all requests ended.
+  If a watch cannot run the read still proceeds.
+- **Output:** keep `ok` and add a timing note. App thread idle is not
+  Window quiet. Without a measurement, time the Action and say the next
+  read checks. Preserve `eval`'s machine-readable value. `--json` carries
+  `settle.target`, `status` and `after_ms`. A cap gives a note, never a
+  reason to repeat a delivered Action.
+- **`wait <window> change`** needs a complete earlier read. Compare at
+  once, then at most 250 ms apart plus read time, under one timeout. Use
+  the same Element lines as `--diff`, not focus or notes. Ignore appended
+  indexes for detecting change but include them in the returned diff.
+  Require a still-different read repeated after `--quiet <ms>` (300 by
+  default). Partial reads and loss of a previously merged Page cannot
+  establish quiet. `--until text <text>` uses the Window State's text;
+  `--until name:<name> gone` or `id:<id> gone` checks absence each time,
+  not a numeric position that may now hold another Element. Use a marker
+  for the new work: a pause or an already absent button proves nothing.
+- **Publish only the sample printed.** Polls keep private live Elements
+  and Page origins. Publish against the original baseline, refusing a
+  concurrent replacement. A changed timeout returns its last complete
+  diff with failure (still changing or condition unmet). No change,
+  closure and Esc leave indexes alone. An observation already advanced
+  the baseline: a later `wait change` waits for another change.

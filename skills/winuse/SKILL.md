@@ -89,23 +89,21 @@ Everything else: topic `troubleshooting`.
 
 ## The loop
 
-Every task is the same loop.
-
 1. Observe. `winuse get-window-state <window>` prints the Window State.
 2. Act. Send exactly one Action, or one Batch of routine Actions.
-3. Observe again before the next Action, and check that the Action did what
-   you meant.
+3. Read immediately, without a fixed sleep. `get-window-state` and
+   `--observe` already check for quiet. Verify the effect: quiet is not
+   finished. For slow work use `wait <window> change [--until ...]`; it
+   returns the diff.
 
 Any Action, app change or user input can make a reference stale (see
 "Name an Element"). After a failure, read a fresh Window State before you
 reuse one. When you know the next few routine steps (fill a form, then OK),
-send them as one `winuse batch` rather than a command per turn, with the
-`wait` that checks an Action in the same Batch: each turn costs seconds. Add `--observe` to an Action or Batch to get steps 2 and 3
-in one call: it prints only the Element Indexes whose line changed since
+send one `winuse batch`. Add `--observe` to an Action or Batch to act and
+read in one call: it prints only the Element Indexes whose line changed since
 your last read (`~` changed, `*` new, `-` gone; the rest are unchanged), or
 the whole State when that is shorter, then a menu or dialog the Action
-opened, whole (topic `batch-and-wait`). To read a Window again after a
-`wait` or the user's input, `get-window-state <window> --diff` prints the
+opened, whole (topic `batch-and-wait`). After the user's input, `get-window-state <window> --diff` prints the
 same diff.
 
 ```
@@ -114,8 +112,7 @@ winuse launch-app notepad               # no Window yet: start the App, print it
 winuse get-window-state 4242
 winuse set-value 4242 id:searchBox "invoice 2026"
 winuse click 4242 name:Search
-winuse wait 4242 text "results"
-winuse get-window-state 4242
+winuse wait 4242 change --until text "results"
 ```
 
 ## Read the Window State
@@ -176,7 +173,7 @@ act on again. In full: topic `reading`.
 | Scroll a list or page | `scroll <window> <ref> down 5`, `scroll <window> <ref> into-view` |
 | Expand, select, open a context menu | `perform-secondary-action <window> <ref> Expand\|Select\|ContextMenu` |
 | Read a Page's text | `read <window>` (Markdown of the main content), not `eval` with `innerText` |
-| Wait for an effect | `wait <window> text "Saved"`, `wait <window> <ref> enabled`, `wait window "Save As"` |
+| Wait for an effect | `wait <window> change --until text "Saved"`, `wait <window> <ref> enabled`, `wait window "Save As"` |
 | Several routine steps in one call | `batch <window> click id:a then type-text --into id:b hi then press-key Return` |
 | Close a Window politely | `close-window <window>` (says when it stayed open, e.g. to ask about saving) |
 
