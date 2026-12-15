@@ -275,7 +275,8 @@ func (s *System) bridgeEndpoint(b liveBridge) *Endpoint {
 
 // fallsThrough reports whether discovery tries the other routes after
 // this extension problem: winuse may still use a browser it launched or
-// cloned while the user has the extension off, or while it is stuck.
+// cloned while the user has the extension off, or while it is stuck, but
+// not the inspect toggle of the browser the extension runs in.
 func fallsThrough(err error) (*Problem, bool) {
 	var p *Problem
 	if errors.As(err, &p) && (p.Kind == ExtPaused || p.Kind == ExtUnreachable) {

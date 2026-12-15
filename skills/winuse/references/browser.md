@@ -65,7 +65,10 @@ tabs, in this order:
    prompt's Window, then `winuse click <window> name:Allow`, `--headed`
    if that is refused. If the prompt still ignores it, ask the user to
    click Allow; never work around the prompt otherwise. Then
-   `winuse browser status <browser>`.
+   `winuse browser status <browser>`. winuse uses the toggle only while the
+   extension is not loaded in that browser: once it loads, the next command
+   switches to it, and until then `browser status` ends with a `note:`
+   naming `winuse browser ext install <browser> --open`.
 
 Only when the user asks for a separate browser, or after both routes
 failed (tell the user which and why), use a browser of winuse's own:
@@ -95,7 +98,9 @@ helper also closes it when it exits).
 Through the extension, the browser shows a "started debugging this
 browser" bar; it is expected, so never press its Cancel. When the user
 turns winuse off with that Cancel or the winuse toolbar icon, commands say
-so: stop and tell the user, and switch routes only when they ask.
+so: stop and tell the user, and use `launch` or `clone` only when they ask.
+winuse never reaches that browser through the inspect toggle while its
+extension is off or not answering, even with the toggle on.
 
 The Agent Cursor shows Page Actions too: it glides to the Page Element,
 presses when the input reaches the Page, and stays just above the browser

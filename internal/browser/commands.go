@@ -61,7 +61,11 @@ func (m *Manager) status(ctx context.Context, name string) (*Connection, string,
 		}
 		return nil, "", &Problem{Kind: Unreachable, Browser: c.Browser, Port: c.Port, Detail: err.Error()}
 	}
-	return c, fmt.Sprintf("ok %s connected: %s, %d %s\n", c.Browser, c.Mode.Describe(), len(pages), plural(len(pages), "tab", "tabs")), nil
+	out := fmt.Sprintf("ok %s connected: %s, %d %s\n", c.Browser, c.Mode.Describe(), len(pages), plural(len(pages), "tab", "tabs"))
+	if c.Mode == ModeToggle && len(m.sys.liveBridges(c.Browser)) == 0 {
+		out += fmt.Sprintf("note: the winuse extension is the preferred route to %s and is not loaded there; run winuse browser ext install %s --open\n", DisplayName(c.Browser), c.Browser)
+	}
+	return c, out, nil
 }
 
 // Use answers `winuse browser use [browser|auto]`: pin the browser every

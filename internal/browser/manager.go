@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -152,7 +153,7 @@ func (m *Manager) Connection(ctx context.Context, name string) (*Connection, err
 	if err != nil {
 		return nil, err
 	}
-	if c := m.live(want); c != nil {
+	if c := m.live(want); c != nil && !m.yieldsToExtension(c) {
 		return c, nil
 	}
 	ep, err := m.sys.discover(ctx, want)
@@ -180,7 +181,7 @@ func (m *Manager) WindowConnection(ctx context.Context, name string, pid uint32)
 	m.mu.Lock()
 	c := m.conns[Endpoint{PID: pid}.key()]
 	m.mu.Unlock()
-	if c != nil && c.Client.Alive() {
+	if c != nil && c.Client.Alive() && !m.yieldsToExtension(c) {
 		return c, nil
 	}
 	if app, ok := m.appEndpoint(pid); ok {
@@ -205,6 +206,26 @@ func (m *Manager) live(want string) *Connection {
 		return open[0]
 	}
 	return nil
+}
+
+// yieldsToExtension closes and forgets a held inspect-toggle connection
+// once the winuse extension runs in the same browser process, and reports
+// whether it did: the extension is the route whenever it is loaded. It
+// reads bridge files only, so a held connection costs no round trip.
+func (m *Manager) yieldsToExtension(c *Connection) bool {
+	if c.Mode != ModeToggle || !slices.ContainsFunc(m.sys.liveBridges(c.Browser), func(b liveBridge) bool {
+		return uint32(b.info.BrowserPID) == c.PID
+	}) {
+		return false
+	}
+	key := Endpoint{PID: c.PID}.key()
+	m.mu.Lock()
+	if m.conns[key] == c {
+		delete(m.conns, key)
+	}
+	m.mu.Unlock()
+	c.Client.Close()
+	return true
 }
 
 // open lists the held, still-open connections to want (every browser for
