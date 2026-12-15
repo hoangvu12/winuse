@@ -697,6 +697,7 @@ func (s Services) tabWindowState(ctx context.Context, bt *bgTab, args json.RawMe
 	if e := budgetError(a); e != nil {
 		return "", e
 	}
+	note := s.beforeRead(ctx, bt.w)
 	// The earlier read, taken before this one replaces it: --diff prints
 	// the changes, and a read past its cap keeps changed landmarks open.
 	var before []wstate.Element
@@ -722,7 +723,7 @@ func (s Services) tabWindowState(ctx context.Context, bt *bgTab, args json.RawMe
 	if a.Screenshot {
 		out += s.tabScreenshot(ctx, bt)
 	}
-	return out, nil
+	return out + note, nil
 }
 
 // readTabTree reads a Tab target's Page and keeps it as this Agent's

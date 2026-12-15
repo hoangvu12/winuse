@@ -12,10 +12,12 @@ import (
 	"sync"
 
 	"github.com/hoangvu12/winuse/internal/page"
+	"github.com/hoangvu12/winuse/internal/protocol"
 )
 
 // responseFields are the recorded values; zero is none.
 type responseFields struct {
+	Settle     *protocol.Settle
 	Effect     string
 	HTTPStatus int
 	Wall       string

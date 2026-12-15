@@ -362,6 +362,9 @@ func (s Services) settleWatched(ctx context.Context, watch AppWatch, look func()
 		}
 		sample := watch.Sample()
 		if i > 0 && win.AppQuiet(prev, sample) && !watch.Pending() {
+			record(ctx, func(f *responseFields) {
+				f.Settle = &protocol.Settle{Target: "App", Status: "idle", AfterMS: now().Sub(start).Milliseconds()}
+			})
 			return ""
 		}
 		prev = sample

@@ -155,8 +155,8 @@ func TestNavigationRecordsTheStatusAndTheWall(t *testing.T) {
 	}
 	p.set("")
 	_, e, f = runFields(t, r.cmds, "navigate", protocol.NavigateArgs{Window: "301", URL: "https://shop.test/"})
-	if e != nil || f != (responseFields{}) {
-		t.Errorf("an ordinary page: %+v %+v, want no fields", f, e)
+	if e != nil || f.HTTPStatus != 0 || f.Wall != "" || f.Effect != "" {
+		t.Errorf("an ordinary page: %+v %+v, want no status, wall or effect", f, e)
 	}
 }
 

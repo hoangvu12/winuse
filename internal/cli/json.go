@@ -46,10 +46,11 @@ var jsonActive bool
 // jsonLine is the one line --json prints. Notes are the Notes a
 // get-window-state showed (ADR 0024), kept out of out.
 type jsonLine struct {
-	OK      bool   `json:"ok"`
-	Command string `json:"command"`
-	Out     string `json:"out"`
-	Notes   string `json:"notes,omitempty"`
+	Settle  *protocol.Settle `json:"settle,omitempty"`
+	OK      bool             `json:"ok"`
+	Command string           `json:"command"`
+	Out     string           `json:"out"`
+	Notes   string           `json:"notes,omitempty"`
 	// Effect is what a Headless Page click or key did (bladebro-ideas
 	// ticket 06): navigated, changed, text, none or unknown.
 	Effect string     `json:"effect,omitempty"`
@@ -136,7 +137,7 @@ func runJSON(command string, run func() int) int {
 func jsonLineFor(command string, code int, stdout, stderr string, resp *protocol.Response) jsonLine {
 	line := jsonLine{OK: code == 0, Command: command, Out: stdout}
 	if resp != nil {
-		line.Notes, line.Wall = resp.Notes, resp.Wall
+		line.Notes, line.Wall, line.Settle = resp.Notes, resp.Wall, resp.Settle
 	}
 	if line.OK {
 		if resp != nil && resp.OK {

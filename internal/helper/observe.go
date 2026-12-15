@@ -35,16 +35,6 @@ package helper
 // the observation's budget and takes its own view (its own cap); a read
 // that fails, or a Window that closed meanwhile, is a note.
 //
-// The Page settles first (bladebro-ideas 07, ADR 0021 amendment): on a
-// browser Window or a Tab target, the read waits for the Page to stop
-// changing (page.Settle: a DOM-quiet window and a window in which no
-// request finished), up to page.SettleBound. A Page still changing then is
-// read anyway, with a note saying so and why. A settle that cannot run (no
-// Browser Connection, a browser page, a dialog) is skipped: the read says
-// what it finds. A Page click, key or wheel already waited by the same rule
-// (its effect watch, page.EffectWatch.Settled) and records how that ended
-// (recordSettled): the read takes it instead of a second wait. A Batch
-// does not, as a later step may act after the watch.
 
 import (
 	"context"
@@ -123,9 +113,6 @@ func (s Services) observed(name string, cmd Command) Command {
 		}
 		if e := checkObserve(name, o); e != nil {
 			return "", e
-		}
-		if name != "batch" {
-			ctx = context.WithValue(ctx, settledRecordKey{}, &settledRecord{})
 		}
 		// The command keeps the budget it has without --observe
 		// (protocol.Budget added ObserveTimeout for the read).
@@ -288,9 +275,7 @@ func (s Services) observe(ctx context.Context, args json.RawMessage, o *protocol
 	settled := ""
 	if bt := tabTargetOf(ctx); bt != nil {
 		what = fmt.Sprintf("tab %s of window %d", bt.short(), bt.w.ID)
-		if bt.session != "" && !bt.tab.Internal {
-			settled = s.settleNote(ctx, bt.conn.Client, bt.session)
-		}
+		settled = s.beforeRead(ctx, bt.w)
 		if st, ok := s.tabStates.get(AgentOf(ctx).ID, tabKeyOf(bt)); ok {
 			before = st.elements
 		}
@@ -302,7 +287,7 @@ func (s Services) observe(ctx context.Context, args json.RawMessage, o *protocol
 		}
 		what = "window " + strconv.FormatUint(w.ID, 10)
 		v.Ref = strconv.FormatUint(w.ID, 10) // the notes' --root commands
-		settled = s.settleWindow(ctx, w)
+		settled = s.beforeRead(ctx, w)
 		before = s.storedState(ctx, w.ID)
 		tree, rerr = readWindowTree(s, uia.WithSettle(ctx, stateSettle(ctx)), w)
 		if rerr == nil {
@@ -330,13 +315,7 @@ func (s Services) observe(ctx context.Context, args json.RawMessage, o *protocol
 	return text + settled, tree
 }
 
-// settleWindow settles the Page a browser Window shows before --observe
-// reads it, and returns the note for a Page that did not settle ("" for
-// any other Window, or a settle that could not run).
 func (s Services) settleWindow(ctx context.Context, w win.WindowInfo) string {
-	if s.Pages == nil || s.Pages.Browser(w) == "" || s.live() == nil {
-		return ""
-	}
 	pw, rerr := s.pageWindow(ctx, strconv.FormatUint(w.ID, 10))
 	if rerr != nil || pw.tab.Internal || pw.session == "" {
 		return ""
@@ -344,10 +323,6 @@ func (s Services) settleWindow(ctx context.Context, w win.WindowInfo) string {
 	return s.settleNote(ctx, pw.conn.Client, pw.session)
 }
 
-// settleNote settles a Page (page.Settle, up to page.SettleBound) and
-// returns the note for one that did not settle. When the Action's own
-// effect watch settled that Page already (recordSettled), its result
-// stands and nothing waits again.
 func (s Services) settleNote(ctx context.Context, c *cdp.Client, session string) string {
 	r, ok := settledOf(ctx, c, session)
 	if !ok {
@@ -360,14 +335,9 @@ func (s Services) settleNote(ctx context.Context, c *cdp.Client, session string)
 			return ""
 		}
 	}
-	if r.Settled {
-		return ""
-	}
-	return notePrefix + r.Note() + "\n"
+	return measured(ctx, "Page", r)
 }
 
-// settledRecord is how the Action's effect watch found its Page settling,
-// for the --observe read of a single Action.
 type settledRecord struct {
 	mu      sync.Mutex
 	c       *cdp.Client
@@ -378,9 +348,6 @@ type settledRecord struct {
 
 type settledRecordKey struct{}
 
-// recordSettled records how a Page Action's effect watch found the Page of
-// session settling; outside an --observe of a single Action it does
-// nothing. The latest call wins.
 func recordSettled(ctx context.Context, c *cdp.Client, session string, r page.SettleResult) {
 	if rec, ok := ctx.Value(settledRecordKey{}).(*settledRecord); ok {
 		rec.mu.Lock()

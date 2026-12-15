@@ -34,14 +34,19 @@ import (
 
 // WinEvent ids and flags (WinUser.h).
 const (
-	eventObjectCreate  = 0x8000
-	eventObjectDestroy = 0x8001
-	eventObjectShow    = 0x8002
-	eventObjectHide    = 0x8003
+	eventObjectCreate      = 0x8000
+	eventObjectDestroy     = 0x8001
+	eventObjectShow        = 0x8002
+	eventObjectHide        = 0x8003
+	eventObjectReorder     = 0x8004
+	eventObjectStateChange = 0x800a
+	eventObjectNameChange  = 0x800c
+	eventObjectValueChange = 0x800e
 
 	wineventOutOfContext   = 0x0000
 	wineventSkipOwnProcess = 0x0002
 
+	objidCaret  = -8
 	objidWindow = 0
 	childidSelf = 0
 
@@ -64,6 +69,7 @@ type AppWatch struct {
 	hook   uintptr
 
 	mu      sync.Mutex
+	changed time.Time
 	pending map[uint64]bool // top-level windows created that have neither shown nor been destroyed
 	events  chan struct{}   // one buffered signal: a top-level window showed, or the target hid or went
 }
@@ -87,7 +93,7 @@ func WatchApp(target uint64) (*AppWatch, error) {
 	w := &AppWatch{pid: pid, thread: tid, target: target, pending: map[uint64]bool{}, events: make(chan struct{}, 1)}
 	var hookErr error
 	if err := t.do(func() {
-		h, _, callErr := procSetWinEventHook.Call(eventObjectCreate, eventObjectHide, 0,
+		h, _, callErr := procSetWinEventHook.Call(eventObjectCreate, eventObjectValueChange, 0,
 			winEventCallback(), uintptr(pid), 0, wineventOutOfContext|wineventSkipOwnProcess)
 		if h == 0 {
 			hookErr = fmt.Errorf("SetWinEventHook failed: %w", callErr)
@@ -138,7 +144,11 @@ func (w *AppWatch) Pending() bool {
 
 // Sample reads the App's threads now (AppSample).
 func (w *AppWatch) Sample() AppSample {
-	return sampleProcess(w.pid, w.thread)
+	s := sampleProcess(w.pid, w.thread)
+	w.mu.Lock()
+	s.Changed = w.changed
+	w.mu.Unlock()
+	return s
 }
 
 // Close removes the hook. Idempotent.
@@ -161,6 +171,14 @@ func (w *AppWatch) Close() {
 
 // onEvent applies one WinEvent the hook heard. Runs on the watch thread.
 func (w *AppWatch) onEvent(event uint32, hwnd uint64, idObject, idChild int32) {
+	switch event {
+	case eventObjectShow, eventObjectHide, eventObjectReorder, eventObjectStateChange, eventObjectNameChange, eventObjectValueChange:
+		if hwnd != 0 && idObject != objidCaret {
+			w.mu.Lock()
+			w.changed = time.Now()
+			w.mu.Unlock()
+		}
+	}
 	kind := classifyWindowEvent(event, hwnd, idObject, idChild, w.target, isTopLevel)
 	if kind == windowIgnored {
 		return
@@ -294,6 +312,7 @@ func winEventCallback() uintptr {
 
 // AppSample is one look at an App's threads.
 type AppSample struct {
+	Changed   time.Time
 	OK        bool              // the process was found
 	UIWaiting bool              // the UI thread waits for messages (blocked in GetMessage or the like)
 	Busy      bool              // a thread of the process was running or ready to run

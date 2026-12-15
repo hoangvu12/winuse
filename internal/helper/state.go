@@ -64,6 +64,7 @@ type EscWatch interface {
 // (the desktop enumeration, the tree source and the Action pipeline's
 // Win32 steps); zero values fall back to the real ones.
 type Services struct {
+	recent  *recentActions
 	Windows func() ([]win.WindowInfo, error) // visible Windows; nil: the live desktop
 	Trees   TreeReader                       // nil: a real UI Automation client (lazy COM)
 	Budget  time.Duration                    // tree-read time limit; 0: uia.DefaultTreeBudget
@@ -490,7 +491,7 @@ func CommandsWith(s Services) map[string]Command {
 			// gate, before anything else looks at the Window (identity.go).
 			// A hung App is refused next (hung.go), before anything is sent;
 			// then the menu the Agent left open closes (contextmenu.go).
-			cmd = s.laned(name, s.checkWindow(s.refuseHung(s.closeLeftMenu(name, s.reportAfter(name, cmd)))))
+			cmd = s.laned(name, s.checkWindow(s.refuseHung(s.closeLeftMenu(name, s.measureAction(name, s.reportAfter(name, cmd))))))
 			// A refusal that may pass on its own (a disabled Element, a modal
 			// dialog, a reference not found yet) waits briefly outside the
 			// lanes, then the command runs again on them (briefwait.go).
@@ -630,6 +631,9 @@ func (noopEscWatch) Stopped() bool { return false }
 // Windows.Graphics.Capture first (ticket 09), then the GDI fallbacks
 // (region, PrintWindow).
 func defaultServices(s Services) Services {
+	if s.recent == nil {
+		s.recent = &recentActions{pending: make(map[readTarget]recentAction)}
+	}
 	if s.Windows == nil {
 		s.Windows = func() ([]win.WindowInfo, error) {
 			all, err := win.Collect()
@@ -1001,7 +1005,7 @@ type windowRef struct {
 // its mapping recorded for `@x,y` references and zoom regions. The output
 // budgets (views.go) shape what is printed of the tree; --diff prints what
 // changed since the Agent's latest Window State of the Window instead.
-func getWindowState(s Services, ctx context.Context, args json.RawMessage) (string, *Error) {
+func getWindowState(s Services, ctx context.Context, args json.RawMessage) (out string, failure *Error) {
 	var a windowRef
 	if err := parseArgs(args, &a); err != nil {
 		return "", Fail("get-window-state: "+err.Error(), "run winuse get-window-state <window> [--screenshot] [--timeout <seconds>]")
@@ -1014,6 +1018,12 @@ func getWindowState(s Services, ctx context.Context, args json.RawMessage) (stri
 	if rerr != nil {
 		return "", rerr
 	}
+	note := s.beforeRead(ctx, w)
+	defer func() {
+		if failure == nil {
+			out += note
+		}
+	}()
 	if out, serr, ok := windowStateShape(s, ctx, w, a); ok {
 		if serr != nil {
 			return out, serr
