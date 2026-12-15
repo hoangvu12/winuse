@@ -69,9 +69,10 @@ type LoadError struct {
 	Seen    string
 }
 
-// Next is the way on: the same steps by hand, with winuse or by the user.
+// Next is the way on: the load once more, then the same steps by hand,
+// with winuse or by the user.
 func (e *LoadError) Next() string {
-	return "finish it with winuse in a " + DisplayName(e.Browser) + " Window of your own (open " + ExtensionsURL(e.Browser) +
+	return "run winuse browser ext install " + e.Browser + " --load once more (a step refused while the user types or moves the mouse passes when they stop); if the same step fails again, finish it with winuse in a " + DisplayName(e.Browser) + " Window of your own (open " + ExtensionsURL(e.Browser) +
 		", turn on Developer mode, click Load unpacked, pick the folder in the picker's ID 1152 field), or tell the user:\n" + LoadSteps(e.Browser, e.Dir)
 }
 

@@ -490,7 +490,7 @@ func TestExtLoadNamesTheStepThatFailed(t *testing.T) {
 			if le.Error() != tc.want {
 				t.Errorf("error =\n%s\nwant\n%s", le.Error(), tc.want)
 			}
-			if !strings.Contains(le.Next(), LoadSteps("chrome", f.sys.ExtensionDir())) {
+			if next := le.Next(); !strings.HasPrefix(next, "run winuse browser ext install chrome --load once more") || !strings.Contains(next, LoadSteps("chrome", f.sys.ExtensionDir())) {
 				t.Errorf("next = %q, want the steps by hand", le.Next())
 			}
 			if !slices.Equal(fb.closed, []uint64{firstOpened}) {
