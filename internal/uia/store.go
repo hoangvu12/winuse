@@ -42,10 +42,10 @@ type store struct {
 	discarded bool
 	mu        sync.Mutex
 	states    map[storeKey]*windowState
-	used      map[string]time.Time // each Agent's last use of the store
-	next      uint64               // read sequence counter
-	addRef    func(comPtr)         // addRef, injectable for tests
-	release   func(comPtr)         // release, injectable for tests
+	lastUse   map[string]time.Time
+	readSeq   uint64
+	addRef    func(comPtr)
+	release   func(comPtr)
 
 	now       func() time.Time // the clock; injectable for tests
 	idle      time.Duration    // an Agent idle this long loses its Window States; 0 never
@@ -98,7 +98,7 @@ type windowState struct {
 func newStore(addRef, release func(comPtr)) *store {
 	return &store{
 		states:    map[storeKey]*windowState{},
-		used:      map[string]time.Time{},
+		lastUse:   map[string]time.Time{},
 		addRef:    addRef,
 		release:   release,
 		now:       time.Now,
@@ -125,7 +125,7 @@ func (c *Client) SetAgentIdle(d time.Duration) {
 // touch marks the Agent and its state as used now. Callers hold s.mu.
 func (s *store) touch(agent string, st *windowState) time.Time {
 	now := s.now()
-	s.used[agent] = now
+	s.lastUse[agent] = now
 	if st != nil {
 		st.used = now
 	}
@@ -136,8 +136,8 @@ func (s *store) touch(agent string, st *windowState) time.Time {
 func (s *store) beginRead() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.next++
-	return s.next
+	s.readSeq++
+	return s.readSeq
 }
 
 // install stores elems (and the Window State elements they back) as the
@@ -190,7 +190,7 @@ func (s *store) evict(keep storeKey) []comPtr {
 	}
 	if s.idle > 0 {
 		cutoff := s.now().Add(-s.idle)
-		for a, at := range s.used {
+		for a, at := range s.lastUse {
 			if a == defaultAgent || a == keep.agent || !at.Before(cutoff) {
 				continue
 			}
@@ -199,7 +199,7 @@ func (s *store) evict(keep storeKey) []comPtr {
 					drop(k)
 				}
 			}
-			delete(s.used, a)
+			delete(s.lastUse, a)
 		}
 	}
 	for s.maxStates > 0 && len(s.states) > s.maxStates {
@@ -408,7 +408,7 @@ func (s *store) releaseAll() {
 	s.mu.Lock()
 	all := s.states
 	s.states = map[storeKey]*windowState{}
-	s.used = map[string]time.Time{}
+	s.lastUse = map[string]time.Time{}
 	s.mu.Unlock()
 	for _, st := range all {
 		for _, p := range st.elems {
