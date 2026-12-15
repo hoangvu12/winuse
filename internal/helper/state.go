@@ -982,9 +982,6 @@ type windowRef struct {
 	// URLs prints a Page link's URL after its line (--urls,
 	// bladebro-ideas 01; wstate.View.URLs). Not with Full.
 	URLs bool `json:"urls,omitempty"`
-	// MarkOffscreen prints every Element and marks the off-screen ones
-	// (wstate.View.MarkOffscreen): winuse run's read; no CLI flag.
-	MarkOffscreen bool `json:"mark_offscreen,omitempty"`
 
 	// Diff prints what changed since the Agent's latest Window State of
 	// the Window, as --observe=diff does (reliability-council 10, ADR

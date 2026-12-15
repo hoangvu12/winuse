@@ -22,14 +22,7 @@ func TestVisibleLeavesOutOffscreenElements(t *testing.T) {
 	if !strings.Contains(out, "--visible left out 1 of the 4 Elements") {
 		t.Errorf("no note on what --visible left out:\n%s", out)
 	}
-	if plain := RenderView(offscreenTree(), View{}); !strings.Contains(plain, "2 link Far") || strings.Contains(plain, OffscreenMark) {
+	if plain := RenderView(offscreenTree(), View{}); !strings.Contains(plain, "2 link Far") {
 		t.Errorf("a plain read changed:\n%s", plain)
-	}
-}
-
-func TestMarkOffscreenMarksTheLineAfterItsIndex(t *testing.T) {
-	out := RenderView(offscreenTree(), View{MarkOffscreen: true})
-	if !strings.Contains(out, "\t\t2 "+OffscreenMark+" link Far\n") || !strings.Contains(out, "\t\t1 link Near\n") {
-		t.Errorf("marked:\n%s", out)
 	}
 }

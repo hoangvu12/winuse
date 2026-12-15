@@ -222,43 +222,6 @@ commands:
                                it leaves out shared IDs, adds hints (with
                                the row a duplicate sits in) and stops before
                                28000 characters (--max-chars, --full)
-  pick <window> <description> [--click | --set-value <text>] [--model <m>]
-                               with a Jev API key (winuse jev): read the Window
-                               inside winuse, have a Jev-compatible System One
-                               server choose the Element that matches the
-                               description, and print its line ("ok 36 button
-                               Plus  p=0.97"), so the Window State never enters
-                               your context; --click or --set-value then acts
-                               on it. The read replaces your Window State of
-                               that Window, so the index works afterwards. A
-                               pick below p=0.5 acts on nothing, lists the
-                               likeliest Elements and exits 1. The Window's
-                               text is sent to the server
-  run <window> <goal> [--set <text>]... [--max-steps N] [--model <m>]
-                               with a Jev API key: keep the wheel for a bounded
-                               task in a Page or a desktop App. Without a key,
-                               or when the server fails, it does nothing more
-                               and exits 1: do the task yourself. Each step
-                               reads the Window, asks the Jev
-                               server for the next operation (click, type one of
-                               your values, select, scroll, wait, done) and its
-                               target in one request, does it and lets the Window
-                               settle, until a separate check
-                               sees the goal achieved (exit 0). Jev writes no
-                               text: values come from --set and quoted strings
-                               in the goal. It stops and exits 1 on a sign-in,
-                               password or payment window, when 3 steps in a row
-                               change nothing, at --max-steps (default 25, up to
-                               100) or when it is blocked; Esc stops it (130)
-  jev [status] | jev set [--key <key> | --key -] [--base-url <url>] [--model <m>] | jev clear | jev check
-                               the server, key and model pick and run use,
-                               stored in %LOCALAPPDATA%\winuse\jev.json
-                               (TYPESAFE_API_KEY, TYPESAFE_BASE_URL and
-                               WINUSE_JEV_MODEL win over it); default server
-                               https://api.typesafe.ai,
-                               model jev-latest; status masks the key; --key -
-                               reads it from stdin; check sends one question
-                               and prints the model and round trip
   record-tree <window> <file> [--table]
                                record a Window's real tree to a fixture file;
                                --table records its list or grid as extract
@@ -804,18 +767,6 @@ var commandGroups = []struct {
 			"winuse find 4242 --role button --name save",
 			`winuse find 4242 --text "invoice" --first`,
 			`winuse find 4242 --role "list item" --limit 20`}},
-		{"pick", "Jev chooses the Element a description names", []string{
-			`winuse pick 4242 "the Save button"`,
-			`winuse pick 4242 "the search box" --set-value "invoice 2026"`,
-			`winuse pick 4242:1a2b3c4d "accept all cookies" --click`}},
-		{"run", "Jev drives a bounded task to its goal", []string{
-			`winuse run 4242:1a2b3c4d "open the Wikipedia article about Kurt Godel" --set "Kurt Godel"`,
-			`winuse run 4242 "fill in the form and submit it" --set "Ada Lovelace" --set ada@example.com`,
-			`winuse run Settings "open the About page"`}},
-		{"jev", "the Jev server, key and model", []string{
-			"winuse jev",
-			"winuse jev set --key - --base-url https://api.codiv.ai",
-			"winuse jev check"}},
 		{"zoom", "a full-resolution crop of the latest screenshot", []string{
 			"winuse zoom 4242 100,80,400,300"}},
 		{"extract", "a Page's or a Window's list or table as JSON rows", []string{

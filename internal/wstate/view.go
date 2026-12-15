@@ -38,12 +38,6 @@ type View struct {
 	// print.
 	Visible bool
 
-	// MarkOffscreen prints every Element, an off-screen one with
-	// OffscreenMark after its index: for winuse run, which sends a Jev
-	// server what is on screen and the off-screen Elements its goal names
-	// (internal/jev). No CLI flag sets it.
-	MarkOffscreen bool
-
 	// Depth prints only the Elements at most Depth levels below the
 	// Window (0: every level); one with children below the cut says how
 	// many, as "(+N children)".
@@ -93,10 +87,6 @@ var (
 // minFold is the fewest Elements a landmark must hold to be folded: a
 // smaller one costs about what its fold line does.
 const minFold = 3
-
-// OffscreenMark follows the index of an off-screen Element's line under
-// View.MarkOffscreen.
-const OffscreenMark = "[off screen]"
 
 // flags names the view's shaping flags as the CLI spells them.
 func (v View) flags() string {
@@ -426,14 +416,7 @@ func viewLines(t *Tree, v View, shared map[string]bool) ([]PrintedLine, int) {
 		stack = append(stack, shown{e.Depth, level})
 		var b strings.Builder
 		b.WriteString(strings.Repeat("\t", level+1))
-		var line strings.Builder
-		writeElement(&line, i, &e, false)
-		text := line.String()
-		if v.MarkOffscreen && e.Offscreen {
-			idx := strconv.Itoa(i) + " "
-			text = idx + OffscreenMark + " " + strings.TrimPrefix(text, idx)
-		}
-		b.WriteString(text)
+		writeElement(&b, i, &e, false)
 		if v.URLs {
 			writeURL(&b, &e)
 		}

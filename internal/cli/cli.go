@@ -73,12 +73,6 @@ func runCommand(args []string) (code int) {
 		return getWindowCmd(args[1:])
 	case "find":
 		return findCmd(args[1:]) // find.go, desktop-parity 04
-	case "pick":
-		return pickCmd(args[1:], headed) // pick.go, ADR 0023
-	case "jev":
-		return jevCmd(args[1:]) // pick.go
-	case "run":
-		return runCmd(args[1:], headed) // run.go, ADR 0023
 	case "get-window-state":
 		return getWindowStateCmd(args[1:], headed)
 	case "record-tree":
@@ -263,8 +257,6 @@ type windowArgs struct {
 	Out      string `json:"out,omitempty"`     // absolute
 	Visible  bool   `json:"visible,omitempty"` // only the Elements on screen
 	URLs     bool   `json:"urls,omitempty"`    // a Page link's URL after its line (bladebro-ideas 01)
-	// MarkOffscreen marks the off-screen Elements' lines: run's read only.
-	MarkOffscreen bool `json:"mark_offscreen,omitempty"`
 
 	Diff bool `json:"diff,omitempty"` // what changed since the Agent's last read (reliability-council 10)
 }
@@ -494,26 +486,16 @@ func runWithArgs(cmd string, args any) error {
 // runRequest is runWithArgs with a hook that adjusts the request before
 // it is sent (a caller-set timeout, timeout.go). edit may be nil.
 func runRequest(cmd string, args any, edit func(*protocol.Request)) error {
-	resp, err := sendRequest(cmd, args, edit)
-	if err != nil {
-		return err
-	}
-	return finish(resp)
-}
-
-// sendRequest sends one command to the helper and returns its response
-// unprinted (pick reads a Window State this way, pick.go).
-func sendRequest(cmd string, args any, edit func(*protocol.Request)) (*protocol.Response, error) {
 	if !win.HasInputDesktop() {
-		return nil, inputDesktopExitError()
+		return inputDesktopExitError()
 	}
 	client, err := DefaultClient()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req, err := Request(cmd, args)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.NoNotes = notesOff() // notes.go: WINUSE_NOTES=off
 	if edit != nil {
@@ -526,7 +508,10 @@ func sendRequest(cmd string, args any, edit func(*protocol.Request)) (*protocol.
 	req.Trace = tracing()
 	resp, err := client.Call(context.Background(), req)
 	activeTrace.observe(req, resp, err) // trace.go
-	return resp, err
+	if err != nil {
+		return err
+	}
+	return finish(resp)
 }
 
 // finish turns a response into an error carrying the exit code the CLI

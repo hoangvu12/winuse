@@ -2,6 +2,13 @@
 
 ## Status
 
+*Removed (2026-12-15, `.scratch/jev/issues/01-remove-jev.md`):* across 193
+agent sessions and about 12,800 winuse commands on the user's PC, no agent
+ever called `winuse pick` or `winuse run`, and `winuse jev` was checked
+twice, so the user removed Jev: `pick`, `run`, `jev`, `internal/jev` and
+the skill's `pick` topic are gone. `get-window-state --visible`, which came
+with it, stays. The decision below is kept as it was written.
+
 Proposed (2026-11-15), from the user's request "see how something like Jev
 can be used with winuse to speed things up ... make it Jev API compatible".
 Research and measurements: `.scratch/jev/research.md`, `.scratch/jev/eval.py`.

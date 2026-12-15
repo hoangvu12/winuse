@@ -53,7 +53,7 @@ func (a windowRef) view(ref string) wstate.View {
 	if limit > 0 && a.Screenshot {
 		limit = max(limit-screenshotReserve, 1)
 	}
-	return wstate.View{Full: a.Full, Interactive: a.Interactive, Visible: a.Visible, MarkOffscreen: a.MarkOffscreen, Depth: a.Depth, Compact: a.Compact, URLs: a.URLs, MaxChars: limit, Ref: ref}
+	return wstate.View{Full: a.Full, Interactive: a.Interactive, Visible: a.Visible, Depth: a.Depth, Compact: a.Compact, URLs: a.URLs, MaxChars: limit, Ref: ref}
 }
 
 // regionCut is how a --root read prints its lines: a's cap and, unless
