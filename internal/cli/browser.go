@@ -88,8 +88,6 @@ func parseBrowserArgs(args []string) (string, any, error) {
 // maxExtWait caps `browser ext status --wait`.
 const maxExtWait = 600
 
-// parseBrowserExtArgs parses `browser ext install [browser|all] [--load|--open]`
-// and `browser ext status [browser] [--wait <seconds>]`.
 func parseBrowserExtArgs(args []string) (string, any, error) {
 	if len(args) == 0 {
 		return "", nil, errors.New("browser ext needs install or status")

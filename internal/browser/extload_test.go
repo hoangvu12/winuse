@@ -14,18 +14,14 @@ import (
 	"github.com/hoangvu12/winuse/internal/wstate"
 )
 
-// pageShape is how a browser draws its extensions page in UI Automation.
 type pageShape int
 
 const (
-	chromiumPage pageShape = iota // the IDs on the controls (Chrome, live)
-	bravePage                     // the IDs on groups around them (Brave, live)
-	ownPage                       // IDs of its own that read as the controls
+	chromiumPage pageShape = iota
+	bravePage
+	idLikePage
 )
 
-// fakeBrowser is a browser on the fake desk: its Windows, its extensions
-// page and the folder picker, read and acted on through Desk. The user's
-// own Window (ID 1) is open from the start.
 type fakeBrowser struct {
 	f       *extFake
 	name    string
@@ -37,27 +33,32 @@ type fakeBrowser struct {
 	noPicker     bool
 	ignoreReturn bool
 
-	mu       sync.Mutex
-	pid      uint32
-	windows  []win.WindowInfo
-	devMode  bool
-	address  map[uint64]string
-	focused  map[uint64]bool
-	typed    map[uint64]string
-	page     map[uint64]string
-	keys     map[uint64][]string
-	picked   string
-	visited  []string
-	closed   []uint64
-	nextID   uint64
-	actedOn1 bool
+	mu                sync.Mutex
+	pid               uint32
+	windows           []win.WindowInfo
+	devMode           bool
+	address           map[uint64]string
+	focused           map[uint64]bool
+	typed             map[uint64]string
+	page              map[uint64]string
+	keys              map[uint64][]string
+	picked            string
+	visited           []string
+	closed            []uint64
+	nextID            uint64
+	actedOnUserWindow bool
 }
 
+const (
+	userWindowID = 1
+	firstOpened  = 101
+)
+
 func newFakeBrowser(f *extFake, name string, shape pageShape, omnibox bool) *fakeBrowser {
-	fb := &fakeBrowser{f: f, name: name, shape: shape, omnibox: omnibox, pid: 777, nextID: 100,
+	fb := &fakeBrowser{f: f, name: name, shape: shape, omnibox: omnibox, pid: 777, nextID: firstOpened - 1,
 		address: map[uint64]string{}, focused: map[uint64]bool{}, typed: map[uint64]string{}, page: map[uint64]string{}, keys: map[uint64][]string{}}
 	path := f.install(name)
-	fb.windows = []win.WindowInfo{{ID: 1, Title: "The user's tab - " + DisplayName(name), Class: "Chrome_WidgetWin_1", PID: fb.pid, ExePath: path, Visible: true}}
+	fb.windows = []win.WindowInfo{{ID: userWindowID, Title: "The user's tab - " + DisplayName(name), Class: "Chrome_WidgetWin_1", PID: fb.pid, ExePath: path, Visible: true}}
 	f.onStart = func(call startCall) int {
 		if call.path == path {
 			fb.open("New Tab - " + DisplayName(name))
@@ -87,8 +88,8 @@ func (fb *fakeBrowser) Windows() ([]win.WindowInfo, error) {
 func (fb *fakeBrowser) Read(_ context.Context, w win.WindowInfo) ([]wstate.Element, error) {
 	fb.mu.Lock()
 	defer fb.mu.Unlock()
-	if w.ID == 1 {
-		fb.actedOn1 = true
+	if w.ID == userWindowID {
+		fb.actedOnUserWindow = true
 	}
 	var els []wstate.Element
 	var keys []string
@@ -133,7 +134,7 @@ func (fb *fakeBrowser) Read(_ context.Context, w win.WindowInfo) ([]wstate.Eleme
 				load.Depth = 3
 				add("load", load)
 			}
-		case ownPage:
+		case idLikePage:
 			dev.Role, dev.AutomationId = "check box", "developer-mode-toggle"
 			load.AutomationId = "load-unpacked-button"
 			add("dev", dev)
@@ -147,8 +148,8 @@ func (fb *fakeBrowser) Read(_ context.Context, w win.WindowInfo) ([]wstate.Eleme
 }
 
 func (fb *fakeBrowser) key(window uint64, index int) (string, error) {
-	if window == 1 {
-		fb.actedOn1 = true
+	if window == userWindowID {
+		fb.actedOnUserWindow = true
 	}
 	ks := fb.keys[window]
 	if index < 0 || index >= len(ks) || ks[index] == "" {
@@ -218,8 +219,8 @@ func (fb *fakeBrowser) SetValue(_ context.Context, window uint64, index int, val
 func (fb *fakeBrowser) PressKeyHeaded(_ context.Context, window uint64, chord string) error {
 	fb.mu.Lock()
 	defer fb.mu.Unlock()
-	if window == 1 {
-		fb.actedOn1 = true
+	if window == userWindowID {
+		fb.actedOnUserWindow = true
 	}
 	switch chord {
 	case "Control_L+l":
@@ -276,7 +277,7 @@ func TestExtLoadLoadsTheExtensionInAWindowOfItsOwn(t *testing.T) {
 	}{
 		{"chrome", chromiumPage, true},
 		{"brave", bravePage, true},
-		{"edge", ownPage, true},
+		{"edge", idLikePage, true},
 		{"vivaldi", chromiumPage, false},
 	}
 	for _, tc := range cases {
@@ -310,8 +311,8 @@ func TestExtLoadLoadsTheExtensionInAWindowOfItsOwn(t *testing.T) {
 			if fb.picked != dir {
 				t.Errorf("picked %q, want %q", fb.picked, dir)
 			}
-			if !slices.Equal(fb.closed, []uint64{101}) || fb.actedOn1 {
-				t.Errorf("closed %v, touched the user's Window: %v; want only winuse's Window 101 closed", fb.closed, fb.actedOn1)
+			if !slices.Equal(fb.closed, []uint64{firstOpened}) || fb.actedOnUserWindow {
+				t.Errorf("closed %v, touched the user's Window: %v; want only winuse's Window 101 closed", fb.closed, fb.actedOnUserWindow)
 			}
 		})
 	}
@@ -332,7 +333,7 @@ func TestExtLoadStartsABrowserThatIsNotRunning(t *testing.T) {
 	if !strings.Contains(out, "ok started Chrome\nok loaded the winuse extension in Chrome") {
 		t.Errorf("output =\n%s", out)
 	}
-	if !slices.Equal(fb.closed, []uint64{102}) {
+	if !slices.Equal(fb.closed, []uint64{firstOpened + 1}) {
 		t.Errorf("closed %v, want only the --new-window Window 102", fb.closed)
 	}
 }
@@ -415,7 +416,7 @@ func TestExtLoadRefusesWhatAPolicyBlocks(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newExtFake(t)
-			fb := newFakeBrowser(f, "edge", ownPage, true)
+			fb := newFakeBrowser(f, "edge", idLikePage, true)
 			f.process("edge", fb.pid)
 			f.sys.ExtPolicy = func(name string) ExtPolicy {
 				if name != "edge" {
@@ -458,7 +459,7 @@ func TestExtLoadSeesAPolicyOnThePage(t *testing.T) {
 			if p := problemOf(t, err, ExtPolicyBlocked); p.Detail != tc.want {
 				t.Errorf("detail = %q, want %q", p.Detail, tc.want)
 			}
-			if !slices.Equal(fb.closed, []uint64{101}) {
+			if !slices.Equal(fb.closed, []uint64{firstOpened}) {
 				t.Errorf("closed %v, want winuse's Window 101", fb.closed)
 			}
 		})
@@ -492,7 +493,7 @@ func TestExtLoadNamesTheStepThatFailed(t *testing.T) {
 			if !strings.Contains(le.Next(), LoadSteps("chrome", f.sys.ExtensionDir())) {
 				t.Errorf("next = %q, want the steps by hand", le.Next())
 			}
-			if !slices.Equal(fb.closed, []uint64{101}) {
+			if !slices.Equal(fb.closed, []uint64{firstOpened}) {
 				t.Errorf("closed %v, want winuse's Window 101", fb.closed)
 			}
 		})

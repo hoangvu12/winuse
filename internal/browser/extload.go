@@ -28,7 +28,6 @@ type Desk interface {
 	Close(ctx context.Context, window uint64) error
 }
 
-// How long each step of the load waits.
 const (
 	loadWindowWait  = 20 * time.Second
 	loadPageWait    = 12 * time.Second
@@ -111,7 +110,6 @@ func (m *Manager) ExtLoad(ctx context.Context, name string, d Desk) (string, err
 	return out, nil
 }
 
-// loadOne brings the extension in one browser to connected.
 func (m *Manager) loadOne(ctx context.Context, b Browser, d Desk) (string, error) {
 	s := m.sys
 	if len(s.liveBridges(b.Name)) > 0 {
@@ -145,14 +143,11 @@ func (m *Manager) loadOne(ctx context.Context, b Browser, d Desk) (string, error
 	return m.loadInBrowser(ctx, b, d)
 }
 
-// awaitExt waits for the extension in a browser to connect and says its
-// state (ext status's line, which brings an older build up to date).
 func (m *Manager) awaitExt(ctx context.Context, name string) (string, error) {
 	m.sys.poll(ctx, loadConnectWait, pollEvery, func() bool { return len(m.sys.liveBridges(name)) > 0 })
 	return m.diagnoseExt(ctx, name)
 }
 
-// loadInBrowser is the load itself, in a Window winuse opens and closes.
 func (m *Manager) loadInBrowser(ctx context.Context, b Browser, d Desk) (string, error) {
 	s := m.sys
 	var out strings.Builder
@@ -196,7 +191,6 @@ func (m *Manager) loadInBrowser(ctx context.Context, b Browser, d Desk) (string,
 	return out.String(), nil
 }
 
-// newWindow waits for a browser Window that was not in before.
 func (m *Manager) newWindow(ctx context.Context, d Desk, b Browser, before []win.WindowInfo) (win.WindowInfo, error) {
 	had := map[uint64]bool{}
 	for _, w := range before {
@@ -222,7 +216,6 @@ func (m *Manager) newWindow(ctx context.Context, d Desk, b Browser, before []win
 	return found, nil
 }
 
-// loader runs the steps in one browser Window.
 type loader struct {
 	m *Manager
 	d Desk
@@ -286,8 +279,6 @@ func (l *loader) openPage(ctx context.Context) ([]wstate.Element, error) {
 	return nil, l.fail(step, fmt.Sprintf("no Developer mode control (automation ID %s) showed after %d tries", devModeID, pageTries), els)
 }
 
-// devModeOn turns Developer mode on, unless it is; a switch the user
-// cannot move is a policy's.
 func (l *loader) devModeOn(ctx context.Context, els []wstate.Element) ([]wstate.Element, error) {
 	const step = "turn on Developer mode"
 	i := control(els, devModeID, devIDWords)
@@ -312,8 +303,6 @@ func (l *loader) devModeOn(ctx context.Context, els []wstate.Element) ([]wstate.
 	return els, nil
 }
 
-// loadUnpacked clicks Load unpacked and picks the extension folder in the
-// folder picker that opens.
 func (l *loader) loadUnpacked(ctx context.Context, els []wstate.Element) error {
 	before, err := l.d.Windows()
 	if err != nil {
@@ -329,7 +318,7 @@ func (l *loader) loadUnpacked(ctx context.Context, els []wstate.Element) error {
 		return l.fail(step, fmt.Sprintf("no folder picker opened within %s", loadDialogWait), els)
 	}
 	if err := l.choose(ctx, picker); err != nil {
-		if l.open(picker.ID) {
+		if l.listed(picker.ID) {
 			_ = l.d.Close(ctx, picker.ID)
 		}
 		return err
@@ -342,7 +331,6 @@ func (l *loader) loadUnpacked(ctx context.Context, els []wstate.Element) error {
 	return nil
 }
 
-// choose picks the extension folder in the folder picker.
 func (l *loader) choose(ctx context.Context, picker win.WindowInfo) error {
 	const step = "choose the extension folder"
 	pels, err := l.d.Read(ctx, picker)
@@ -360,7 +348,7 @@ func (l *loader) choose(ctx context.Context, picker win.WindowInfo) error {
 	if err := l.d.Click(ctx, picker.ID, okBtn); err != nil {
 		return l.failIn(picker, step, err.Error(), pels)
 	}
-	closed := l.m.sys.poll(ctx, loadDialogWait, pollEvery, func() bool { return !l.open(picker.ID) })
+	closed := l.m.sys.poll(ctx, loadDialogWait, pollEvery, func() bool { return !l.listed(picker.ID) })
 	if !closed {
 		pels, _ = l.d.Read(ctx, picker)
 		return l.failIn(picker, step, "the folder picker stayed open after Select Folder", pels)
@@ -392,8 +380,7 @@ func (l *loader) picker(ctx context.Context, before []win.WindowInfo) (win.Windo
 	return found, ok
 }
 
-// open reports whether a Window is still listed.
-func (l *loader) open(id uint64) bool {
+func (l *loader) listed(id uint64) bool {
 	ws, err := l.d.Windows()
 	if err != nil {
 		return true
@@ -406,8 +393,6 @@ func (l *loader) open(id uint64) bool {
 	return false
 }
 
-// await reads the Window until cond holds or d passes, and returns the
-// last read.
 func (l *loader) await(ctx context.Context, d time.Duration, cond func([]wstate.Element) bool) ([]wstate.Element, bool) {
 	var els []wstate.Element
 	ok := l.m.sys.poll(ctx, d, pollEvery, func() bool {
@@ -421,7 +406,6 @@ func (l *loader) await(ctx context.Context, d time.Duration, cond func([]wstate.
 	return els, ok
 }
 
-// byID is the first Element with this automation ID, or -1.
 func byID(els []wstate.Element, id string) int {
 	for i, e := range els {
 		if e.AutomationId == id {
@@ -431,8 +415,7 @@ func byID(els []wstate.Element, id string) int {
 	return -1
 }
 
-// buttonByID is the first button with this automation ID, or -1: the
-// folder picker's list items share the IDOK ID.
+// The folder picker's list items share the IDOK ID.
 func buttonByID(els []wstate.Element, id string) int {
 	for i, e := range els {
 		if e.AutomationId == id && e.Role == "button" {
@@ -442,9 +425,6 @@ func buttonByID(els []wstate.Element, id string) int {
 	return -1
 }
 
-// control finds a page control: the Element with the exact ID, else one
-// whose ID holds every word of one of words; when that Element is a
-// container (Brave's group), its first control inside. -1 when none.
 func control(els []wstate.Element, id string, words [][]string) int {
 	at := byID(els, id)
 	if at < 0 {
@@ -488,8 +468,6 @@ func actionable(e wstate.Element) bool {
 	return e.Toggle != ""
 }
 
-// seen is what a failed step reports of the screen: the Window's title and
-// its controls with a name or an ID, at most a dozen.
 func seen(title string, els []wstate.Element) string {
 	var parts []string
 	for _, e := range els {
@@ -562,7 +540,6 @@ func (p ExtPolicy) blocks(id string) string {
 	return ""
 }
 
-// policyProblem is ExtPolicyBlocked when a policy stops the load.
 func (s *System) policyProblem(name string) *Problem {
 	if s.ExtPolicy == nil {
 		return nil

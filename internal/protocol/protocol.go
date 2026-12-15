@@ -67,7 +67,7 @@ var commandTimeouts = map[string]time.Duration{
 	"browser-connect": BrowserConnectTimeout,
 	"browser-clone":   BrowserCloneTimeout,
 	// The winuse extension (ticket 02): updating an outdated extension
-	// waits up to 15 s for it to reconnect.
+	// waits up to 15 s for it to reconnect; install --load also loads it.
 	"browser-ext-install": BrowserExtInstallTimeout,
 	"browser-ext-status":  BrowserTimeout,
 	// The attach to a running Electron App (headless-max 15): the signal,

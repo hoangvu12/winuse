@@ -74,9 +74,6 @@ type extOpener interface {
 	ExtOpen(ctx context.Context, name string) (string, error)
 }
 
-// browserExtInstall is browser ext install's handler: the install, then,
-// with --open, the extensions page and the folder opened for the user; with
-// --load, the install and the load itself (ExtLoad).
 func browserExtInstall(s Services) Command {
 	return func(ctx context.Context, args json.RawMessage) (string, *Error) {
 		var a protocol.BrowserExtArgs

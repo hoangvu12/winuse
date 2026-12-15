@@ -350,8 +350,6 @@ func (m *Manager) ExtInstall(ctx context.Context, name string) (string, error) {
 	return out.String(), nil
 }
 
-// installHost writes the unpacked extension and the native host manifest
-// and registers the host for each browser: ext install's first two lines.
 func (m *Manager) installHost(targets []Browser) (string, error) {
 	s := m.sys
 	exe, err := s.Executable()

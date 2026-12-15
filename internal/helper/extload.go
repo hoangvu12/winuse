@@ -13,15 +13,10 @@ import (
 	"github.com/hoangvu12/winuse/internal/wstate"
 )
 
-// extLoader is the BrowserService's --load side of ext install:
-// *browser.Manager.
 type extLoader interface {
 	ExtLoad(ctx context.Context, name string, d browser.Desk) (string, error)
 }
 
-// extDesk is browser.Desk on the helper's own UI Automation and input.
-// Each step runs on the desktop lane alone, as an Action does; the keys
-// into the address bar go through runAction, Headed, under the banner.
 type extDesk struct{ s Services }
 
 func (d extDesk) Windows() ([]win.WindowInfo, error) { return d.s.Windows() }
@@ -97,7 +92,6 @@ func (d extDesk) headed(ctx context.Context, window uint64, send func() error) e
 	})
 }
 
-// onDesk runs one step on the desktop lane.
 func (d extDesk) onDesk(ctx context.Context, step func(ctx context.Context) error) error {
 	var err error
 	_, rerr := d.s.serialized(func(ctx context.Context, _ json.RawMessage) (string, *Error) {
