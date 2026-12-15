@@ -63,7 +63,7 @@ func (m *Manager) status(ctx context.Context, name string) (*Connection, string,
 	}
 	out := fmt.Sprintf("ok %s connected: %s, %d %s\n", c.Browser, c.Mode.Describe(), len(pages), plural(len(pages), "tab", "tabs"))
 	if c.Mode == ModeToggle && len(m.sys.liveBridges(c.Browser)) == 0 {
-		out += fmt.Sprintf("note: the winuse extension is the preferred route to %s and is not loaded there; run winuse browser ext install %s --open\n", DisplayName(c.Browser), c.Browser)
+		out += fmt.Sprintf("note: the winuse extension is the preferred route to %s and is not loaded there; run winuse browser ext install %s --load\n", DisplayName(c.Browser), c.Browser)
 	}
 	return c, out, nil
 }

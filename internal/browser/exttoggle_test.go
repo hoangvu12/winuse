@@ -22,7 +22,7 @@ func toggledChrome(t *testing.T) *extFake {
 	return f
 }
 
-const extensionNote = "note: the winuse extension is the preferred route to Chrome and is not loaded there; run winuse browser ext install chrome --open\n"
+const extensionNote = "note: the winuse extension is the preferred route to Chrome and is not loaded there; run winuse browser ext install chrome --load\n"
 
 func TestAHeldToggleConnectionYieldsToTheExtension(t *testing.T) {
 	ctx := context.Background()

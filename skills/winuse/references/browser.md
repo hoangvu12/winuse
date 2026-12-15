@@ -70,7 +70,7 @@ tabs, in this order:
    `winuse browser status <browser>`. winuse uses the toggle only while the
    extension is not loaded in that browser: once it loads, the next command
    switches to it, and until then `browser status` ends with a `note:`
-   naming `winuse browser ext install <browser> --open`.
+   naming `winuse browser ext install <browser> --load`.
 
 Only when the user asks for a separate browser, or after both routes
 failed (tell the user which and why), use a browser of winuse's own:
