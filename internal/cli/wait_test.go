@@ -18,6 +18,8 @@ func TestParseWaitCommand(t *testing.T) {
 		args []string
 		want protocol.WaitArgs
 	}{
+		{[]string{"101", "change", "--until", "name:Stop", "gone", "--quiet", "500", "--timeout", "25"}, protocol.WaitArgs{Window: "101", For: "change", Until: "gone", Ref: "name:Stop", QuietMS: 500, TimeoutMS: 25000}},
+		{[]string{"301:ab12", "change", "--quiet=120", "--until", "text", "Done", "now"}, protocol.WaitArgs{Window: "301:ab12", For: "change", Until: "text", Value: "Done now", QuietMS: 120}},
 		{[]string{"500"}, protocol.WaitArgs{For: "ms", MS: 500}},
 		{[]string{"window", "Notepad"}, protocol.WaitArgs{For: "window", Value: "Notepad"}},
 		{[]string{"window", "Save", "As", "--timeout", "20"}, protocol.WaitArgs{For: "window", Value: "Save As", TimeoutMS: 20000}},
@@ -54,6 +56,9 @@ func TestParseWaitCommandErrors(t *testing.T) {
 		want string
 	}{
 		{nil, "wait takes a window reference"},
+		{[]string{"101", "change", "--quiet", "0"}, "--quiet"},
+		{[]string{"101", "change", "--until", "2", "gone"}, "an index can move"},
+		{[]string{"101", "change", "--until", "text"}, "--until needs"},
 		{[]string{"0"}, "above 0 and at most 300000"},
 		{[]string{"300001"}, "at most 300000"},
 		{[]string{"500", "--timeout", "2"}, "a pause takes no --timeout"},

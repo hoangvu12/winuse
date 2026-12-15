@@ -110,10 +110,10 @@ act and see the effect in one call: <action> ... --observe[=diff|full]
   command or anywhere after it outside type-text's text and set-value's
   value. When the Action opened one new Window (a menu, a dialog), it is
   read too and printed whole after, under a line naming its Window ID;
-  several new Windows are a note. On a browser Window or a Tab the read
-  first waits for the Page to settle (no DOM change for 110 ms and no
-  request finishing for 280 ms, up to 1 s), so a late render or a route
-  change shows; a Page still changing then is read anyway, with a note. A
+  several new Windows are a note. Read immediately after an Action:
+  --observe and get-window-state check for about 300 ms of quiet, up to
+  1.5 s, reusing a Page Action's own check. Quiet does not mean finished:
+  for slow work use wait <window> change --until text <text>. A
   failed Action prints none; a read that fails is a note and the Action's
   result stands.
 
@@ -531,6 +531,8 @@ const usageTail = `);
                                (alert, confirm, prompt, or leave the page);
                                text answers a prompt. While one shows, every
                                other Page Action fails and says so
+  wait <window> change [--quiet <ms>] [--until text <text> | name:<name> gone | id:<id> gone] [--timeout <seconds>]
+                               print the diff after a change and 300 ms of quiet
   wait <window> selector <css> | text <text> | url <url or pattern> | load [domcontentloaded] | idle | js <expression> | download
                                wait until an element shows, the text appears
                                (open shadow roots and same-origin frames
@@ -865,7 +867,8 @@ var commandGroups = []struct {
 			"winuse batch 4242 click name:Delete then in new press-key Return",
 			"winuse batch 4242 --observe set-value id:qty 3 then press-key Return",
 			"winuse batch 4242 click name:Open then in new get-window-state --interactive"}},
-		{"wait", "wait for text, a state, a Window or a Page", []string{
+		{"wait", "wait for a change, text, a state, a Window or a Page", []string{
+			`winuse wait 4242 change --until name:Stop gone --timeout 90`,
 			`winuse wait 4242 text "Saved"`,
 			"winuse wait 4242 name:Next enabled",
 			`winuse wait window "Save As"`,

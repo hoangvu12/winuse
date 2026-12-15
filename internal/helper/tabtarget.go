@@ -105,7 +105,7 @@ var tabTargetCommands = func() map[string]bool {
 const tabTargetsWord = "get-window-state, click, set-value, scroll, hover, drag, select-text, type-text, press-key, upload, navigate, back, forward, reload, dialog, wait, eval, read, extract, logs and batch"
 
 // pageWaitKinds are the waits a Tab target takes: the Page's.
-var pageWaitKinds = map[string]bool{page.WaitLoadKind: true, page.WaitURL: true, page.WaitDownload: true, page.WaitSelector: true, page.WaitText: true, page.WaitIdle: true, page.WaitJS: true}
+var pageWaitKinds = map[string]bool{protocol.WaitChange: true, page.WaitLoadKind: true, page.WaitURL: true, page.WaitDownload: true, page.WaitSelector: true, page.WaitText: true, page.WaitIdle: true, page.WaitJS: true}
 
 // bgTab is the Tab a command names as <window>:<tab>, resolved and held
 // before the command runs.
@@ -193,6 +193,12 @@ func (s Services) tabTargeted(name string, cmd Command) Command {
 			return s.endWithBlockNote(bt.tab.TargetID, out, e)
 		}
 		out, e = cmd(ctx, plain)
+		if name == "wait" {
+			var a protocol.WaitArgs
+			if json.Unmarshal(plain, &a) == nil && a.For == protocol.WaitChange {
+				return s.endWithBlockNote(bt.tab.TargetID, out, e)
+			}
+		}
 		if blockReads[name] || observeOf(ctx) != nil {
 			out, e = s.endWithBlockNote(bt.tab.TargetID, out, e) // assets.go: a blocking Tab says so
 		}
@@ -268,7 +274,7 @@ func refuseOnTab(name string, args json.RawMessage, ref string) *Error {
 	case name == "drag" && (f.FromIndex == nil && f.FromRef == "" || f.ToIndex == nil && f.ToRef == ""):
 		return point()
 	case name == "wait" && !pageWaitKinds[strings.ToLower(strings.TrimSpace(f.For))]:
-		return nothingSent(Fail(fmt.Sprintf("wait on a Tab target (%s) waits for the Page: selector, text, url, load or download", ref),
+		return nothingSent(Fail(fmt.Sprintf("wait on a Tab target (%s) waits for the Page: change, selector, text, url, load, idle, js or download", ref),
 			"wait for an Element's state by reading the Tab again: winuse get-window-state "+ref))
 	}
 	return nil
@@ -736,6 +742,8 @@ func (s Services) readTabTree(ctx context.Context, bt *bgTab) (*wstate.Tree, *Er
 	}
 	if now, err := page.TabNow(ctx, bt.conn.Client, bt.tab.TargetID); err == nil {
 		bt.tab.Title, bt.tab.URL = now.Title, now.URL
+	} else if errors.Is(err, page.ErrTabGone) {
+		return nil, Fail("tab "+bt.short()+" closed", "run winuse tab list "+bt.id())
 	}
 	raw, err := bt.reader.ReadTab(ctx, bt.conn, bt.tab)
 	if err != nil {

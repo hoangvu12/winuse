@@ -80,7 +80,7 @@ type ElementHolder interface {
 // fails with the same resolution error.
 func (s Services) desktopWait(a protocol.WaitArgs) bool {
 	switch strings.ToLower(strings.TrimSpace(a.For)) {
-	case protocol.WaitWindow, protocol.WaitElement, protocol.WaitMS, protocol.WaitNotification:
+	case protocol.WaitChange, protocol.WaitWindow, protocol.WaitElement, protocol.WaitMS, protocol.WaitNotification:
 		return true
 	case page.WaitText:
 		w, rerr := resolveWindow(s, a.Window)
@@ -129,6 +129,8 @@ func (s Services) runDesktopWait(ctx context.Context, a protocol.WaitArgs) (stri
 	// worker: a wait that times out is no overrun.
 	wctx = uia.WithWaitPoll(wctx)
 	switch kind {
+	case protocol.WaitChange:
+		return s.waitChange(wctx, a, want, esc.Stopped)
 	case protocol.WaitWindow:
 		return s.waitWindow(wctx, a, want, esc.Stopped)
 	case protocol.WaitNotification:

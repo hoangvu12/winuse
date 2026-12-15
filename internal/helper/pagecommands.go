@@ -41,6 +41,7 @@ import (
 	"github.com/hoangvu12/winuse/internal/page"
 	"github.com/hoangvu12/winuse/internal/protocol"
 	"github.com/hoangvu12/winuse/internal/win"
+	"github.com/hoangvu12/winuse/internal/wstate"
 )
 
 // The page-only commands' usage lines, as the CLI prints them, are their
@@ -946,6 +947,23 @@ func waitInput(a protocol.WaitArgs) *Error {
 		return Fail(fmt.Sprintf("wait: --timeout takes up to %d seconds", int(protocol.MaxWaitTimeout/time.Second)), waitUsageHint)
 	}
 	switch kind := strings.ToLower(strings.TrimSpace(a.For)); kind {
+	case protocol.WaitChange:
+		if a.QuietMS < 0 || a.QuietMS > int(protocol.MaxWaitTimeout/time.Millisecond) || a.Gone {
+			return Fail("wait change takes --quiet <milliseconds> and --until", waitUsageHint)
+		}
+		switch a.Until {
+		case "":
+		case "text":
+			if strings.TrimSpace(a.Value) == "" {
+				return Fail("wait change: --until text needs text", waitUsageHint)
+			}
+		case "gone":
+			if _, _, err := wstate.ParseElementRef(a.Ref); err != nil {
+				return Fail(err.Error(), waitUsageHint)
+			}
+		default:
+			return Fail("wait change: --until takes text <text> or name:<name> or id:<id> followed by gone", waitUsageHint)
+		}
 	case protocol.WaitMS:
 		if limit := int(protocol.MaxWaitTimeout / time.Millisecond); a.MS <= 0 || a.MS > limit {
 			return Fail(fmt.Sprintf("wait: a pause is a number of milliseconds above 0 and at most %d, got %d", limit, a.MS), waitUsageHint)

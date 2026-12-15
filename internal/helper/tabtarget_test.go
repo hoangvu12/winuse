@@ -171,7 +171,13 @@ func (r *bgRig) page(sid, method string, params json.RawMessage) (any, error) {
 	case "Page.getFrameTree":
 		return map[string]any{"frameTree": map[string]any{"frame": map[string]any{"id": "F" + sid, "loaderId": "L1"}}}, nil
 	case "Accessibility.getFullAXTree":
-		return map[string]any{"nodes": axForm(sid)}, nil
+		nodes := axForm(sid)
+		r.mu.Lock()
+		if value := r.value[sid]; value != "" {
+			nodes[1]["name"] = map[string]any{"type": "computedString", "value": "Continue"}
+		}
+		r.mu.Unlock()
+		return map[string]any{"nodes": nodes}, nil
 	case "DOM.resolveNode":
 		return map[string]any{"object": map[string]any{"type": "object", "objectId": fmt.Sprintf("%s/%v", sid, p["backendNodeId"])}}, nil
 	case "Runtime.callFunctionOn":
