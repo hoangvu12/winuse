@@ -197,6 +197,9 @@ func (s *System) currentBridge(ctx context.Context, b liveBridge) (liveBridge, e
 func (s *System) extensionEndpoint(ctx context.Context, want string) (*Endpoint, error) {
 	hits := s.liveBridges(want)
 	if len(hits) == 0 {
+		if gone := s.wentAwayFromARunningBrowser(want); gone != nil {
+			return s.awaitReconnect(ctx, *gone)
+		}
 		return nil, nil
 	}
 	seen := map[string]bool{}
@@ -225,21 +228,94 @@ func (s *System) extensionEndpoint(ctx context.Context, want string) (*Endpoint,
 // bridges of that process are two of its profiles: ExtSeveralProfiles,
 // naming both, as in extensionEndpoint.
 func (s *System) extensionEndpointFor(ctx context.Context, want string, pid uint32) (*Endpoint, error) {
+	hits := s.bridgesOf(want, pid)
+	if len(hits) == 0 {
+		if gone := s.wentAwayFrom(want, pid); gone != nil {
+			return s.awaitReconnect(ctx, *gone)
+		}
+	}
+	return s.readyOne(ctx, hits)
+}
+
+func (s *System) bridgesOf(want string, pid uint32) []liveBridge {
 	var hits []liveBridge
-	var instances []string
 	for _, b := range s.liveBridges(want) {
 		if b.info.BrowserPID > 0 && uint32(b.info.BrowserPID) == pid {
 			hits = append(hits, b)
-			instances = append(instances, b.info.Instance)
 		}
 	}
+	return hits
+}
+
+func (s *System) readyOne(ctx context.Context, hits []liveBridge) (*Endpoint, error) {
 	switch len(hits) {
 	case 0:
 		return nil, nil
 	case 1:
 		return s.readyBridge(ctx, hits[0])
 	}
+	var instances []string
+	for _, h := range hits {
+		instances = append(instances, h.info.Instance)
+	}
 	return nil, &Problem{Kind: ExtSeveralProfiles, Browser: hits[0].browser, Others: instances}
+}
+
+const unpackedExtensionAlarm = 6 * time.Second
+
+const reconnectWait = unpackedExtensionAlarm + 4*time.Second
+
+const keptForTheCommand = 2 * time.Second
+
+func (s *System) goneBridgesOf(want string) []bridge.Info {
+	if s.GoneBridges == nil {
+		return nil
+	}
+	var out []bridge.Info
+	for _, i := range s.GoneBridges() {
+		name := s.bridgeBrowser(i)
+		if name != "" && (want == "" || name == want) && i.BrowserPID > 0 {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func (s *System) wentAwayFrom(want string, pid uint32) *bridge.Info {
+	for _, i := range s.goneBridgesOf(want) {
+		if uint32(i.BrowserPID) == pid {
+			return &i
+		}
+	}
+	return nil
+}
+
+func (s *System) wentAwayFromARunningBrowser(want string) *bridge.Info {
+	for _, i := range s.goneBridgesOf(want) {
+		image, err := s.ProcessImage(uint32(i.BrowserPID))
+		if err == nil && s.Env.IdentifyImage(image) == s.bridgeBrowser(i) {
+			return &i
+		}
+	}
+	return nil
+}
+
+func (s *System) awaitReconnect(ctx context.Context, gone bridge.Info) (*Endpoint, error) {
+	name := s.bridgeBrowser(gone)
+	pid := uint32(gone.BrowserPID)
+	wait := reconnectWait
+	if dl, ok := ctx.Deadline(); ok {
+		wait = min(wait, time.Until(dl)-keptForTheCommand)
+	}
+	var hits []liveBridge
+	s.poll(ctx, wait, pollEvery, func() bool {
+		hits = s.bridgesOf(name, pid)
+		return len(hits) > 0
+	})
+	if len(hits) == 0 {
+		return nil, &Problem{Kind: ExtReconnecting, Browser: name, PID: int(pid)}
+	}
+	return s.readyOne(ctx, hits)
 }
 
 // readyBridge brings a bridge's extension up to date and checks that it
@@ -278,7 +354,7 @@ func (s *System) bridgeEndpoint(b liveBridge) *Endpoint {
 // cloned while the user has the extension off, or while it is stuck.
 func fallsThrough(err error) (*Problem, bool) {
 	var p *Problem
-	if errors.As(err, &p) && (p.Kind == ExtPaused || p.Kind == ExtUnreachable) {
+	if errors.As(err, &p) && (p.Kind == ExtPaused || p.Kind == ExtUnreachable || p.Kind == ExtReconnecting) {
 		return p, true
 	}
 	return nil, false

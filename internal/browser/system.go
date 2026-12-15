@@ -94,6 +94,9 @@ type System struct {
 	// Bridges lists the running native hosts' bridge files, stale ones
 	// removed.
 	Bridges func() []bridge.Info
+	// GoneBridges lists the bridge files of hosts whose extension went away
+	// within bridge.GoneFor.
+	GoneBridges func() []bridge.Info
 	// OpenBridge connects to a native host with its token.
 	OpenBridge func(ctx context.Context, b bridge.Info) (cdp.Transport, error)
 	// Registry holds the native host registrations.

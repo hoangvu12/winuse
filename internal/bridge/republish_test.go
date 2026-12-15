@@ -1,6 +1,7 @@
 package bridge_test
 
 import (
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -38,9 +39,7 @@ func TestSameHostImage(t *testing.T) {
 	}
 }
 
-// TestHostRepublishesItsBridgeFile: a bridge file deleted while the host
-// runs comes back, so a helper finds the extension again.
-func TestHostRepublishesItsBridgeFile(t *testing.T) {
+func TestHostRepublishesARemovedOrReplacedBridgeFileAndMarksItGoneOnExit(t *testing.T) {
 	dir := t.TempDir()
 	inR, inW := io.Pipe()
 	cfg := bridge.HostConfig{Dir: dir, Origin: bridge.Origin, PID: 4100, Republish: 20 * time.Millisecond,
@@ -66,13 +65,29 @@ func TestHostRepublishesItsBridgeFile(t *testing.T) {
 	if !waitFor(true) {
 		t.Fatal("the deleted bridge file was not written again")
 	}
+	live := bridge.List(dir, nil)
+	if len(live) != 1 {
+		t.Fatalf("live bridges = %+v", live)
+	}
+	earlier := fmt.Sprintf(`{"pid":4099,"browser":"brave","instance":"ab12cd34","gone":%d}`, time.Now().Unix())
+	os.WriteFile(path, []byte(earlier), 0o600)
+	deadline := time.Now().Add(3 * time.Second)
+	for len(bridge.List(dir, nil)) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := bridge.List(dir, nil); len(got) != 1 || got[0].Token != live[0].Token {
+		t.Fatalf("after an earlier host marked the file gone, live bridges = %+v", got)
+	}
 	inW.Close()
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
 		t.Fatal("the host did not exit")
 	}
-	if !waitFor(false) {
-		t.Error("the bridge file outlived its host")
+	if got := bridge.List(dir, nil); len(got) != 0 {
+		t.Errorf("the bridge file of an ended host still lists as live: %+v", got)
+	}
+	if gone := bridge.ListGone(dir); len(gone) != 1 || gone[0].Instance != "ab12cd34" || gone[0].Token != "" {
+		t.Errorf("gone bridges after the host ended = %+v", gone)
 	}
 }

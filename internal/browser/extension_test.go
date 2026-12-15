@@ -62,6 +62,7 @@ func newExtFake(t *testing.T) *extFake {
 	f.exe = filepath.Join(f.sys.Env.LocalAppData, "winuse", "bin", "winuse.exe")
 	writeFile(t, f.exe, "exe")
 	f.sys.Bridges = func() []bridge.Info { return bridge.List(f.sys.BridgesDir(), nil) }
+	f.sys.GoneBridges = func() []bridge.Info { return bridge.ListGone(f.sys.BridgesDir()) }
 	f.sys.OpenBridge = func(ctx context.Context, b bridge.Info) (cdp.Transport, error) {
 		return bridge.Dial(ctx, b.Addr(), b.Token)
 	}

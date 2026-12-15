@@ -130,6 +130,9 @@ func (s *System) discover(ctx context.Context, want string) (Endpoint, error) {
 		ep, err := s.Extension(ctx, want)
 		if p, ok := fallsThrough(err); ok {
 			extensionOffIn, extensionOffPIDs = p.Browser, s.extensionPIDs(p.Browser)
+			if p.PID > 0 {
+				extensionOffPIDs[uint32(p.PID)] = true
+			}
 			rejected = append(rejected, p)
 		} else if err != nil {
 			return Endpoint{}, err

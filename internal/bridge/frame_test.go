@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 	"unicode/utf8"
 )
 
@@ -350,11 +351,12 @@ func TestWriteExtensionAndHostManifest(t *testing.T) {
 	}
 }
 
-func TestListDropsStaleBridgeFiles(t *testing.T) {
+func TestListMarksTheFileOfAKilledHostGone(t *testing.T) {
 	dir := t.TempDir()
-	live := Info{PID: 1, Port: 5001, Token: "t1", Browser: "chrome", Instance: "aaaa1111"}
-	stale := Info{PID: 2, Port: 5002, Token: "t2", Browser: "edge", Instance: "bbbb2222"}
-	for _, i := range []Info{live, stale} {
+	live := Info{PID: 1, Port: 5001, Token: "t1", Browser: "chrome", Instance: "aaaa1111", BrowserPID: 10}
+	killed := Info{PID: 2, Port: 5002, Token: "t2", Browser: "edge", Instance: "bbbb2222", BrowserPID: 20}
+	expired := Info{PID: 3, Browser: "brave", Instance: "cccc3333", BrowserPID: 30, Gone: time.Now().Add(-GoneFor - time.Second).Unix()}
+	for _, i := range []Info{live, killed, expired} {
 		if _, err := writeInfo(dir, i); err != nil {
 			t.Fatal(err)
 		}
@@ -365,8 +367,12 @@ func TestListDropsStaleBridgeFiles(t *testing.T) {
 	if len(got) != 1 || got[0].Instance != "aaaa1111" || got[0].Path == "" {
 		t.Fatalf("List = %+v", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, stale.FileName())); !os.IsNotExist(err) {
-		t.Error("the stale bridge file was kept")
+	gone := ListGone(dir)
+	if len(gone) != 1 || gone[0].Instance != "bbbb2222" || gone[0].BrowserPID != 20 || gone[0].Token != "" || gone[0].Port != 0 {
+		t.Fatalf("ListGone = %+v, want the killed host's file alone, without its token", gone)
+	}
+	if _, err := os.Stat(filepath.Join(dir, expired.FileName())); !os.IsNotExist(err) {
+		t.Error("a gone file older than GoneFor was kept")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "junk.json")); err != nil {
 		t.Error("a file that is not a bridge file was removed")

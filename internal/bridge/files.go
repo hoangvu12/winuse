@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Info is what a running native host publishes about itself in its bridge
@@ -31,8 +32,17 @@ type Info struct {
 	Version  string `json:"version"`
 	Build    string `json:"build"` // the build stamped in the manifest the browser loaded; "" before the stamp
 
+	// Gone is when the extension went away (Unix seconds), 0 while the host
+	// runs. A gone file names no host; it tells winuse that the extension
+	// was connected moments ago and its reconnect alarm brings it back.
+	Gone int64 `json:"gone,omitempty"`
+
 	Path string `json:"-"` // the bridge file
 }
+
+// GoneFor is how long a gone bridge file counts as a brief disconnect: a
+// few of the extension's reconnect alarms.
+const GoneFor = 2 * time.Minute
 
 // HostProcess is a running native host as the process list shows it.
 type HostProcess struct {
@@ -85,27 +95,71 @@ func writeInfo(dir string, info Info) (string, error) {
 	return path, os.WriteFile(path, b, 0o600)
 }
 
-// List reads the bridge files in dir, sorted by file name. alive decides
-// whether a host still runs; a file whose host is gone (the browser
-// closed, or killed the host before it cleaned up) is deleted.
-func List(dir string, alive func(Info) bool) []Info {
+func markGoneIfOwned(path, token string) {
+	info, ok := readInfo(path)
+	if !ok || info.Token != token {
+		return
+	}
+	info.Gone, info.Port, info.Token = time.Now().Unix(), 0, ""
+	b, _ := json.Marshal(info)
+	os.WriteFile(path, b, 0o600)
+}
+
+func readInfo(path string) (Info, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return Info{}, false
+	}
+	var info Info
+	if json.Unmarshal(bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF}), &info) != nil {
+		return Info{}, false
+	}
+	info.Path = path
+	return info, true
+}
+
+func readDir(dir string) []Info {
 	paths, _ := filepath.Glob(filepath.Join(dir, "*.json"))
 	sort.Strings(paths)
 	var out []Info
 	for _, p := range paths {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			continue
+		if info, ok := readInfo(p); ok {
+			out = append(out, info)
 		}
-		var info Info
-		if json.Unmarshal(bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF}), &info) != nil || info.Port == 0 || info.Token == "" {
+	}
+	return out
+}
+
+// List reads the running hosts' bridge files in dir, sorted by file name.
+// alive decides whether a host still runs; the file of a host that is not
+// (the browser killed it before it cleaned up) is marked gone.
+func List(dir string, alive func(Info) bool) []Info {
+	var out []Info
+	for _, info := range readDir(dir) {
+		if info.Gone != 0 || info.Port == 0 || info.Token == "" {
 			continue
 		}
 		if alive != nil && !alive(info) {
-			os.Remove(p)
+			markGoneIfOwned(info.Path, info.Token)
 			continue
 		}
-		info.Path = p
+		out = append(out, info)
+	}
+	return out
+}
+
+// ListGone reads the gone bridge files in dir younger than GoneFor and
+// deletes the older ones.
+func ListGone(dir string) []Info {
+	var out []Info
+	for _, info := range readDir(dir) {
+		if info.Gone == 0 {
+			continue
+		}
+		if time.Since(time.Unix(info.Gone, 0)) > GoneFor {
+			os.Remove(info.Path)
+			continue
+		}
 		out = append(out, info)
 	}
 	return out

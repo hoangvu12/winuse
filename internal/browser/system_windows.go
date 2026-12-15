@@ -73,6 +73,12 @@ func Live() *System {
 		}
 		return bridge.List(s.BridgesDir(), bridge.HostAlive)
 	}
+	s.GoneBridges = func() []bridge.Info {
+		if win.LiveDesktopGuard() != nil {
+			return nil
+		}
+		return bridge.ListGone(s.BridgesDir())
+	}
 	s.NativeHosts = func() []bridge.HostProcess {
 		if win.LiveDesktopGuard() != nil {
 			return nil // a test must not list, or end, real hosts

@@ -101,6 +101,43 @@ func TestATurnedOffExtensionIsNotBypassedThroughTheToggle(t *testing.T) {
 	}
 }
 
+func TestAnExtensionThatJustWentAwayIsNotBypassedThroughTheToggle(t *testing.T) {
+	ctx := context.Background()
+	f := toggledChrome(t)
+	if err := f.connect("chrome", "ab12cd34", nil).Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := NewManager(f.sys).WindowConnection(ctx, "chrome", extensionBrowserPID)
+	problemOf(t, err, ExtReconnecting)
+	_, err = NewManager(f.sys).Status(ctx, "chrome")
+	problemOf(t, err, ExtReconnecting)
+	if n := f.dialCount(); n != 0 {
+		t.Errorf("dialed the user's Chrome %d times while its extension reconnected", n)
+	}
+}
+
+func TestAWindowCommandWaitsForTheExtensionToReconnect(t *testing.T) {
+	ctx := context.Background()
+	f := toggledChrome(t)
+	ext := f.connect("chrome", "ab12cd34", &bridgetest.Extension{Tabs: []bridgetest.Tab{{TargetID: "U1", URL: "https://mine.test/"}}})
+	ext.Close()
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		ext.Reconnect()
+	}()
+
+	m := NewManager(f.sys)
+	defer m.Close()
+	c, err := m.WindowConnection(ctx, "chrome", extensionBrowserPID)
+	if err != nil || c.Mode != ModeExtension {
+		t.Fatalf("window connection = %+v, %v; want the extension once it reconnected", c, err)
+	}
+	if n := f.dialCount(); n != 0 {
+		t.Errorf("dialed the user's Chrome %d times while its extension reconnected", n)
+	}
+}
+
 func TestStatusThroughTheToggleNamesTheExtension(t *testing.T) {
 	f := toggledChrome(t)
 	m := NewManager(f.sys)

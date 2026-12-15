@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -131,7 +130,7 @@ func ServeHost(cfg HostConfig, in io.Reader, out io.Writer) error {
 	stop := make(chan struct{})
 	defer func() {
 		close(stop)
-		os.Remove(path)
+		markGoneIfOwned(path, info.Token)
 	}()
 	h.logf("%s instance %s (extension %s, build %s) started by %s (pid %d), listening on %s",
 		info.Browser, info.Instance, info.Version, info.Build, info.BrowserExe, info.BrowserPID, info.Addr())
@@ -147,8 +146,8 @@ func ServeHost(cfg HostConfig, in io.Reader, out io.Writer) error {
 			case <-stop:
 				return
 			case <-t.C:
-				if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-					h.logf("the bridge file was removed while this host runs; writing it again")
+				if now, ok := readInfo(path); !ok || now.Token != info.Token {
+					h.logf("the bridge file was removed or replaced while this host runs; writing it again")
 					writeInfo(cfg.Dir, info)
 				}
 			}
