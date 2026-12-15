@@ -621,10 +621,13 @@ function updateBadge() {
 
 // ---- lifecycle ----
 
-// The open native port keeps this worker alive (Chrome 105+). The alarm is
-// the safety net that reconnects if the host dies or the worker was stopped.
+// The open native port keeps this worker alive (Chrome 105+), but the
+// browser stops a worker that does not answer it for about 30 s, as when
+// its low-priority process is starved of CPU, and only the alarm starts it
+// again. An unpacked extension's alarm may fire every 6 s; a packed one's
+// is held to 30 s.
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
-chrome.alarms.create("reconnect", { periodInMinutes: 0.5 });
+chrome.alarms.create("reconnect", { periodInMinutes: 0.1 });
 chrome.alarms.onAlarm.addListener(connect);
 connect();
