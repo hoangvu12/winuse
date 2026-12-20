@@ -43,7 +43,7 @@ func TestAPointerMarkerIsRepairedOnlyWhenItsGuardIsGone(t *testing.T) {
 
 func TestAGuardThatNeverStartedNeitherHidesNorShows(t *testing.T) {
 	var g pointerGuard
-	g.hide() // refused offline by LiveDesktopGuard: no process, no events
+	g.hide()
 	g.showAfter(0)
 	g.showNow()
 	if g.running || g.events != [4]windows.Handle{} {

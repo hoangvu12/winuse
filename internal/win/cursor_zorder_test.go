@@ -106,18 +106,15 @@ func TestParseCursorColor(t *testing.T) {
 	}
 }
 
-// TestTheCursorIsTopmostWhileItActsThenRestsAboveItsWindow: a glide raises
-// the cursor topmost, so a covered target still shows it; a dwell after the
-// travel ends it goes back just above the Window it acted on.
 func TestTheCursorIsTopmostWhileItActsThenRestsAboveItsWindow(t *testing.T) {
 	view := &fakeCursorView{}
 	clock := &fakeClock{t: t0}
 	c := newAgentCursor(inlineDo, view, clock.now)
 	defer c.Close()
 	go c.TravelAbove(4242, Rect{Right: 100, Bottom: 100}, Rect{Left: 900, Top: 500, Right: 920, Bottom: 520}, "click")
-	waitFor(t, "the travel's raise", func() bool { return len(view.state().tops) >= 1 })
-	if s := view.state(); !s.tops[0] || s.anchors[0] != 4242 {
-		t.Fatalf("the travel raised %v %v, want topmost", s.anchors, s.tops)
+	waitFor(t, "the travel's raise", func() bool { return len(view.state().layers) >= 1 })
+	if s := view.state(); s.layers[0] != topmost || s.anchors[0] != 4242 {
+		t.Fatalf("the travel raised %v %v, want topmost", s.anchors, s.layers)
 	}
 	end := t0.Add(cursorTravelMax)
 	tickAt := func(at time.Time) {
@@ -126,11 +123,11 @@ func TestTheCursorIsTopmostWhileItActsThenRestsAboveItsWindow(t *testing.T) {
 	}
 	tickAt(end)
 	tickAt(end.Add(cursorTopDwell - 10*time.Millisecond))
-	if s := view.state(); len(s.tops) != 1 {
-		t.Fatalf("within the dwell the cursor stays topmost: %v", s.tops)
+	if s := view.state(); len(s.layers) != 1 {
+		t.Fatalf("within the dwell the cursor stays topmost: %v", s.layers)
 	}
 	tickAt(end.Add(cursorTopDwell))
-	if s := view.state(); len(s.tops) != 2 || s.tops[1] || s.anchors[1] != 4242 {
-		t.Errorf("after the dwell the cursor went to %v %v, want just above window 4242", s.anchors, s.tops)
+	if s := view.state(); len(s.layers) != 2 || s.layers[1] != aboveAnchor || s.anchors[1] != 4242 {
+		t.Errorf("after the dwell the cursor went to %v %v, want just above window 4242", s.anchors, s.layers)
 	}
 }

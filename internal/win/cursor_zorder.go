@@ -1,12 +1,5 @@
 package win
 
-// The Agent Cursor's place in the z-order (multi-agent ticket 04, ADR 0014
-// Decision 4 as amended): topmost while it acts (placeTopmost), so the user
-// sees where an Agent works in a covered Window; at rest just above the
-// Window its Action targets, so the user's Windows above that Window also
-// cover it. The resting decision is pure (cursorInsertAfter, unit-tested
-// against a faked z-order); placeAbove applies it with SetWindowPos.
-
 import "golang.org/x/sys/windows"
 
 const (
@@ -55,8 +48,15 @@ func placeAbove(anchor uintptr, wins ...*layeredWin) {
 	}
 }
 
-// placeTopmost puts the cursor's windows at the top of the topmost band,
-// bottom to top in the order given.
+// Each window inserted at HWND_TOPMOST lands above the ones before it,
+// so wins stack bottom to top in the order given.
+type cursorLayer int
+
+const (
+	aboveAnchor cursorLayer = iota
+	topmost
+)
+
 func placeTopmost(wins ...*layeredWin) {
 	for _, l := range wins {
 		procSetWindowPos.Call(l.hwnd, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)

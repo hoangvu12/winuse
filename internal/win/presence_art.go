@@ -205,9 +205,8 @@ func (t *pillText) canvas(w, h int32) bool {
 	return true
 }
 
-// draw paints text into r of dst in c at opacity: GDI leaves alpha zero
-// where it draws, so it draws white on black into a scratch DIB whose
-// brightness becomes the coverage.
+// GDI leaves alpha zero where it draws, so draw draws white on black into
+// a scratch DIB whose brightness becomes the coverage.
 func (t *pillText) draw(dst *surface, r Rect, text string, h, weight int32, c color.RGBA, opacity float64) {
 	u, err := windows.UTF16PtrFromString(text)
 	if err != nil || r.Width() <= 0 || r.Height() <= 0 || !t.canvas(r.Width(), r.Height()) {

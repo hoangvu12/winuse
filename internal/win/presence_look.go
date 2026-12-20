@@ -11,9 +11,6 @@ import (
 	"time"
 )
 
-// Every value here is winuse's own pick for the presence overlay (the edge
-// glow and the status pill), chosen to look right rather than measured
-// from another product. Lengths are logical pixels, scaled by dpi/96.
 const (
 	pillHeight      = 36.0
 	pillCorner      = 10.0
@@ -110,8 +107,6 @@ func parsePresenceConfig(data []byte) presenceConfig {
 
 var presence = loadPresenceConfig()
 
-// loadPresenceConfig reads the config file; test binaries keep the
-// defaults so their results never depend on the user's file.
 func loadPresenceConfig() presenceConfig {
 	dir := os.Getenv("LOCALAPPDATA")
 	if dir == "" || testing.Testing() {

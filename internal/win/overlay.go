@@ -1,20 +1,5 @@
 package win
 
-// The presence overlay: while any Agent acts, Headless or Headed, a soft
-// glow breathes along the edges of the monitor it works on and a status
-// pill at the top centre names the Agents and says Esc stops them. It
-// stays for a linger after the last Action, so a run of CLI commands shows
-// it once instead of blinking per command. A Headed Action also hides the
-// real pointer through the pointer guard (pointerguard.go) while it sends
-// real input.
-//
-// One topmost, layered, click-through, never-activating popup per helper,
-// covering the monitor, with no redirection surface: its content is a
-// DirectComposition tree (presence_scene.go) whose fades, breathing and
-// sheen DWM animates. It is excluded from capture with
-// WDA_EXCLUDEFROMCAPTURE, read back so HideWhile only hides it from
-// captures when Windows did not confirm the exclusion.
-
 import (
 	"errors"
 	"fmt"
@@ -70,34 +55,32 @@ var OverlayAccent = presence.accent
 
 const overlayTextColor = 0x00FFFFFF
 
-// pointerRestoreDelay is how long after a Headed bracket closes the real
-// pointer comes back, unless another Headed Action starts first.
 const pointerRestoreDelay = 350 * time.Millisecond
 
 // Overlay is the presence overlay. Its state lives on the UI thread, which
 // it also offers to the Esc hook and the Agent Cursors through Do.
 type Overlay struct {
-	thread   *uiThread
-	hwnd     uintptr
-	excluded atomic.Bool
-	guard    pointerGuard
+	thread              *uiThread
+	hwnd                uintptr
+	excludedFromCapture atomic.Bool
+	guard               pointerGuard
 
-	model    presenceModel
-	agent    string
-	accents  map[string]color.RGBA
-	headed   bool
-	scene    *presenceScene
-	sceneOff bool
-	text     *pillText
-	shown    bool
-	leaving  bool
-	paused   bool
-	fade     presenceFade
-	mon      Rect
-	glowKey  [6]int64
-	pillKey  string
-	expiry   *time.Timer
-	unhook   func()
+	model            presenceModel
+	agent            string
+	accents          map[string]color.RGBA
+	headed           bool
+	scene            *presenceScene
+	sceneOff         bool
+	text             *pillText
+	shown            bool
+	leaving          bool
+	paused           bool
+	fade             presenceFade
+	mon              Rect
+	glowKey          [6]int64
+	pillKey          string
+	expiry           *time.Timer
+	unhookForeground func()
 }
 
 // presenceFade is the overlay's opacity ramp, mirrored on the CPU so an
@@ -128,7 +111,7 @@ func NewOverlay() (*Overlay, error) {
 		if err := o.createWindow(hMod); err != nil {
 			return err
 		}
-		o.unhook = onForeground(o.raise)
+		o.unhookForeground = onForeground(o.raise)
 		return nil
 	})
 	if err != nil {
@@ -149,8 +132,8 @@ func (o *Overlay) Close() {
 		if o.expiry != nil {
 			o.expiry.Stop()
 		}
-		if o.unhook != nil {
-			o.unhook()
+		if o.unhookForeground != nil {
+			o.unhookForeground()
 		}
 		if o.scene != nil {
 			o.scene.release()
@@ -201,8 +184,7 @@ func (o *Overlay) Touch(label string, accent color.RGBA, near Rect) {
 	})
 }
 
-// Dismiss takes the overlay down at once and shows the pointer: the user
-// pressed Esc.
+// Dismiss takes the overlay down at once and shows the pointer.
 func (o *Overlay) Dismiss() {
 	o.guard.showNow()
 	_ = o.thread.do(func() {
@@ -247,7 +229,7 @@ func (o *Overlay) Do(job func()) error {
 // confirmed WDA_EXCLUDEFROMCAPTURE no capture can see it, so it stays on
 // screen; otherwise it is hidden, composed off the screen, and restored.
 func (o *Overlay) HideWhile(f func()) {
-	if o.excluded.Load() {
+	if o.excludedFromCapture.Load() {
 		f()
 		return
 	}
@@ -286,8 +268,6 @@ func (o *Overlay) accentOf(label string) color.RGBA {
 	return presence.accent
 }
 
-// present records label's activity near r and shows the overlay with the
-// live Agents on r's monitor. Runs on the UI thread.
 func (o *Overlay) present(label string, accent color.RGBA, r Rect) {
 	now := time.Now()
 	o.model.touch(label, accent, now)
@@ -325,7 +305,7 @@ func (o *Overlay) ensureScene() bool {
 
 func (o *Overlay) render(now time.Time, mon, work Rect, dpi uint32) error {
 	scale := cursorScale(dpi)
-	parts, accent := presenceLook(presence, o.model.live(now, presence.linger))
+	parts, accent := presenceLook(presence, o.model.prune(now, presence.linger))
 	if mon != o.mon {
 		o.mon = mon
 		o.place(mon.Left, mon.Top, mon.Width(), mon.Height(), 0)
@@ -360,8 +340,6 @@ func (o *Overlay) render(now time.Time, mon, work Rect, dpi uint32) error {
 	return errors.Join(append(errs, o.scene.commit())...)
 }
 
-// schedule arms the overlay's departure for when the last Agent's linger
-// runs out; a Headed bracket holds it.
 func (o *Overlay) schedule() {
 	if o.expiry != nil {
 		o.expiry.Stop()
@@ -383,7 +361,7 @@ func (o *Overlay) expire() {
 		return
 	}
 	now := time.Now()
-	if len(o.model.live(now, presence.linger)) == 0 {
+	if len(o.model.prune(now, presence.linger)) == 0 {
 		o.leave(now)
 		return
 	}
@@ -396,7 +374,6 @@ func (o *Overlay) expire() {
 	o.schedule()
 }
 
-// leave fades the overlay out and hides its window once the fade ends.
 func (o *Overlay) leave(now time.Time) {
 	if !o.shown || o.leaving || o.scene == nil {
 		return
@@ -421,8 +398,6 @@ func (o *Overlay) leave(now time.Time) {
 	})
 }
 
-// raise keeps the shown overlay on top after another window takes the
-// foreground (the foreground hook's callback, on the UI thread).
 func (o *Overlay) raise() {
 	if o.shown && !o.paused {
 		o.place(0, 0, 0, 0, swpNoMove|swpNoSize)
@@ -464,11 +439,10 @@ func (o *Overlay) createWindow(hMod uintptr) error {
 		return errors.New("setting the overlay's layered window attributes failed")
 	}
 	procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
-	o.excluded.Store(windowExcludedFromCapture(hwnd))
+	o.excludedFromCapture.Store(windowExcludedFromCapture(hwnd))
 	return nil
 }
 
-// monitorOf is the monitor nearest r: its bounds, work area and DPI.
 func monitorOf(r Rect) (mon, work Rect, dpi uint32) {
 	mon, work, dpi = VirtualScreenRect(), VirtualScreenRect(), 96
 	h, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), monitorDefaultToNearestRect)

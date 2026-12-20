@@ -88,9 +88,6 @@ func cursorExcluded() bool { return cursorExcludeFromCapture && !cursorRecordabl
 // as in cua ("the default style is plain").
 func cursorTrailOn() bool { return os.Getenv("WINUSE_CURSOR_TRAIL") == "1" }
 
-// cursorFloatOn reads WINUSE_CURSOR_FLOAT from the helper's environment:
-// "1" lets a resting cursor float. Off by default, so a resting arrow sits
-// still over the user's work.
 func cursorFloatOn() bool { return os.Getenv("WINUSE_CURSOR_FLOAT") == "1" }
 
 // cursorFrameTraceOn reads WINUSE_CURSOR_TRACE (the helper's cursor
@@ -104,14 +101,13 @@ func cursorFrameTraceOn() bool { return os.Getenv("WINUSE_CURSOR_TRACE") == "1" 
 // is gone or the helper exits. All methods are safe on a nil cursor (no
 // cursor).
 type AgentCursor struct {
-	do    func(func()) error
-	ui    *cursorUI // touched only from jobs run through do
-	queue chan func()
-	quit  chan struct{}
-	once  sync.Once
-	snap  cursorSnapshot
-	// excluded: Windows confirmed every window is kept out of captures.
-	excluded bool
+	do                  func(func()) error
+	ui                  *cursorUI // touched only from jobs run through do
+	queue               chan func()
+	quit                chan struct{}
+	once                sync.Once
+	snap                cursorSnapshot
+	excludedFromCapture bool
 }
 
 // cursorSnapshot is the controller's last published position, read by
@@ -170,7 +166,7 @@ func NewAgentCursorIn(do func(func()) error, accent color.RGBA) (*AgentCursor, e
 		return nil, fmt.Errorf("creating the Agent Cursor: %w", createErr)
 	}
 	c := newAgentCursor(do, view, time.Now)
-	c.excluded = view.excluded()
+	c.excludedFromCapture = view.excludedFromCapture()
 	view.setTick(c.ui.tick)
 	return c, nil
 }
@@ -332,12 +328,11 @@ func (c *AgentCursor) ClickAbove(anchor uint64, target Rect) {
 
 // HideWhile runs f with the cursor hidden — the hide is applied (and
 // composed off the screen) before f runs, within the UI thread's bound —
-// and restores it afterwards, even when f panics. winuse's captures that
-// can see other windows bracket themselves with it; when Windows confirmed
+// and restores it afterwards, even when f panics. When Windows confirmed
 // WDA_EXCLUDEFROMCAPTURE on every window no capture can see the cursor, so
 // it stays on screen.
 func (c *AgentCursor) HideWhile(f func()) {
-	if c == nil || c.excluded {
+	if c == nil || c.excludedFromCapture {
 		f()
 		return
 	}
@@ -386,9 +381,7 @@ type cursorView interface {
 	hideCaret()
 	// composed waits until hidden windows are off the screen (DwmFlush).
 	composed()
-	// raise places the windows topmost (top), or just above the Window
-	// anchor in the z-order (0: the top of the non-topmost band).
-	raise(anchor uint64, top bool)
+	raise(anchor uint64, layer cursorLayer)
 	// schedule (re)arms the controller's tick after d; cancel disarms it.
 	schedule(d time.Duration)
 	cancel()
@@ -409,12 +402,9 @@ type cursorUI struct {
 	done   chan struct{} // the in-flight travel's arrival; nil when none
 	closed bool
 
-	// While the cursor acts and for cursorTopDwell after, its windows are
-	// topmost, so a covered target still shows where the Agent works; then
-	// they go back just above anchor.
-	anchor uint64
-	top    bool
-	busyAt time.Time
+	anchor   uint64
+	topmost  bool
+	lastBusy time.Time
 
 	// The frame trace (WINUSE_CURSOR_TRACE=1): frames and drawing time of
 	// the animation running since animStart.
@@ -516,13 +506,13 @@ func (u *cursorUI) render(now time.Time) {
 		}
 	}
 	d, ok := u.model.nextWake(now)
-	if u.top {
+	if u.topmost {
 		if wasBusy || u.model.busy() {
-			u.busyAt = now
+			u.lastBusy = now
 		}
-		if left := cursorTopDwell - now.Sub(u.busyAt); !ok || left <= 0 {
-			u.top = false
-			u.view.raise(u.anchor, false)
+		if left := cursorTopDwell - now.Sub(u.lastBusy); !ok || left <= 0 {
+			u.topmost = false
+			u.view.raise(u.anchor, aboveAnchor)
 		} else {
 			d = min(d, left)
 		}
@@ -534,10 +524,9 @@ func (u *cursorUI) render(now time.Time) {
 	}
 }
 
-// raiseTop makes the windows topmost for an Action on anchor's Window.
 func (u *cursorUI) raiseTop(anchor uint64, now time.Time) {
-	u.anchor, u.top, u.busyAt = anchor, true, now
-	u.view.raise(anchor, true)
+	u.anchor, u.topmost, u.lastBusy = anchor, true, now
+	u.view.raise(anchor, topmost)
 }
 
 // traceFrame counts one frame of an animation and, when the animation

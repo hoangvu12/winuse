@@ -135,17 +135,16 @@ func dcSetRoot(target, visual comRef) error {
 	return hrErr("SetRoot", r)
 }
 
-// Animated setters, each the first slot of its overload pair.
 const (
-	slotVisualOffsetX   = 3
-	slotVisualOffsetY   = 5
-	slotGroupOpacity    = 3
-	slotClipLeft        = 3
-	slotClipTop         = 5
-	slotClipRight       = 7
-	slotClipBottom      = 9
-	slotClipRadiusFirst = 11
-	slotClipRadiusLast  = 25
+	animSlotVisualOffsetX   = 3
+	animSlotVisualOffsetY   = 5
+	animSlotGroupOpacity    = 3
+	animSlotClipLeft        = 3
+	animSlotClipTop         = 5
+	animSlotClipRight       = 7
+	animSlotClipBottom      = 9
+	animSlotClipRadiusFirst = 11
+	animSlotClipRadiusLast  = 25
 )
 
 func dcAnimate(o comRef, slot uintptr, anim comRef) error {
@@ -191,9 +190,8 @@ func dcRemoveAllVisuals(parent comRef) {
 
 type d3dBox struct{ Left, Top, Front, Right, Bottom, Back uint32 }
 
-// dcUpload fills a new composition surface with premultiplied BGRA
-// pixels: BeginDraw hands out a texture in a shared atlas, so the pixels
-// go at the offset it returns.
+// BeginDraw hands out a texture in a shared atlas, so the pixels go at
+// the offset it returns.
 func dcUpload(dev, ctx comRef, s *surface) (comRef, error) {
 	surf, err := dcSurface(dev, s.w, s.h)
 	if err != nil {

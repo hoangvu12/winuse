@@ -45,16 +45,14 @@ var (
 const (
 	// cursorArrowNotch is how far the back curves in toward the tip at its
 	// middle (0 is a plain rounded triangle).
-	cursorArrowNotch      = 3.5
-	cursorArrowTipRadius  = 1.3
-	cursorArrowWingRadius = 2.4
-	cursorArrowRim        = 1.0
-	cursorArrowShadowOp   = 0.16
-	cursorArrowShadowOff  = 1.0 // down
-	cursorArrowShadowBlur = 1.6
-	// The halo: a soft glow of the Agent's colour, lifted toward white,
-	// reaching this far outside the rim, so the arrow reads on any content.
-	cursorArrowHalo        = 5.0
+	cursorArrowNotch       = 3.5
+	cursorArrowTipRadius   = 1.3
+	cursorArrowWingRadius  = 2.4
+	cursorArrowRim         = 1.0
+	cursorArrowShadowOp    = 0.16
+	cursorArrowShadowOff   = 1.0 // down
+	cursorArrowShadowBlur  = 1.6
+	cursorArrowHaloReach   = 5.0
 	cursorArrowHaloOp      = 0.30
 	cursorArrowHaloLift    = 0.35
 	cursorArrowCornerSteps = 6 // line pieces per rounded corner; the back takes twice
@@ -93,11 +91,8 @@ func arrowPoints(scale float64) []fpoint {
 	return pts
 }
 
-// arrowOutset is how far the arrow's pixels reach outside its outline at
-// scale: the rim, then the halo or the shadow below it, offset and
-// blurred, whichever reaches farther.
 func arrowOutset(scale float64) float64 {
-	return (cursorArrowRim + math.Max(cursorArrowShadowOff+cursorArrowShadowBlur, cursorArrowHalo)) * scale
+	return (cursorArrowRim + math.Max(cursorArrowShadowOff+cursorArrowShadowBlur, cursorArrowHaloReach)) * scale
 }
 
 // arrowReach is the radius about the tip that the arrow's pixels can

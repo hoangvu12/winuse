@@ -1,17 +1,5 @@
 package win
 
-// The presence overlay's and the Agent Cursor's look, rendered offline with
-// the overlay's own drawing code into PNG files, with no window created.
-// Opt-in, never part of the default run:
-//
-//	WINUSE_OVERLAY_SHEET=<dir> go test ./internal/win/ -run TestPresenceSheet -v -count=1
-//
-// It writes <dir>/presence-desktop.png (a 1920×1080 desktop with the glow
-// and the pill, at the glow's breath low and high), <dir>/presence-pills.png
-// (pills at 100–200 %, one Agent, several, a long name, a light accent,
-// a narrow screen, mid-sheen) and <dir>/cursor-halo.png (the arrow with its halo and tag
-// on light and dark content, resting and pressed).
-
 import (
 	"image"
 	"image/color"
@@ -53,7 +41,6 @@ func savePNG(t *testing.T, path string, img image.Image) {
 	t.Logf("wrote %s", path)
 }
 
-// fakeDesktop paints a wallpaper and two app windows, light and dark.
 func fakeDesktop(img *image.RGBA, r image.Rectangle) {
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		f := float64(y-r.Min.Y) / float64(r.Dy())
@@ -67,7 +54,6 @@ func fakeDesktop(img *image.RGBA, r image.Rectangle) {
 	fillRect(img, image.Rect(r.Min.X, r.Max.Y-48*h/1080, r.Max.X, r.Max.Y), color.RGBA{R: 0x1F, G: 0x22, B: 0x28, A: 255})
 }
 
-// dimmed is s at opacity op.
 func dimmed(s surface, op float64) *surface {
 	out := &surface{w: s.w, h: s.h, pix: make([]uint32, len(s.pix))}
 	for i, p := range s.pix {
@@ -76,8 +62,6 @@ func dimmed(s surface, op float64) *surface {
 	return out
 }
 
-// pillWithSheen is the pill's pixels with the sheen at fraction f of its
-// sweep, clipped to the body as the composition clip does.
 func pillWithSheen(art pillArt, scale, f float64) *surface {
 	out := &surface{w: art.s.w, h: art.s.h, pix: append([]uint32(nil), art.s.pix...)}
 	sheen := sheenArt(scale, art.body.Height())
@@ -120,7 +104,7 @@ func presencePills(t *testing.T, text *pillText) image.Image {
 	rows := []struct {
 		live  []presenceAgent
 		sheen float64
-		maxW  float64 // logical pixels; 0: the cell's width
+		maxW  float64
 	}{
 		{[]presenceAgent{{label: "", accent: cursorAccent}}, -1, 0},
 		{[]presenceAgent{{label: "claude", accent: violet}}, -1, 0},

@@ -5,14 +5,14 @@ import (
 	"time"
 )
 
-// presenceModel is which Agents acted lately, so the pill can name them:
-// an Agent stays in it for the linger after its last Action.
+const defaultAgentName = "winuse"
+
 type presenceModel struct {
 	agents []presenceAgent
 }
 
 type presenceAgent struct {
-	label  string // "" is the default Agent, shown as "winuse"
+	label  string
 	accent color.RGBA
 	last   time.Time
 }
@@ -27,9 +27,7 @@ func (m *presenceModel) touch(label string, accent color.RGBA, now time.Time) {
 	m.agents = append(m.agents, presenceAgent{label: label, accent: accent, last: now})
 }
 
-// live drops the Agents whose linger ran out and returns the rest, in the
-// order they first acted.
-func (m *presenceModel) live(now time.Time, linger time.Duration) []presenceAgent {
+func (m *presenceModel) prune(now time.Time, linger time.Duration) []presenceAgent {
 	kept := m.agents[:0]
 	for _, a := range m.agents {
 		if now.Sub(a.last) < linger {
@@ -40,7 +38,6 @@ func (m *presenceModel) live(now time.Time, linger time.Duration) []presenceAgen
 	return kept
 }
 
-// until is when the last Agent's linger runs out (zero with none).
 func (m *presenceModel) until(linger time.Duration) time.Time {
 	var t time.Time
 	for _, a := range m.agents {
@@ -51,13 +48,11 @@ func (m *presenceModel) until(linger time.Duration) time.Time {
 	return t
 }
 
-// presenceLook is the pill's words and the overlay's accent for the live
-// Agents: one Agent's own colour, the configured accent for several.
 func presenceLook(c presenceConfig, live []presenceAgent) (pillParts, color.RGBA) {
 	names := make([]string, 0, len(live))
 	for _, a := range live {
 		if a.label == "" {
-			names = append(names, "winuse")
+			names = append(names, defaultAgentName)
 		} else {
 			names = append(names, capName(sanitizeLabel(a.label)))
 		}

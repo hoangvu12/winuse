@@ -1,33 +1,5 @@
 package win
 
-// The Agent Cursor's windows (headless ticket 03, cursor-look): four
-// per-pixel-alpha layered windows on the UI thread — the arrow with its
-// name tag, the optional trail, the target's highlight and the
-// insertion caret — each the size of what it
-// shows and updated with UpdateLayeredWindow from a 32bpp top-down
-// premultiplied DIB section. They are WS_EX_LAYERED|TRANSPARENT|
-// NOACTIVATE|TOOLWINDOW popups, topmost while the cursor acts and placed
-// just above the Window the Action targets after (cursor_zorder.go), shown
-// with SW_SHOWNOACTIVATE and answering WM_NCHITTEST with HTTRANSPARENT:
-// never activated, never in the way of a click. WDA_EXCLUDEFROMCAPTURE
-// keeps them out of captures where supported; when Windows does not
-// confirm it, winuse's own captures hide them through HideWhile.
-//
-// The arrow window's tag is rendered only when its look (name, scale,
-// tag side) changes. The arrow itself is drawn exactly once per Agent and
-// DPI, finer than the screen (newArrowMaster); every turned (each 3°) or
-// pressed (each 0.005) arrow is a sprite sampled from it once and kept, so
-// a frame is the tag copied in with a kept sprite over it — or, when
-// neither the turn nor the press changed, the window is merely moved (the
-// travel, the float). The idle fade and the outline's
-// fade use UpdateLayeredWindow's constant alpha, so the outline (possibly
-// large) is rendered once per click, plus a band per step of its pop. A
-// window whose place, opacity and pixels are unchanged is not presented
-// again. While anything animates, a frame clock posts one frame to the
-// arrow window per desktop composition (DwmFlush), so frames land on the
-// display's refresh; otherwise a SetTimer timer wakes it; both are
-// dispatched to cursorWndProc by the UI thread's message loop.
-//
 // The tag's text follows vercel-labs/agent-desktop at HEAD 9eb9b29
 // (Apache-2.0; see third_party/agent-desktop/LICENSE),
 // crates/windows/src/system/cursor_overlay/text.rs, modified: bold,
@@ -198,13 +170,13 @@ var _ [40]byte = [unsafe.Sizeof(monitorInfo{})]byte{}
 
 // layeredWin is one per-pixel-alpha window and its DIB section.
 type layeredWin struct {
-	hwnd     uintptr
-	dc       uintptr // memory DC holding the DIB section
-	bmp      uintptr
-	origBmp  uintptr // the DC's original bitmap, restored before deletion
-	pix      surface // the DIB section's bits
-	shown    bool
-	excluded bool // Windows confirmed WDA_EXCLUDEFROMCAPTURE
+	hwnd                uintptr
+	dc                  uintptr // memory DC holding the DIB section
+	bmp                 uintptr
+	origBmp             uintptr // the DC's original bitmap, restored before deletion
+	pix                 surface // the DIB section's bits
+	shown               bool
+	excludedFromCapture bool
 	// What the screen shows: present skips UpdateLayeredWindow when
 	// neither the place, the opacity nor the pixels (dirty) changed.
 	atX, atY int32
@@ -235,7 +207,7 @@ func newLayeredWin(hMod uintptr, cls *uint16) (*layeredWin, error) {
 	if cursorExcluded() {
 		procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
 	}
-	return &layeredWin{hwnd: hwnd, dc: dc, excluded: windowExcludedFromCapture(hwnd)}, nil
+	return &layeredWin{hwnd: hwnd, dc: dc, excludedFromCapture: windowExcludedFromCapture(hwnd)}, nil
 }
 
 // resize makes the DIB section w×h (a no-op when it already is) and
@@ -352,16 +324,16 @@ type cursorWin struct {
 	clockStop chan struct{}
 	posted    atomic.Bool
 
-	outTarget Rect
-	outScale  float64
-	outPop    float64 // the scale the outline's pixels are drawn at
-	outPos    Rect    // the outline window's screen rectangle; empty: none
-	fonts     map[int32]uintptr
-	face      string        // the tag's font face; "" until chosen
-	interval  time.Duration // the armed timer's period; 0: none
-	hidden    bool          // something was hidden since the last composed
-	top       bool          // the windows are topmost (raise)
-	unhook    func()        // the foreground listener
+	outTarget        Rect
+	outScale         float64
+	outPop           float64 // the scale the outline's pixels are drawn at
+	outPos           Rect    // the outline window's screen rectangle; empty: none
+	fonts            map[int32]uintptr
+	face             string        // the tag's font face; "" until chosen
+	interval         time.Duration // the armed timer's period; 0: none
+	hidden           bool          // something was hidden since the last composed
+	topmost          bool
+	unhookForeground func()
 }
 
 // newCursorWin registers the class and creates the three hidden windows,
@@ -392,18 +364,16 @@ func newCursorWin(accent color.RGBA) (*cursorWin, error) {
 		*slot = l
 		made = append(made, l)
 	}
-	w.unhook = onForeground(func() {
-		if w.top {
+	w.unhookForeground = onForeground(func() {
+		if w.topmost {
 			placeTopmost(w.outline, w.trail, w.caret, w.arrow)
 		}
 	})
 	return w, nil
 }
 
-// excluded reports whether Windows confirmed every window is kept out of
-// captures.
-func (w *cursorWin) excluded() bool {
-	return w.arrow.excluded && w.trail.excluded && w.outline.excluded && w.caret.excluded
+func (w *cursorWin) excludedFromCapture() bool {
+	return w.arrow.excludedFromCapture && w.trail.excludedFromCapture && w.outline.excludedFromCapture && w.caret.excludedFromCapture
 }
 
 // setTick installs the controller's timer callback.
@@ -748,12 +718,9 @@ func (w *cursorWin) composed() {
 	}
 }
 
-// raise puts the windows topmost, or just above anchor (cursor_zorder.go),
-// the arrow on top of its own trail, caret and outline. A foreground change
-// re-raises topmost windows.
-func (w *cursorWin) raise(anchor uint64, top bool) {
-	w.top = top
-	if top {
+func (w *cursorWin) raise(anchor uint64, layer cursorLayer) {
+	w.topmost = layer == topmost
+	if w.topmost {
 		placeTopmost(w.outline, w.trail, w.caret, w.arrow)
 		return
 	}
@@ -821,10 +788,8 @@ func (w *cursorWin) killTimer() {
 	}
 }
 
-// startClock starts the frame clock, if it is not running. DwmFlush
-// returns at the desktop's next composition, so each frame is drawn for
-// the next refresh; when nothing is being composed it returns at once, and
-// the clock then waits out cursorFrameInterval instead.
+// DwmFlush returns at the desktop's next composition; when nothing is
+// being composed it returns at once.
 func (w *cursorWin) startClock() {
 	if w.clockStop != nil {
 		return
@@ -865,8 +830,8 @@ func (w *cursorWin) stopClock() {
 
 func (w *cursorWin) destroy() {
 	w.cancel()
-	if w.unhook != nil {
-		w.unhook()
+	if w.unhookForeground != nil {
+		w.unhookForeground()
 	}
 	cursorTicks.Delete(w.arrow.hwnd)
 	for _, l := range []*layeredWin{w.arrow, w.trail, w.outline, w.caret} {

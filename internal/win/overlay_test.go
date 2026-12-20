@@ -1,10 +1,5 @@
 package win
 
-// The presence overlay's offline tests: its model, wording, config, glow
-// and pill layout (pure), and the UI thread's job mechanics. No window is
-// created and nothing is shown: the thread test pumps only thread
-// messages.
-
 import (
 	"image/color"
 	"math"
@@ -23,13 +18,13 @@ func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	m.touch("claude", green, t0.Add(5*time.Second))
 	linger := 10 * time.Second
 
-	if got := m.live(t0.Add(9*time.Second), linger); len(got) != 2 {
+	if got := m.prune(t0.Add(9*time.Second), linger); len(got) != 2 {
 		t.Fatalf("9 s in both Agents are live, got %+v", got)
 	}
 	if got := m.until(linger); !got.Equal(t0.Add(15 * time.Second)) {
 		t.Errorf("the overlay lasts until %v, want 15 s after the first touch", got.Sub(t0))
 	}
-	live := m.live(t0.Add(11*time.Second), linger)
+	live := m.prune(t0.Add(11*time.Second), linger)
 	if len(live) != 1 || live[0].label != "claude" {
 		t.Fatalf("11 s in only claude is live, got %+v", live)
 	}
@@ -37,7 +32,7 @@ func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	if got := m.until(linger); !got.Equal(t0.Add(22 * time.Second)) {
 		t.Errorf("a new touch extends the linger to %v, want 22 s", got.Sub(t0))
 	}
-	if got := m.live(t0.Add(23*time.Second), linger); len(got) != 0 {
+	if got := m.prune(t0.Add(23*time.Second), linger); len(got) != 0 {
 		t.Errorf("after every linger nothing is live, got %+v", got)
 	}
 }

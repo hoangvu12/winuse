@@ -1,11 +1,5 @@
 package helper
 
-// The presence overlay's helper side: the Services overlay seam, the
-// Headed bracket every Headed Action and Batch runs inside, the Headless
-// Actions' presence, the Esc that takes it down, the Agent Cursor that
-// stands in for the hidden real pointer during Headed input, and the
-// capture bracket. The window itself lives in internal/win.
-
 import (
 	"context"
 	"image/color"
@@ -20,8 +14,7 @@ import (
 
 // Overlay is the on-screen sign that winuse is in control: click-through,
 // never focused, and kept out of winuse's own screenshots. The real
-// implementation is *win.Overlay, wired by the helper's Main; tests fake
-// it to assert the brackets.
+// implementation is *win.Overlay.
 type Overlay interface {
 	// Show opens a Headed bracket near r, the target Window's bounds.
 	Show(r win.Rect) error
@@ -31,8 +24,6 @@ type Overlay interface {
 	HideWhile(f func())
 }
 
-// presence is the overlay's side for Headless work and for Esc:
-// *win.Overlay.
 type presence interface {
 	Touch(label string, accent color.RGBA, near win.Rect)
 	Dismiss()
@@ -41,14 +32,8 @@ type presence interface {
 
 var _ presence = (*win.Overlay)(nil)
 
-// followPointerEvery is how often the Agent Cursor looks for the real
-// pointer while a Headed bracket keeps it hidden.
 const followPointerEvery = 15 * time.Millisecond
 
-// bracketOverlay nests Show/Hide brackets (finding 12): a Batch shows the
-// overlay once for its whole run, and every step's own bracket rides inside
-// it. The outermost bracket also runs the pointer follower, and every
-// presence keeps an Esc watch that takes the overlay down at once.
 type bracketOverlay struct {
 	inner Overlay
 	pos   func() (x, y int32, ok bool)
@@ -65,7 +50,6 @@ func newBracketOverlay(inner Overlay) *bracketOverlay {
 	return &bracketOverlay{inner: inner, pos: win.CursorPos}
 }
 
-// Show implements Overlay: the first bracket opens the real one.
 func (o *bracketOverlay) Show(r win.Rect) error { return o.open(r, nil) }
 
 func (o *bracketOverlay) open(r win.Rect, follow func() func()) error {
@@ -83,7 +67,6 @@ func (o *bracketOverlay) open(r win.Rect, follow func() func()) error {
 	return nil
 }
 
-// Hide implements Overlay: the last open bracket closes the real one.
 func (o *bracketOverlay) Hide() error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -102,10 +85,8 @@ func (o *bracketOverlay) Hide() error {
 	return o.inner.Hide()
 }
 
-// HideWhile implements Overlay.
 func (o *bracketOverlay) HideWhile(f func()) { o.inner.HideWhile(f) }
 
-// SetAgent forwards to the wrapped overlay when it names agents.
 func (o *bracketOverlay) SetAgent(label string) error {
 	if b, ok := o.inner.(agentBanner); ok {
 		return b.SetAgent(label)
@@ -119,9 +100,6 @@ func (o *bracketOverlay) holder() agent.Identity {
 	return o.who
 }
 
-// watchEsc keeps an Esc watch running while the overlay shows: a press of
-// the physical Esc key in any scope, or while the overlay lingers, takes
-// it down at once.
 func (o *bracketOverlay) watchEsc(esc EscWatch) {
 	w, ok := esc.(WaitingEscWatch)
 	p, isPresence := o.inner.(presence)
@@ -160,10 +138,6 @@ func (o *bracketOverlay) watchEsc(esc EscWatch) {
 	}()
 }
 
-// showOverlay opens the Headed bracket over the Window an Action is about
-// to control, with the Agent Cursor following the real pointer the
-// bracket hides. Best effort: an Action never fails because the overlay
-// could not be shown.
 func (s Services) showOverlay(w win.WindowInfo) {
 	if s.Overlay == nil {
 		return
@@ -183,14 +157,12 @@ func (s Services) showOverlay(w win.WindowInfo) {
 	if p, ok := b.inner.(presence); ok {
 		_ = p.SetAgentAccent(presenceLabel(who), s.accentOf(who))
 	}
-	if err := b.open(w.Bounds, func() func() { return followPointer(follower, w.Bounds, b.pos) }); err != nil {
+	if err := b.open(w.Bounds, func() func() { return followPointer(follower, b.pos) }); err != nil {
 		log.Printf("showing the in-control overlay over window %d: %v", w.ID, err)
 	}
 	b.watchEsc(s.Esc)
 }
 
-// hideOverlay closes the Headed bracket at the end of an Action. Best
-// effort, like showOverlay.
 func (s Services) hideOverlay() {
 	if s.Overlay == nil {
 		return
@@ -200,8 +172,6 @@ func (s Services) hideOverlay() {
 	}
 }
 
-// touchPresence shows the overlay for the requesting Agent's Headless
-// Action on w.
 func (s Services) touchPresence(ctx context.Context, w win.WindowInfo) {
 	b, ok := s.Overlay.(*bracketOverlay)
 	if !ok {
@@ -216,8 +186,6 @@ func (s Services) touchPresence(ctx context.Context, w win.WindowInfo) {
 	b.watchEsc(s.Esc)
 }
 
-// presenceLabel is the name the overlay shows for who: its cursor's name,
-// "" for the default Agent.
 func presenceLabel(who agent.Identity) string {
 	if who.ID == agent.DefaultID {
 		return ""
@@ -225,7 +193,6 @@ func presenceLabel(who agent.Identity) string {
 	return cursorName(who)
 }
 
-// accentOf is who's colour on the overlay: its cursor's.
 func (s Services) accentOf(who agent.Identity) color.RGBA {
 	if set, ok := s.Cursor.(*cursorSet); ok {
 		if c, ok := set.colorOf(who); ok {
@@ -238,10 +205,7 @@ func (s Services) accentOf(who agent.Identity) color.RGBA {
 	return win.DefaultCursorColor()
 }
 
-// followPointer glides c to the real pointer each time Headed input moves
-// it, so the user sees where the input lands while the pointer is hidden.
-// It returns the stop.
-func followPointer(c Cursor, window win.Rect, pos func() (int32, int32, bool)) func() {
+func followPointer(c Cursor, pos func() (int32, int32, bool)) func() {
 	if c == nil || pos == nil {
 		return func() {}
 	}
@@ -280,8 +244,6 @@ func followPointer(c Cursor, window win.Rect, pos func() (int32, int32, bool)) f
 	return func() { close(done) }
 }
 
-// hiddenDuringCapture wraps one capture method so it runs inside the
-// overlay's and the cursors' HideWhile.
 type hiddenDuringCapture struct {
 	overlay Overlay
 	cursor  Cursor
@@ -308,17 +270,12 @@ func (m hiddenDuringCapture) CaptureWindow(hwnd uint64) (shot.Frame, error) {
 	return frame, err
 }
 
-// captureMethods builds the capture chain's method list: first (the
-// Windows.Graphics.Capture method in production, ticket 09), then the GDI
-// fallbacks.
 func captureMethods(o Overlay, first ...shot.Method) []shot.Method {
 	return captureMethodsHiding(o, nil, first...)
 }
 
-// captureMethodsHiding is the full chain --headed captures through. Only
-// the screen region method copies other windows' pixels, so only it runs
-// inside the overlay's and the cursors' HideWhile; a per-window capture
-// and PrintWindow see the Window alone.
+// Only the screen region method copies other windows' pixels; a
+// per-window capture and PrintWindow see the Window alone.
 func captureMethodsHiding(o Overlay, c Cursor, first ...shot.Method) []shot.Method {
 	var region shot.Method = win.RegionMethod{}
 	if o != nil || c != nil {
@@ -327,22 +284,16 @@ func captureMethodsHiding(o Overlay, c Cursor, first ...shot.Method) []shot.Meth
 	return append(append([]shot.Method{}, first...), region, win.PrintWindowMethod{})
 }
 
-// headlessCaptureMethods is the headless chain (ADR 0011): first, then
-// PrintWindow, both of which see the Window alone, so neither hides the
-// overlay or the cursors. The screen region method is left out: it copies
-// whatever is on top, so it needs the Window in the foreground.
+// The screen region method copies whatever is on top, so it needs the
+// Window in the foreground.
 func headlessCaptureMethods(_ Overlay, _ Cursor, first ...shot.Method) []shot.Method {
 	return append(append([]shot.Method{}, first...), win.PrintWindowMethod{})
 }
 
-// agentBanner is the overlay's optional side that names the agent it is in
-// control for (multi-agent 06): *win.Overlay.
 type agentBanner interface {
 	SetAgent(label string) error
 }
 
-// setOverlayAgent makes the overlay name the agent that holds the desktop
-// lane; the default agent is not named. Best effort, like showOverlay.
 func (s Services) setOverlayAgent(who agent.Identity) {
 	if b, ok := s.Overlay.(*bracketOverlay); ok {
 		b.mu.Lock()

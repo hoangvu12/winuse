@@ -26,14 +26,8 @@ import (
 // of its own does it.
 const PointerGuardCommand = "__pointer-guard"
 
-// pointerHiddenMax bounds how long the guard keeps the pointer hidden
-// without being told to show it again.
 const pointerHiddenMax = 2 * time.Minute
 
-// pointerMarkerName is written under %LOCALAPPDATA%\winuse while the
-// pointer is hidden, holding the guard's pid. A helper that starts and
-// finds it with that guard gone restores the cursors (both processes
-// died while the pointer was hidden).
 const pointerMarkerName = "pointer-hidden"
 
 var (
@@ -60,10 +54,6 @@ const (
 
 var guardEventSuffixes = [...]string{"-hide", "-show", "-quit", "-ready"}
 
-// pointerGuard is the helper's side of the guard: it starts the watchdog
-// on first use and drives it through named manual-reset events, keeping
-// exactly one of hide and show set so the watchdog reads the wanted state,
-// never a sequence it could miss.
 type pointerGuard struct {
 	mu      sync.Mutex
 	events  [4]windows.Handle
@@ -83,13 +73,9 @@ func (g *pointerGuard) hide() {
 	if !g.start() {
 		return
 	}
-	windows.ResetEvent(g.events[guardShow])
-	windows.SetEvent(g.events[guardHide])
+	g.signal(guardHide)
 }
 
-// showAfter shows the pointer after d unless it is hidden again first, so
-// back-to-back Headed Actions keep it hidden and the give-back's jump of
-// the real pointer happens before it reappears.
 func (g *pointerGuard) showAfter(d time.Duration) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -102,7 +88,7 @@ func (g *pointerGuard) showAfter(d time.Duration) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		if g.gen == gen {
-			g.signalShow()
+			g.signal(guardShow)
 		}
 	})
 }
@@ -112,7 +98,7 @@ func (g *pointerGuard) showNow() {
 	defer g.mu.Unlock()
 	g.cancelPending()
 	if g.running {
-		g.signalShow()
+		g.signal(guardShow)
 	}
 }
 
@@ -121,7 +107,7 @@ func (g *pointerGuard) close() {
 	defer g.mu.Unlock()
 	g.cancelPending()
 	if g.running {
-		g.signalShow()
+		g.signal(guardShow)
 		windows.SetEvent(g.events[guardQuit])
 	}
 	for i, h := range g.events {
@@ -142,13 +128,15 @@ func (g *pointerGuard) cancelPending() {
 	}
 }
 
-func (g *pointerGuard) signalShow() {
-	windows.ResetEvent(g.events[guardHide])
-	windows.SetEvent(g.events[guardShow])
+func (g *pointerGuard) signal(want int) {
+	other := guardShow
+	if want == guardShow {
+		other = guardHide
+	}
+	windows.ResetEvent(g.events[other])
+	windows.SetEvent(g.events[want])
 }
 
-// start launches the watchdog once and waits for it to be ready. A guard
-// that cannot start never hides the pointer.
 func (g *pointerGuard) start() bool {
 	if g.running || g.broken {
 		return g.running
@@ -322,8 +310,6 @@ func restoreSystemCursors() {
 	}
 }
 
-// repairPointer restores the cursors when a pointer guard died while the
-// pointer was hidden and its helper died with it.
 func repairPointer() {
 	p := pointerMarkerPath()
 	if p == "" {

@@ -1,17 +1,5 @@
 package helper
 
-// One Agent Cursor per Agent (multi-agent ticket 04, ADR 0014 Decision 4,
-// like cua's agent cursor). Each Agent gets its own cursor windows, in its
-// own colour (WINUSE_CURSOR_COLOR, or the next free one of the palette),
-// with its name in a tag beside the arrow, such as "reviewer" (ADR 0018
-// Decision 8, cursor-look issue 11). The default Agent keeps the one
-// cursor of before, in the default colour, with no tag. A cursor is
-// topmost while it acts and for a short dwell after, then sits just above
-// the Window its Action targets (win.TravelAs); it fades after its idle
-// delay, and closes when its Agent has been idle as long as the helper's
-// idle period (the Agent is gone). Each Action that shows a cursor also
-// shows the presence overlay for its Agent (touchPresence).
-//
 // The set is the Services.Cursor the helper runs with: as a Cursor it is
 // the default Agent's cursor, and its HideWhile hides every Agent's. The
 // Actions reach their own Agent's cursor through cursorFor.

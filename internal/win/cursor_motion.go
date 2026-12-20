@@ -13,7 +13,7 @@ package win
 // distance off the chord (path.rs, spec.rs); eased by distance through an
 // arc-length table with the "steady" timing's in-out sine (plan.rs) plus a
 // small follow-through past the target (ease.rs bump_profile); a Fitts
-// duration with a 600 ms floor (spec.rs, style.rs); arrival, when the
+// duration with a 350 ms floor (spec.rs, style.rs); arrival, when the
 // Action is delivered, as the first moment the tip is within a pixel of
 // the target (plan.rs arrival_t); and the tip leaning along the path
 // (cursor_pose.rs travel_rotation, cursor.rotate=lean). Reduced motion is their straight
@@ -33,12 +33,7 @@ import (
 
 // Agent Cursor timings.
 const (
-	// cursorTravelFloor is the shortest travel, so even a short hop reads
-	// as a glide. cua's "steady" timing uses 600 ms; winuse's is lighter,
-	// since every Action waits for its glide. The one knob for the feel.
-	cursorTravelFloor = 350 * time.Millisecond
-	// cursorFittsMin and cursorFittsMax clamp the Fitts time before its
-	// 1.1 stretch (spec.rs), so the longest travel takes 880 ms.
+	cursorTravelFloor  = 350 * time.Millisecond
 	cursorFittsMin     = 300 * time.Millisecond
 	cursorFittsMax     = 800 * time.Millisecond
 	cursorFittsStretch = 1.1
@@ -47,10 +42,7 @@ const (
 	// cursorReducedTravel is the whole move when Windows' animations are
 	// off (SPI_GETCLIENTAREAANIMATION): straight, minimum-jerk, nothing
 	// else moving (plan.rs reduced motion).
-	cursorReducedTravel = 120 * time.Millisecond
-	// cursorBatchGlideScale and cursorBatchGlideFloor time a GlideBatch
-	// (learn-from 09, ADR 0018 amendment): the full glide's time halved,
-	// never under 200 ms, so 200–440 ms on the same arc and ease.
+	cursorReducedTravel   = 120 * time.Millisecond
 	cursorBatchGlideScale = 0.5
 	cursorBatchGlideFloor = 200 * time.Millisecond
 
@@ -65,24 +57,11 @@ const (
 	// 490 ms and fades out by 900 ms.
 	cursorOutlineDuration = 900 * time.Millisecond
 
-	// cursorIdleDelay: after this long without Travel or Click the
-	// cursor fades out (cursorFadeDuration) and hides; the next Travel
-	// starts again from its origin's centre. The presence overlay says an
-	// Agent is working between its Actions, so the arrow need not sit over
-	// the user's work for long.
 	cursorIdleDelay    = 10 * time.Second
 	cursorFadeDuration = 200 * time.Millisecond
 
-	// cursorFrameInterval is the longest wait between animation frames:
-	// the view's frame clock follows the desktop's compositions and falls
-	// back to this period when DWM is idle. The view raises the timer
-	// resolution to 1 ms while anything animates and gives it back when the
-	// cursors rest (cursor_view.go, cua's overlay.rs); positions are
-	// computed from the clock, never from frame counts.
 	cursorFrameInterval = 8 * time.Millisecond
 
-	// cursorTopDwell is how long the cursor stays topmost after it last
-	// moved, pressed or drew: long enough to see where the Action landed.
 	cursorTopDwell = 1200 * time.Millisecond
 	// cursorFloatInterval is the timer's period while a resting cursor
 	// floats: about 32 frames per second at the default tick, without the
@@ -562,13 +541,6 @@ func pressScale(elapsed time.Duration) float64 {
 	return 1
 }
 
-// The idle float, off unless WINUSE_CURSOR_FLOAT=1 (cua's cursor_pose.rs,
-// position only — no tilt, so a floating cursor's window is only moved,
-// never re-rendered): on a 4 s
-// loop the tip sways sideways and bobs, logical pixels. It is exactly zero
-// while the cursor travels, presses, outlines or shows a caret, holds zero
-// for cursorFloatHold after, then eases back in over cursorFloatIn; a click
-// that comes while it floats eases it out over cursorFloatOut.
 const (
 	cursorFloatPeriod = 4 * time.Second
 	cursorFloatSway   = 1.64
@@ -752,7 +724,6 @@ type cursorModel struct {
 	reduced bool
 	// trail draws the optional comet trail (WINUSE_CURSOR_TRAIL=1).
 	trail bool
-	// float lets a resting cursor float (WINUSE_CURSOR_FLOAT=1).
 	float bool
 
 	press      bool // the click's press
@@ -959,8 +930,6 @@ func (m *cursorModel) animating() bool {
 	return m.travel || m.press || m.outline || m.caret || m.fading
 }
 
-// floats reports whether a resting cursor floats: opted in, shown and not
-// with Windows' animations off.
 func (m *cursorModel) floats() bool { return m.float && m.shown && !m.reduced }
 
 // nextWake is when the controller's timer should fire next: a frame

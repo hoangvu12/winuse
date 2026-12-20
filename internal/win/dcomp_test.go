@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// TestPresenceSceneCallsReachDirectComposition builds the presence
-// overlay's composition objects on a real device, without a window or a
-// target, so nothing reaches the screen: a wrong vtable slot or a float
-// argument that does not arrive fails a call here.
 func TestPresenceSceneCallsReachDirectComposition(t *testing.T) {
 	d3d, ctx, err := d3d11Device(d3dDriverWARP)
 	if err != nil {
@@ -79,19 +75,17 @@ func TestPresenceSceneCallsReachDirectComposition(t *testing.T) {
 	comRelease(s.pillSurf)
 	comRelease(s.sheenSurf)
 
-	// Each overload pair: the animation overload refuses no animation, the
-	// value overload takes zero. Swapped slots would do the opposite.
 	for _, c := range []struct {
 		name string
 		o    comRef
 		slot uintptr
 	}{
-		{"visual OffsetX", s.sheen, slotVisualOffsetX},
-		{"visual OffsetY", s.pill, slotVisualOffsetY},
-		{"effect group Opacity", s.rootFx, slotGroupOpacity},
-		{"clip Left", s.clip, slotClipLeft},
-		{"clip Bottom", s.clip, slotClipBottom},
-		{"clip last radius", s.clip, slotClipRadiusLast},
+		{"visual OffsetX", s.sheen, animSlotVisualOffsetX},
+		{"visual OffsetY", s.pill, animSlotVisualOffsetY},
+		{"effect group Opacity", s.rootFx, animSlotGroupOpacity},
+		{"clip Left", s.clip, animSlotClipLeft},
+		{"clip Bottom", s.clip, animSlotClipBottom},
+		{"clip last radius", s.clip, animSlotClipRadiusLast},
 	} {
 		if err := dcAnimate(c.o, c.slot, nil); err == nil {
 			t.Errorf("%s: slot %d took no animation, so it is not the animation overload", c.name, c.slot)

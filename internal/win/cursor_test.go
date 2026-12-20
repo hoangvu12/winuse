@@ -138,8 +138,6 @@ func TestCursorPathArcsLikeCua(t *testing.T) {
 	}
 }
 
-// TestCursorTravelDurationIsCuasFitts (cursor-look 01): max(350,
-// 1.1·clamp(150 + 120·log2(D/W + 1), 300, 800)) ms, in logical pixels.
 func TestCursorTravelDurationIsCuasFitts(t *testing.T) {
 	o := fpoint{100, 100}
 	at := func(d, side float64) time.Duration {
@@ -190,10 +188,6 @@ func TestCursorTravelDurationIsCuasFitts(t *testing.T) {
 	}
 }
 
-// TestABatchGlideIsTheFullOneInHalfTheTime (learn-from 09, ADR 0018
-// amendment): a GlideBatch takes half the full glide's time, never under
-// 200 ms, so 200–440 ms; a hop of nothing and reduced motion's 120 ms move
-// are unchanged; GlideFull is the full glide.
 func TestABatchGlideIsTheFullOneInHalfTheTime(t *testing.T) {
 	o := fpoint{100, 100}
 	for d := 2.0; d < 50000; d *= 1.3 {
@@ -427,7 +421,6 @@ func TestFloatIsZeroForEveryAction(t *testing.T) {
 	if d, _ := r.nextWake(t0.Add(5 * time.Second)); d != cursorIdleDelay-5*time.Second {
 		t.Errorf("with animations off the resting cursor sleeps until the idle fade, got %v", d)
 	}
-	// Without the WINUSE_CURSOR_FLOAT opt-in a resting cursor stays still.
 	var still cursorModel
 	still.startClick(t0, target, 1, false)
 	if f := still.advance(t0.Add(5 * time.Second)); f.Tip != centre {
@@ -923,11 +916,6 @@ func validPremultiplied(p uint32) bool {
 	return p>>16&0xFF <= a && p>>8&0xFF <= a && p&0xFF <= a
 }
 
-// TestArrowPixels (cursor-look 11): the dart is filled flat with the
-// accent inside a white rim a pixel wide outside its outline, over a faint
-// halo of the accent lifted toward white and a soft black shadow below,
-// and every sprite drawn from the master, turned or pressed, keeps its tip
-// where it was.
 func TestArrowPixels(t *testing.T) {
 	for _, scale := range []float64{1, 1.5, 2} {
 		m := newArrowMaster(scale, cursorAccent)
@@ -966,7 +954,7 @@ func TestArrowPixels(t *testing.T) {
 					if p>>24 != 0xFF || p&0xFF < 0xE8 || p>>8&0xFF < 0xE8 || p>>16&0xFF < 0xE8 {
 						t.Fatalf("scale %v: rim pixel (%d,%d) = %#08x, want white", scale, x, y, p)
 					}
-				case sd > rim+1 && p != 0: // the halo and the shadow: faint
+				case sd > rim+1 && p != 0:
 					outside++
 					if float64(p>>24) > (cursorArrowHaloOp+cursorArrowShadowOp)*255+1 {
 						t.Fatalf("scale %v: pixel (%d,%d) outside the rim = %#08x, want faint", scale, x, y, p)
@@ -977,8 +965,6 @@ func TestArrowPixels(t *testing.T) {
 		if fills == 0 || outside == 0 || (scale >= 2 && rims == 0) {
 			t.Errorf("scale %v: %d fill, %d rim, %d halo and shadow pixels; want some of each", scale, fills, rims, outside)
 		}
-		// Above the tip, where no shadow falls, the halo is the accent
-		// lifted toward white.
 		above := s.pix[int(c-(rim+1.5*scale))*n+int(c+3*scale)]
 		if want := mixColor(cursorAccent, cursorRimColor, cursorArrowHaloLift); above == 0 || colourDist(above, want) > 16 {
 			t.Errorf("scale %v: the halo above the tip = %#08x, want %v", scale, above, want)
@@ -999,8 +985,6 @@ func TestArrowPixels(t *testing.T) {
 		if p := s.pix[0]; p != 0 {
 			t.Errorf("scale %v: the box's corner = %#08x, want transparent", scale, p)
 		}
-		// The shadow falls below: under the dart more darkness than above
-		// (a pixel's darkness is its alpha less its mean colour).
 		var up, down float64
 		for x := 0; x < n; x++ {
 			for y := 0; y < n; y++ {
@@ -1008,7 +992,7 @@ func TestArrowPixels(t *testing.T) {
 				if p == 0 || polygonSD(pts, float64(x)+0.5, float64(y)+0.5) <= rim+1 {
 					continue
 				}
-				dark := float64(p>>24) - float64(p>>16&0xFF+p>>8&0xFF+p&0xFF)/3
+				dark := darkness(p)
 				if y > int(r)+int(10*scale) {
 					down += dark
 				} else if y < int(r) {
@@ -1439,7 +1423,7 @@ type fakeViewState struct {
 	period     time.Duration
 	destroyed  bool
 	anchors    []uint64 // every raise's anchor, in order
-	tops       []bool   // and whether it was topmost
+	layers     []cursorLayer
 }
 
 func (v *fakeCursorView) with(f func(s *fakeViewState)) {
@@ -1479,8 +1463,14 @@ func (v *fakeCursorView) showCaret(bar Rect, opacity float64) {
 }
 func (v *fakeCursorView) hideCaret() { v.with(func(s *fakeViewState) { s.caret = false }) }
 func (v *fakeCursorView) composed()  { v.with(func(s *fakeViewState) { s.composes++ }) }
-func (v *fakeCursorView) raise(anchor uint64, top bool) {
-	v.with(func(s *fakeViewState) { s.anchors, s.tops = append(s.anchors, anchor), append(s.tops, top) })
+
+// darkness is a premultiplied pixel's alpha less its mean colour.
+func darkness(p uint32) float64 {
+	return float64(p>>24) - float64(p>>16&0xFF+p>>8&0xFF+p&0xFF)/3
+}
+
+func (v *fakeCursorView) raise(anchor uint64, layer cursorLayer) {
+	v.with(func(s *fakeViewState) { s.anchors, s.layers = append(s.anchors, anchor), append(s.layers, layer) })
 }
 func (v *fakeCursorView) schedule(d time.Duration) {
 	v.with(func(s *fakeViewState) { s.armed, s.period = true, d })

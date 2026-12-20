@@ -7,13 +7,8 @@ package win
 // compositing, the text blend and the shapes are tested offline; the
 // window side points a surface at its DIB section's bits.
 //
-// The arrow and the name tag are drawn after Mural's presence cursor
-// (cursor-look issue 11): flat in the Agent's colour, a white rim outside
-// and a soft black shadow below; the arrow also has a soft halo of its
-// colour. The trail is trycua/cua's at ecaf10b
-// (MIT; see third_party/cua/LICENSE): effects.rs (the trail, the lifted
-// colour). We draw the upright arrow exactly once per look, finer than
-// the screen, and sample every turned or pressed sprite from it.
+// The trail is trycua/cua's at ecaf10b (MIT; see
+// third_party/cua/LICENSE): effects.rs (the trail, the lifted colour).
 //
 // Ported from vercel-labs/agent-desktop at HEAD 9eb9b29 (Apache-2.0; see
 // third_party/agent-desktop/LICENSE), modified:
@@ -40,10 +35,6 @@ import (
 	"math"
 )
 
-// cursorAccent is the Agent Cursor's accent — the arrow's fill, the
-// outline and the caret: the default Agent's, the presence overlay's accent
-// (#2F6FD6 unless overlay.json sets another), ahead of the palette's
-// colours (cursor_colors.go).
 var cursorAccent = presence.accent
 
 // AgentCursorAccent is the cursor's accent colour as drawn, for the e2e
@@ -266,9 +257,6 @@ type arrowMaster struct {
 	pix []uint32
 }
 
-// newArrowMaster draws the upright arrow at scale·arrowSuper in fill:
-// the halo, the soft shadow, the white rim outside the outline, then the
-// body.
 func newArrowMaster(scale float64, fill color.RGBA) arrowMaster {
 	hs := scale * arrowSuper
 	r := arrowReach(hs)
@@ -280,7 +268,7 @@ func newArrowMaster(scale float64, fill color.RGBA) arrowMaster {
 		pts[i].Y += m.c
 	}
 	rim, off, blur := cursorArrowRim*hs, cursorArrowShadowOff*hs, cursorArrowShadowBlur*hs
-	halo := cursorArrowHalo * hs
+	halo := cursorArrowHaloReach * hs
 	haloColor := mixColor(fill, cursorRimColor, cursorArrowHaloLift)
 	far := rim + math.Max(blur+off, halo) + 1
 	for y := 0; y < m.n; y++ {
@@ -295,7 +283,6 @@ func newArrowMaster(scale float64, fill color.RGBA) arrowMaster {
 			if v := 1 - clamp01((sd-rim)/halo); v > 0 {
 				p = premultiply(haloColor, cursorArrowHaloOp*v*v)
 			}
-			// The shadow is the rimmed shape moved down and blurred.
 			if v := shadowStrength(polygonSD(pts, cx, cy-off)-rim, blur); v > 0 {
 				p = over(p, premultiply(cursorShadowColor, cursorArrowShadowOp*v))
 			}
