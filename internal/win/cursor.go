@@ -38,7 +38,7 @@ import (
 )
 
 // AgentCursorClassName is the class of the Agent Cursor's layered windows
-// (the arrow with its name tag, the trail, the outline, the caret). The
+// (the arrow with its name tag, its effects, the caret). The
 // e2e tests find the cursor on the desktop by it.
 const AgentCursorClassName = "winuse.cursor"
 
@@ -173,7 +173,6 @@ func newAgentCursor(do func(func()) error, view cursorView, now func() time.Time
 		quit:  make(chan struct{}),
 	}
 	c.ui = &cursorUI{view: view, now: now, snap: &c.snap, trace: cursorFrameTraceOn()}
-	c.ui.model.trail = cursorTrailOn
 	go c.dispatch()
 	return c
 }
@@ -293,15 +292,15 @@ func (c *AgentCursor) GlideAs(anchor uint64, origin, target Rect, name, label st
 
 // travelBound is Travel's longest wait: twice the travel time estimated
 // from the last published position, plus the trip to the UI thread. The
-// estimate takes a path twice the straight distance at scale 1, an upper
-// bound for any hook on a monitor at 96 DPI or more.
+// estimate takes twice the straight distance at scale 1, an upper bound
+// on a monitor at 96 DPI or more.
 func (c *AgentCursor) travelBound(origin, target Rect, glide Glide) time.Duration {
 	visible, tip := c.snap.load()
 	from := rectCentre(origin)
 	if visible {
 		from = tip
 	}
-	return 2*glideTime(travelTime(2*from.dist(rectCentre(target)), 1), glide) + cursorTravelSlack
+	return 2*glideTime(travelTime(2*from.dist(rectCentre(target)), 1, presence.pace), glide) + cursorTravelSlack
 }
 
 // Click is ClickAbove with no anchor.
@@ -309,13 +308,23 @@ func (c *AgentCursor) Click(target Rect) {
 	c.ClickAbove(0, target)
 }
 
-// ClickAbove presses the arrow and briefly outlines target's bounds,
+// ClickAbove presses the arrow and sends a ring out from where it points,
 // the windows just above anchor. Non-blocking.
 func (c *AgentCursor) ClickAbove(anchor uint64, target Rect) {
 	if c == nil {
 		return
 	}
 	c.post(func() { c.ui.click(anchor, target) })
+}
+
+// DragAbove drags the cursor from where it is to target's centre, the
+// windows just above anchor: the dot pulling a tail, the arrow again at
+// the drop. Non-blocking.
+func (c *AgentCursor) DragAbove(anchor uint64, target Rect) {
+	if c == nil {
+		return
+	}
+	c.post(func() { c.ui.drag(anchor, target) })
 }
 
 // HideWhile runs f with the cursor hidden — the hide is applied (and
@@ -353,14 +362,14 @@ type cursorView interface {
 	// measureLabel is text's width in pixels in the tag's face at px
 	// logical pixels at scale.
 	measureLabel(text string, px, scale float64) int32
-	// showCursor shows the arrow at tip, turned by angle, scaled by press
-	// about its tip and morphed by morph, with the look's name tag, the
+	// showCursor shows the arrow at tip, scaled by press about its tip and
+	// rounded round of the way into the dot, with the look's name tag, the
 	// whole at opacity.
-	showCursor(tip fpoint, opacity, angle, press, morph float64, look cursorLook)
+	showCursor(tip fpoint, opacity, press, round float64, look cursorLook)
 	hideCursor()
-	// showTrail shows the comet trail pts (screen pixels) at opacity.
-	showTrail(pts []fpoint, opacity, scale float64)
-	hideTrail()
+	// showEffects shows f's ghost, ring and drag tail at scale.
+	showEffects(f cursorFrame, scale float64)
+	hideEffects()
 	// reducedMotion reports whether Windows' animation effects are off.
 	reducedMotion() bool
 	// showCaret shows the insertion caret's bar (screen pixels) at
@@ -426,7 +435,7 @@ func (u *cursorUI) glide(anchor uint64, origin, target Rect, name string, glide 
 	scale := cursorScale(dpi)
 	u.look = u.lookFor(to, name, work, scale)
 	u.done = done
-	u.model.startGlide(now, origin, target, work, scale, u.view.reducedMotion(), glide)
+	u.model.startGlide(now, origin, target, scale, u.view.reducedMotion(), glide)
 	u.view.raise(anchor)
 	u.render(now)
 }
@@ -484,7 +493,7 @@ func (u *cursorUI) lookFor(tip fpoint, name string, work Rect, scale float64) cu
 	return look
 }
 
-// click starts a Click's press and outline (see AgentCursor.ClickAbove).
+// click starts a Click's press and ring (see AgentCursor.ClickAbove).
 func (u *cursorUI) click(anchor uint64, target Rect) {
 	if u.closed {
 		return
@@ -500,6 +509,23 @@ func (u *cursorUI) click(anchor uint64, target Rect) {
 		u.look = cursorLook{Scale: scale}
 	}
 	u.model.startClick(now, target, scale, u.view.reducedMotion())
+	u.view.raise(anchor)
+	u.render(now)
+}
+
+// drag starts a drag (see AgentCursor.DragAbove).
+func (u *cursorUI) drag(anchor uint64, target Rect) {
+	if u.closed {
+		return
+	}
+	now := u.now()
+	u.finishTravel()
+	if !u.attach(anchor) {
+		u.render(now)
+		return
+	}
+	_, dpi := u.view.monitorAt(rectCentre(target))
+	u.model.startDrag(now, target, cursorScale(dpi), u.view.reducedMotion())
 	u.view.raise(anchor)
 	u.render(now)
 }
@@ -563,14 +589,14 @@ func (u *cursorUI) traceFrame(now, began time.Time, animating bool) {
 // show hands one frame to the view.
 func (u *cursorUI) show(f cursorFrame) {
 	if f.Cursor {
-		u.view.showCursor(f.Tip, f.Opacity, f.Angle, f.Press, f.Morph, u.look)
+		u.view.showCursor(f.Tip, f.Opacity, f.Press, f.Round, u.look)
 	} else {
 		u.view.hideCursor()
 	}
-	if f.Cursor && len(f.Trail) >= 2 {
-		u.view.showTrail(f.Trail, f.Opacity, u.look.Scale)
+	if f.Cursor && (f.Ghost || f.Ring || f.Smear > 0) {
+		u.view.showEffects(f, u.look.Scale)
 	} else {
-		u.view.hideTrail()
+		u.view.hideEffects()
 	}
 	if f.Caret {
 		u.view.showCaret(f.CaretBar, f.CaretOp)
@@ -592,7 +618,7 @@ func (u *cursorUI) pause() {
 	u.paused++
 	if u.paused == 1 && !u.closed {
 		u.view.hideCursor()
-		u.view.hideTrail()
+		u.view.hideEffects()
 		u.view.hideCaret()
 		u.view.composed()
 	}

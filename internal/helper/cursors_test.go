@@ -59,6 +59,13 @@ func (c *fakeAgentCursor) ClickAbove(anchor uint64, target win.Rect) {
 	c.record("click")
 }
 
+func (c *fakeAgentCursor) DragAbove(anchor uint64, target win.Rect) {
+	c.mu.Lock()
+	c.anchors = append(c.anchors, anchor)
+	c.mu.Unlock()
+	c.record("drag")
+}
+
 func (c *fakeAgentCursor) HideWhile(f func()) { c.record("hide"); f(); c.record("show") }
 
 func (c *fakeAgentCursor) CaretAbove(anchor uint64, x, top, bottom int32) {
@@ -173,8 +180,8 @@ func TestEachAgentGetsItsOwnCursorColourAndName(t *testing.T) {
 	if want := (color.RGBA{R: 0x11, G: 0x22, B: 0x33, A: 0xFF}); painter.accent != want {
 		t.Errorf("WINUSE_CURSOR_COLOR #112233 gave %v", painter.accent)
 	}
-	if got := reviewer.labels; len(got) != 1 || got[0] != `click "Save"` || reviewer.names[0] != "reviewer" {
-		t.Errorf("reviewer's labels = %q under %q, want its name over the action", got, reviewer.names)
+	if got := reviewer.labels; len(got) != 1 || got[0] != `click "Save"` || reviewer.names[0] != "" {
+		t.Errorf("reviewer's labels = %q under %q, want no name while it is the only Agent", got, reviewer.names)
 	}
 	if got := reviewer.anchors; len(got) != 2 || got[0] != 101 || got[1] != 202 {
 		t.Errorf("reviewer's anchors = %v, want each Action's Window", got)
@@ -292,7 +299,7 @@ func TestAHeadlessClickShowsItsAgentsCursor(t *testing.T) {
 	if strings.Join(c.log, " ") != "travel click" {
 		t.Errorf("reviewer's cursor did %v, want travel then click", c.log)
 	}
-	if len(c.labels) != 1 || c.labels[0] != `click "Save"` || c.names[0] != "reviewer" || c.anchors[0] != 101 {
+	if len(c.labels) != 1 || c.labels[0] != `click "Save"` || c.names[0] != "" || c.anchors[0] != 101 {
 		t.Errorf("labels %q anchors %v, want reviewer's click above window 101", c.labels, c.anchors)
 	}
 	if f.base.log != nil {

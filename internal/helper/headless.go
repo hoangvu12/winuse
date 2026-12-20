@@ -89,7 +89,7 @@ var _ HeadlessActor = (*uia.Client)(nil)
 // never fails an Action.
 type Cursor interface {
 	Travel(origin, target win.Rect, label string) // show (starting at origin's centre when hidden) and glide to target's centre; returns when done or a bound passes
-	Click(target win.Rect)                        // ripple at the cursor + brief outline of target; non-blocking
+	Click(target win.Rect)                        // press and ring at the cursor; non-blocking
 	HideWhile(f func())                           // run f with the cursor hidden
 }
 

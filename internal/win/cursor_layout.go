@@ -5,25 +5,16 @@ package win
 // ellipsizing, and the rectangles of the layered windows. Pure functions
 // of physical pixels and a DPI scale (dpi/96), tested offline.
 //
-// The arrow and the tag are drawn after Mural's presence cursor
-// (cursor-look issue 11). The trail's widths are trycua/cua's at ecaf10b
-// (MIT; see third_party/cua/LICENSE; effects.rs).
-//
-// The rest is ported from vercel-labs/agent-desktop at HEAD 9eb9b29
-// (Apache-2.0; see third_party/agent-desktop/LICENSE), modified:
-//   - crates/windows/src/system/cursor_overlay/geometry.rs: the
-//     highlight's border, corner radius and padding, the label shadow's
-//     extent (label_shadow_rect);
+// The tag's placement is ported from vercel-labs/agent-desktop at HEAD
+// 9eb9b29 (Apache-2.0; see third_party/agent-desktop/LICENSE), modified:
+//   - crates/windows/src/system/cursor_overlay/geometry.rs: the label
+//     shadow's extent (label_shadow_rect);
 //   - crates/core/src/cursor_overlay/label_pill.rs: the pill's maximum
 //     width;
 //   - crates/core/src/cursor_overlay/layout.rs (place_label): the pill
 //     beside the tip, below and to the right, flipping left and up when it
-//     would leave the monitor's work area, then clamped into it;
-//   - crates/macos/src/system/cursor_overlay/cursor_overlay_chrome_bridge.m:
-//     the highlight's tint and glow, and the extent of its pop
-//     (ADHighlightShow, 1.08 at most).
-// Every length is in logical pixels, scaled by our dpi/96 (their style
-// size, 1 by default, is not carried over).
+//     would leave the monitor's work area, then clamped into it.
+// Every length is in logical pixels, scaled by our dpi/96.
 
 import (
 	"math"
@@ -62,23 +53,38 @@ func arrowPoints(scale float64) []fpoint {
 	return pts
 }
 
+// arrowCentroid is the middle of the upright arrow's body at scale 1,
+// off its tip.
+func arrowCentroid() fpoint {
+	pts := arrowPoints(1)
+	var a, cx, cy float64
+	for i := range pts {
+		p, q := pts[i], pts[(i+1)%len(pts)]
+		cr := p.X*q.Y - q.X*p.Y
+		a += cr
+		cx += (p.X + q.X) * cr
+		cy += (p.Y + q.Y) * cr
+	}
+	return fpoint{X: cx / (3 * a), Y: cy / (3 * a)}
+}
+
 func arrowOutset(scale float64) float64 {
-	return (cursorArrowRim + math.Max(cursorArrowShadowOff+cursorArrowShadowBlur, 2.2*cursorFogFar)) * scale
+	return (cursorArrowRim + math.Hypot(cursorArrowShadowX, cursorArrowShadowY) + 2.5*cursorArrowShadowBlur) * scale
 }
 
 // arrowGrowMax is the most the arrow's pixels grow from the tip: pressed
-// to its largest, stretched by the morph or squashed by the landing.
+// to its largest.
 func arrowGrowMax() float64 {
 	press := 1.0
 	for _, v := range cursorPressValues {
 		press = math.Max(press, v)
 	}
-	return press * (1 + math.Max(cursorMorphStretch, cursorMorphSquash*cursorLandDepth))
+	return press
 }
 
 // arrowReach is the radius about the tip that the arrow's pixels can
-// touch at scale, turned any way and pressed to its largest: the farthest
-// point of the outline with its rim and shadow, plus a pixel.
+// touch at scale, pressed to its largest: the farthest point of the
+// outline with its rim and shadow, plus a pixel.
 func arrowReach(scale float64) int32 {
 	far := 0.0
 	for _, p := range arrowPoints(scale) {
@@ -112,7 +118,7 @@ const (
 	// The tag's shadow is the arrow's: black at this opacity, offset down
 	// and blurred, measured from the rim.
 	cursorPillShadowOpacity = cursorArrowShadowOp
-	cursorPillShadowOffset  = cursorArrowShadowOff
+	cursorPillShadowOffset  = cursorArrowShadowY
 	cursorPillShadowBlur    = cursorArrowShadowBlur
 	// The tag's top-left sits this far right of and below the tip, by the
 	// arrow's back, and the tag as far left of and above the tip when
@@ -298,25 +304,6 @@ func layoutCursorWindow(look cursorLook) cursorWindowLayout {
 	return l
 }
 
-// trailWindowRect is the trail window's screen rectangle for the trail
-// pts at scale: their bounds grown by half the widest stroke and a pixel.
-// Empty without a trail.
-func trailWindowRect(pts []fpoint, scale float64) Rect {
-	if len(pts) < 2 {
-		return Rect{}
-	}
-	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for _, p := range pts {
-		minX, minY = math.Min(minX, p.X), math.Min(minY, p.Y)
-		maxX, maxY = math.Max(maxX, p.X), math.Max(maxY, p.Y)
-	}
-	g := cursorTrailWidthMax/2*scale + 1
-	return Rect{
-		Left: int32(math.Floor(minX - g)), Top: int32(math.Floor(minY - g)),
-		Right: int32(math.Ceil(maxX + g)), Bottom: int32(math.Ceil(maxY + g)),
-	}
-}
-
 // cursorLabelFaces are the tag's fonts, best first, all bold: Figtree,
 // the closest free match to Mural's, embedded in winuse.exe and loaded
 // into the process only (cursor_font.go; third_party/figtree), then
@@ -334,4 +321,35 @@ func chooseLabelFace(faces []string, resolve func(face string) string) string {
 		}
 	}
 	return faces[len(faces)-1]
+}
+
+// effectsRect is the effects window's screen rectangle for f at scale:
+// around its ghost, its ring and its drag tail. Empty when it has none.
+func effectsRect(f cursorFrame, scale float64) Rect {
+	var r Rect
+	add := func(b Rect) {
+		if r.Width() <= 0 {
+			r = b
+			return
+		}
+		r = unionRect(r, b)
+	}
+	around := func(p fpoint, g float64) Rect {
+		return Rect{
+			Left: int32(math.Floor(p.X - g)), Top: int32(math.Floor(p.Y - g)),
+			Right: int32(math.Ceil(p.X + g)), Bottom: int32(math.Ceil(p.Y + g)),
+		}
+	}
+	if f.Ghost {
+		add(around(f.GhostAt, float64(arrowReach(scale))))
+	}
+	if f.Ring {
+		add(around(f.RingAt, f.RingRadius+cursorRingWidth*scale+2))
+	}
+	if f.Smear > 0 {
+		g := (cursorDotRadius*arrowGrowMax())*scale + arrowOutset(scale) + 1
+		head := f.Tip.add(arrowCentroid().scaled(cursorDotAnchor * scale))
+		add(unionRect(around(head, g), around(head.add(f.SmearDir.scaled(-f.Smear)), g)))
+	}
+	return r
 }

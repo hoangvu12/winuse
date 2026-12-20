@@ -174,21 +174,21 @@ func TestNothingIsDrawnForAWindowOffTheDesktop(t *testing.T) {
 		t.Errorf("a travel into a minimized Window waited %v", el)
 	}
 	c.postWait(func() { c.ui.click(4242, target) }, time.Second)
-	if s := view.state(); s.cursor || s.trail || len(s.anchors) != 0 {
+	if s := view.state(); s.cursor || s.effects || len(s.anchors) != 0 {
 		t.Errorf("a minimized Window's Actions drew %+v", s)
 	}
 
 	view.with(func(s *fakeViewState) { s.away = false })
 	c.postWait(func() { c.ui.glide(4242, origin, target, "", GlideFull, make(chan struct{})) }, time.Second)
-	clock.set(t0.Add(cursorTravelMax + time.Second))
+	clock.set(t0.Add(testPace.most + time.Second))
 	c.postWait(func() { c.ui.tick() }, time.Second)
 	if !view.state().cursor {
 		t.Fatal("the cursor rests on its Window")
 	}
 	view.with(func(s *fakeViewState) { s.away = true })
-	clock.set(t0.Add(cursorTravelMax + 2*time.Second))
+	clock.set(t0.Add(testPace.most + 2*time.Second))
 	c.postWait(func() { c.ui.tick() }, time.Second)
-	if s := view.state(); s.cursor || s.trail {
+	if s := view.state(); s.cursor || s.effects {
 		t.Errorf("the Window was minimized under the cursor: it still shows %+v", s)
 	}
 }

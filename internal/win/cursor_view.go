@@ -7,9 +7,7 @@ package win
 // embedded Figtree Bold (cursor_font.go), else Segoe UI Bold. We draw it
 // with ClearType white onto black and fold the subpixels into grayscale
 // coverage (cursor_raster.go putText), which reads smoother than GDI's
-// grayscale antialiasing; the outline's pop follows the macOS bridge's
-// ADHighlightShow
-// (crates/macos/src/system/cursor_overlay/cursor_overlay_chrome_bridge.m).
+// grayscale antialiasing.
 //
 // Every function here runs on the UI thread. The paint code is exercised
 // only by the opt-in visual demo; the offline tests cover the pure parts
@@ -80,9 +78,6 @@ const (
 	wmCursorFrame = wmApp + 1
 
 	spiGetClientAreaAnimation = 0x1042
-	// cursorSpriteStep is the arrow sprites' angle step: a turned arrow is
-	// drawn at the nearest multiple of 3°, each made once and kept.
-	cursorSpriteStep = 3 * math.Pi / 180
 )
 
 // reducedMotion reports whether Windows' "Animation effects" are off
@@ -294,10 +289,10 @@ func (l *layeredWin) destroy() {
 
 // cursorWin is the Win32 cursorView.
 type cursorWin struct {
-	arrow, trail *layeredWin
-	caret        *layeredWin // the insertion caret (cursor_caret.go)
+	arrow, fx *layeredWin // the arrow with its tag; the ghost, ring and drag tail
+	caret     *layeredWin // the insertion caret (cursor_caret.go)
 
-	accent color.RGBA // the fog, the tag, the trail and the caret: this Agent's colour
+	accent color.RGBA // the tag, the ring and the caret: this Agent's colour
 
 	look    cursorLook
 	lookOK  bool
@@ -306,15 +301,13 @@ type cursorWin struct {
 	shown   spriteKey // the arrow in the window's pixels
 	shownOK bool      // shown is valid
 
-	// The arrow's master image and its turned and pressed sprites
-	// (arrowReach-sized squares, the tip at their centre), kept per scale.
-	master      arrowMaster
-	masterScale float64
+	// The arrow's pressed and rounded sprites (arrowReach-sized squares,
+	// the tip at their centre), kept per scale.
+	spriteScale float64
 	sprites     map[spriteKey][]uint32
 	spriteR     int32 // the sprites' reach: side 2·spriteR+1
 
-	trailAlpha []float64 // drawTrail's scratch
-	fast       bool      // this cursor holds the raised timer resolution
+	fast bool // this cursor holds the raised timer resolution
 	// The frame clock: while the cursor animates, a goroutine posts
 	// wmCursorFrame every cursorFrameInterval; posted coalesces them, so a
 	// busy UI thread is never handed a backlog of frames.
@@ -344,7 +337,7 @@ func newCursorWin(accent color.RGBA) (*cursorWin, error) {
 	}
 	w := &cursorWin{accent: accent, fonts: map[int32]uintptr{}}
 	var made []*layeredWin
-	for _, slot := range []**layeredWin{&w.trail, &w.caret, &w.arrow} {
+	for _, slot := range []**layeredWin{&w.fx, &w.caret, &w.arrow} {
 		l, err := newLayeredWin(hMod, cls)
 		if err != nil {
 			for _, m := range made {
@@ -359,7 +352,7 @@ func newCursorWin(accent color.RGBA) (*cursorWin, error) {
 }
 
 func (w *cursorWin) excludedFromCapture() bool {
-	return w.arrow.excludedFromCapture && w.trail.excludedFromCapture && w.caret.excludedFromCapture
+	return w.arrow.excludedFromCapture && w.fx.excludedFromCapture && w.caret.excludedFromCapture
 }
 
 // setTick installs the controller's timer callback.
@@ -472,7 +465,7 @@ func (w *cursorWin) measureLabel(text string, px, scale float64) int32 {
 	return sz.CX
 }
 
-func (w *cursorWin) showCursor(tip fpoint, opacity, angle, press, morph float64, look cursorLook) {
+func (w *cursorWin) showCursor(tip fpoint, opacity, press, round float64, look cursorLook) {
 	if !w.lookOK || look != w.look {
 		w.lookOK = w.renderArrow(look)
 		w.look = look
@@ -481,7 +474,7 @@ func (w *cursorWin) showCursor(tip fpoint, opacity, angle, press, morph float64,
 	if !w.lookOK {
 		return
 	}
-	k := spriteFor(angle, press, morph)
+	k := spriteFor(press, round)
 	if !w.shownOK || k != w.shown {
 		w.composeArrow(k)
 		w.shown, w.shownOK = k, true
@@ -491,7 +484,7 @@ func (w *cursorWin) showCursor(tip fpoint, opacity, angle, press, morph float64,
 }
 
 // renderArrow renders look's tag (with its rim, shadow and name) into
-// the kept base, and readies the arrow's master image for its scale.
+// the kept base, and readies the arrow's sprites for its scale.
 func (w *cursorWin) renderArrow(look cursorLook) bool {
 	w.layout = layoutCursorWindow(look)
 	if !w.arrow.resize(w.layout.W, w.layout.H) {
@@ -504,38 +497,34 @@ func (w *cursorWin) renderArrow(look cursorLook) bool {
 		w.drawLine(look.Name, w.layout.Text, cursorPillFontPx, look.Scale, pillTextColor(w.accent), dtLeft)
 	}
 	w.base = append(w.base[:0], s.pix...)
-	w.readyMaster(look.Scale)
+	w.readySprites(look.Scale)
 	return true
 }
 
-// readyMaster draws the arrow's master image for scale, dropping the
-// sprites of another scale. It is the only exact rasterizing of the
-// arrow: once per Agent and monitor DPI.
-func (w *cursorWin) readyMaster(scale float64) {
-	if w.master.pix != nil && w.masterScale == scale {
+// readySprites drops the sprites of another scale.
+func (w *cursorWin) readySprites(scale float64) {
+	if w.sprites != nil && w.spriteScale == scale {
 		return
 	}
-	w.master = newArrowMaster(scale, w.accent)
-	w.masterScale = scale
+	w.spriteScale = scale
 	w.spriteR = arrowReach(scale)
 	w.sprites = map[spriteKey][]uint32{}
 }
 
-// spriteKey names one kept sprite: the arrow turned to step (multiples of
-// cursorSpriteStep), pressed to 1 + press·cursorPressStep and morphed to
-// morph·cursorMorphStep.
-type spriteKey struct{ step, press, morph int }
+// spriteKey names one kept sprite: the arrow pressed to
+// 1 + press·cursorPressStep and rounded round·cursorDotStep into the dot.
+type spriteKey struct{ press, round int }
 
 // cursorSpriteCap bounds the kept sprites; past it they are dropped and
 // made again as needed.
-const cursorSpriteCap = 1024
+const cursorSpriteCap = 256
 
 // cursorPressStep is the press sprites' scale step: the click's 0.93–1.03
 // squeeze is about twenty kept sprites, each made once.
 const cursorPressStep = 0.005
 
 // sprite is the arrow for k, made on first use and kept: every frame of a
-// turning or pressed arrow copies one.
+// pressed or rounding arrow copies one.
 func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	if sp, ok := w.sprites[k]; ok {
 		return sp
@@ -546,19 +535,18 @@ func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	n := int(2*w.spriteR) + 1
 	s := surface{w: n, h: n, pix: make([]uint32, n*n)}
 	c := float64(w.spriteR)
-	s.drawArrowSprite(&w.master, fpoint{X: c, Y: c}, float64(k.step)*cursorSpriteStep,
-		1+float64(k.press)*cursorPressStep, float64(k.morph)*cursorMorphStep, Rect{Right: int32(n), Bottom: int32(n)})
+	sh := newCursorShape(w.spriteScale, float64(k.round)*cursorDotStep)
+	s.drawCursorShape(sh, fpoint{X: c, Y: c}, w.spriteScale, 1+float64(k.press)*cursorPressStep, 1, Rect{Right: int32(n), Bottom: int32(n)})
 	w.sprites[k] = s.pix
 	return s.pix
 }
 
-// spriteFor is the sprite key of an arrow turned by angle, pressed by
-// press and morphed by morph.
-func spriteFor(angle, press, morph float64) spriteKey {
+// spriteFor is the sprite key of an arrow pressed by press and rounded
+// round of the way into the dot.
+func spriteFor(press, round float64) spriteKey {
 	return spriteKey{
-		step:  int(math.Round(wrapAngle(angle) / cursorSpriteStep)),
 		press: int(math.Round((press - 1) / cursorPressStep)),
-		morph: int(math.Round(morph / cursorMorphStep)),
+		round: int(math.Round(clamp01(round) / cursorDotStep)),
 	}
 }
 
@@ -625,27 +613,35 @@ func (w *cursorWin) hideCursor() {
 	}
 }
 
-// showTrail draws the comet trail pts (screen pixels) into a window just
-// around them, at opacity.
-func (w *cursorWin) showTrail(pts []fpoint, opacity, scale float64) {
-	r := trailWindowRect(pts, scale)
-	if r.Width() <= 0 || r.Height() <= 0 || !w.trail.resize(r.Width(), r.Height()) {
-		w.hideTrail()
+// showEffects draws f's ghost, ring and drag tail at scale into a window
+// just around them.
+func (w *cursorWin) showEffects(f cursorFrame, scale float64) {
+	r := effectsRect(f, scale)
+	if r.Width() <= 0 || r.Height() <= 0 || !w.fx.resize(r.Width(), r.Height()) {
+		w.hideEffects()
 		return
 	}
-	local := make([]fpoint, len(pts))
-	for i, p := range pts {
-		local[i] = fpoint{X: p.X - float64(r.Left), Y: p.Y - float64(r.Top)}
-	}
-	s := &w.trail.pix
+	s := &w.fx.pix
 	s.clear()
-	w.trailAlpha = s.drawTrail(local, scale, w.accent, w.trailAlpha)
-	w.trail.touch()
-	w.trail.present(r.Left, r.Top, opacity)
+	off := fpoint{X: float64(-r.Left), Y: float64(-r.Top)}
+	all := Rect{Right: r.Width(), Bottom: r.Height()}
+	if f.Smear > 0 {
+		dot := newCursorShape(scale, 1)
+		head := f.Tip.add(dot.dot.scaled(f.Press)).add(off)
+		s.drawSmear(head, f.SmearDir, f.Smear, dot.r*f.Press*cursorSmearHead, cursorSmearTail*scale, scale, all)
+	}
+	if f.Ghost {
+		s.drawCursorShape(newCursorShape(scale, 0), f.GhostAt.add(off), scale, 1, f.GhostOp, all)
+	}
+	if f.Ring {
+		s.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
+	}
+	w.fx.touch()
+	w.fx.present(r.Left, r.Top, 1)
 }
 
-func (w *cursorWin) hideTrail() {
-	if w.trail.hide() {
+func (w *cursorWin) hideEffects() {
+	if w.fx.hide() {
 		w.hidden = true
 	}
 }
@@ -668,7 +664,7 @@ func (w *cursorWin) composed() {
 }
 
 func (w *cursorWin) raise(anchor uint64) {
-	placeAbove(uintptr(anchor), w.trail, w.caret, w.arrow)
+	placeAbove(uintptr(anchor), w.fx, w.caret, w.arrow)
 }
 
 // anchorRect is the Window's live rectangle, and whether it is on this
@@ -799,7 +795,7 @@ func (w *cursorWin) stopClock() {
 func (w *cursorWin) destroy() {
 	w.cancel()
 	cursorTicks.Delete(w.arrow.hwnd)
-	for _, l := range []*layeredWin{w.arrow, w.trail, w.caret} {
+	for _, l := range []*layeredWin{w.arrow, w.fx, w.caret} {
 		l.destroy()
 	}
 	for h, f := range w.fonts {

@@ -3,7 +3,6 @@ package win
 import (
 	"encoding/json"
 	"image/color"
-	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -53,86 +52,72 @@ const (
 	presenceLinger     = 12 * time.Second
 )
 
-// The Agent Cursor's look, logical pixels off the tip: an ink dart with a
-// white rim, a soft shadow below and a fog in the Agent's colour.
+// The Agent Cursor's look, logical pixels off the tip: a rounded ink
+// arrowhead with no stem, a white rim and a soft shadow. In flight it
+// rounds into a dot; on a drag the dot pulls a tapered tail.
 var (
-	cursorArrowWingTop    = fpoint{X: 15.5, Y: 5.5}
-	cursorArrowWingBottom = fpoint{X: 5.5, Y: 15.5}
-	cursorArrowFill       = color.RGBA{R: 0x17, G: 0x18, B: 0x1B, A: 0xFF}
+	cursorArrowWingTop    = fpoint{X: 17, Y: 6.5}
+	cursorArrowWingBottom = fpoint{X: 6.5, Y: 17}
+	cursorArrowFill       = color.RGBA{R: 0x10, G: 0x11, B: 0x13, A: 0xFF}
 )
 
 const (
-	cursorArrowNotch       = 3.0
-	cursorArrowTipRadius   = 1.3
-	cursorArrowWingRadius  = 2.2
-	cursorArrowRim         = 1.6
-	cursorArrowShadowOp    = 0.22
-	cursorArrowShadowOff   = 1.0
-	cursorArrowShadowBlur  = 1.8
-	cursorArrowCornerSteps = 6
-	cursorFogNear          = 3.5
-	cursorFogNearOp        = 0.75
-	cursorFogFar           = 10.0
-	cursorFogFarOp         = 0.4
-	cursorFogLift          = 0.15
+	cursorArrowNotch       = 2.6
+	cursorArrowTipRadius   = 2.2
+	cursorArrowWingRadius  = 3.4
+	cursorArrowRim         = 1.2
+	cursorArrowShadowOp    = 0.32
+	cursorArrowShadowX     = 0.5
+	cursorArrowShadowY     = 1.0
+	cursorArrowShadowBlur  = 2.2
+	cursorArrowCornerSteps = 8
+
+	cursorDotRadius    = 5.5
+	cursorDotAnchor    = 0.9
+	cursorDotSpeedFrom = 800.0
+	cursorDotSpeedFull = 1600.0
+	cursorDotForm      = 33 * time.Millisecond
+	cursorDotReform    = 45 * time.Millisecond
+	cursorDotStep      = 1.0 / 16
+
+	cursorSpringDamping = 0.78
+	cursorSpringFreq    = 9.0
+	cursorPaceKnee      = 120.0
+	cursorPaceDefault   = "default"
+
+	cursorGhostOpacity  = 0.28
+	cursorGhostSpan     = 90 * time.Millisecond
+	cursorGhostDistance = 80.0
+
+	cursorRingFrom    = 9.0
+	cursorRingTo      = 30.0
+	cursorRingWidth   = 1.3
+	cursorRingOpacity = 0.75
+	cursorRingLift    = 0.1
+	cursorRingSpan    = 280 * time.Millisecond
+
+	cursorSmearPerSpeed = 0.06
+	cursorSmearMin      = 6.0
+	cursorSmearMax      = 140.0
+	cursorSmearTail     = 0.6
+	cursorSmearHead     = 0.85
+
+	cursorAppearDuration = 200 * time.Millisecond
+	cursorAppearFrom     = 0.6
+	cursorPressDuration  = 667 * time.Millisecond
+	cursorFadeDuration   = 200 * time.Millisecond
 )
 
-// The Agent Cursor's motion. A move longer than cursorScootReach is a
-// hook (cursor_motion.go); its handles and bow are fractions of the
-// distance, the "Against" parts growing as the move runs against the
-// arrow's heading.
-const (
-	cursorTravelBase      = 170 * time.Millisecond
-	cursorTravelPerPx     = 0.30
-	cursorTravelMin       = 220 * time.Millisecond
-	cursorTravelMax       = 620 * time.Millisecond
-	cursorSpringSharpness = 7.0
+// cursorPace is how long a move takes: at600 for 600 logical pixels,
+// growing with the log of the distance, within least and most. The zero
+// pace moves at once.
+type cursorPace struct{ at600, least, most time.Duration }
 
-	cursorScootReach = 160.0
-	cursorScootTilt  = 22 * math.Pi / 180
-
-	cursorHookLead        = 0.18
-	cursorHookLeadAgainst = 0.22
-	cursorHookLeadMax     = 360.0
-	cursorHookLand        = 0.12
-	cursorHookLandAgainst = 0.10
-	cursorHookLandMax     = 220.0
-	cursorHookHandleMin   = 24.0
-	cursorHookBow         = 0.08
-	cursorHookBowAgainst  = 0.18
-	cursorHookFlow        = 0.26
-	cursorHookApexLead    = 0.12
-	cursorHookAgainstBias = 0.1
-	cursorHookInset       = 12.0
-
-	cursorMorphSpeed   = 4200.0
-	cursorMorphStretch = 0.32
-	cursorMorphSquash  = 0.28
-	cursorMorphStep    = 1.0 / 20
-
-	cursorLandDepth  = 0.35
-	cursorLandDecay  = 90 * time.Millisecond
-	cursorLandPeriod = 220 * time.Millisecond
-	cursorLandSpan   = 360 * time.Millisecond
-
-	cursorThinkSway   = 8 * math.Pi / 180
-	cursorThinkPeriod = 620 * time.Millisecond
-	cursorThinkSpan   = 1300 * time.Millisecond
-
-	cursorAppearDuration = 240 * time.Millisecond
-	cursorAppearFrom     = 0.5
-
-	cursorTrailOn        = true
-	cursorTrailSpan      = 70 * time.Millisecond
-	cursorTrailMinLength = 24.0
-	cursorTrailWidthMin  = 1.0
-	cursorTrailWidthMax  = 7.0
-	cursorTrailAlpha     = 0.30
-	cursorTrailLift      = 0.45
-
-	cursorPressDuration = 667 * time.Millisecond
-	cursorFadeDuration  = 200 * time.Millisecond
-)
+var cursorPaces = map[string]cursorPace{
+	"deliberate": {at600: 720 * time.Millisecond, least: 260 * time.Millisecond, most: 1100 * time.Millisecond},
+	"default":    {at600: 440 * time.Millisecond, least: 170 * time.Millisecond, most: 700 * time.Millisecond},
+	"fastest":    {},
+}
 
 var (
 	cursorPressTimes  = []float64{0, 0.35, 0.6, 1}
@@ -144,7 +129,8 @@ var (
 //
 //	{"accent": "#0A6ED1","status": "{agent} is using your computer",
 //	 "statusMany": "{agents} are using your computer",
-//	 "stopHint": "Esc to stop", "lingerSeconds": 12}
+//	 "stopHint": "Esc to stop", "lingerSeconds": 12,
+//	 "cursorSpeed": "deliberate" | "default" | "fastest"}
 //
 // Every key is optional; a missing or unreadable file keeps the defaults.
 // It is read once per helper process.
@@ -156,6 +142,7 @@ type presenceConfig struct {
 	statusMany string
 	stopHint   string
 	linger     time.Duration
+	pace       cursorPace
 }
 
 var defaultPresence = presenceConfig{
@@ -164,6 +151,7 @@ var defaultPresence = presenceConfig{
 	statusMany: "{agents} are using your computer",
 	stopHint:   "Esc to stop",
 	linger:     presenceLinger,
+	pace:       cursorPaces[cursorPaceDefault],
 }
 
 func parsePresenceConfig(data []byte) presenceConfig {
@@ -174,6 +162,7 @@ func parsePresenceConfig(data []byte) presenceConfig {
 		StatusMany    string   `json:"statusMany"`
 		StopHint      string   `json:"stopHint"`
 		LingerSeconds *float64 `json:"lingerSeconds"`
+		CursorSpeed   string   `json:"cursorSpeed"`
 	}
 	if json.Unmarshal(data, &raw) != nil {
 		return c
@@ -193,6 +182,9 @@ func parsePresenceConfig(data []byte) presenceConfig {
 	}
 	if raw.LingerSeconds != nil && *raw.LingerSeconds >= 0 && *raw.LingerSeconds <= 600 {
 		c.linger = time.Duration(*raw.LingerSeconds * float64(time.Second))
+	}
+	if pace, ok := cursorPaces[strings.TrimSpace(raw.CursorSpeed)]; ok {
+		c.pace = pace
 	}
 	return c
 }

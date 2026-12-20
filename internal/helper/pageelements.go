@@ -146,6 +146,7 @@ func (s Services) pageDrag(ctx context.Context, w win.WindowInfo, index int, o *
 			if err != nil {
 				return err
 			}
+			s.cursorDrag(ctx, w, o, end, aim.Rect.DPR)
 			_, err = in.Drag(ctx, aim.Point, end, drop)
 			return err
 		},

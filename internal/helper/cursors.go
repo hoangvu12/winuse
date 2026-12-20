@@ -25,6 +25,7 @@ type agentCursor interface {
 	GlideAs(anchor uint64, origin, target win.Rect, name, label string, glide win.Glide) // TravelAs timed for glide
 
 	ClickAbove(anchor uint64, target win.Rect)
+	DragAbove(anchor uint64, target win.Rect)
 	CaretAbove(anchor uint64, x, top, bottom int32) // the insertion caret (multi-agent ticket 11)
 	HideWhile(f func())
 	Close()
@@ -113,7 +114,8 @@ func (s *cursorSet) CloseAgent(who agent.Identity) {
 }
 
 // cursorFor is the Cursor an Action of who on the Window anchor shows:
-// who's own cursor, placed just above anchor and naming who in its label.
+// who's own cursor, placed just above anchor, naming who while other
+// Agents' cursors are live too.
 // The default Agent's is the cursor of before, placed the same way. When
 // who's cursor cannot be made, the default one stands in.
 func (s *cursorSet) cursorFor(who agent.Identity, anchor uint64) Cursor {
@@ -126,6 +128,12 @@ func (s *cursorSet) cursorFor(who agent.Identity, anchor uint64) Cursor {
 	e := s.entry(who)
 	if e == nil {
 		return s.cursorFor(agent.Identity{ID: agent.DefaultID}, anchor)
+	}
+	s.mu.Lock()
+	several := len(s.agents) > 1
+	s.mu.Unlock()
+	if !several {
+		return anchoredCursor{c: e.cursor, anchor: anchor}
 	}
 	return anchoredCursor{c: e.cursor, anchor: anchor, name: e.label}
 }
@@ -285,7 +293,7 @@ func cursorName(who agent.Identity) string {
 type anchoredCursor struct {
 	c      agentCursor
 	anchor uint64
-	name   string // "" for the default Agent
+	name   string // "" for the default Agent and an Agent alone
 }
 
 func (a anchoredCursor) Travel(origin, target win.Rect, label string) {
@@ -298,6 +306,9 @@ func (a anchoredCursor) Glide(origin, target win.Rect, label string, glide win.G
 }
 
 func (a anchoredCursor) Click(target win.Rect) { a.c.ClickAbove(a.anchor, target) }
+
+// Drag drags the cursor to target (draggingCursor).
+func (a anchoredCursor) Drag(target win.Rect) { a.c.DragAbove(a.anchor, target) }
 
 func (a anchoredCursor) HideWhile(f func()) { a.c.HideWhile(f) }
 
@@ -315,6 +326,29 @@ var (
 	_ glidingCursor = anchoredCursor{}
 	_ glidingCursor = (*win.AgentCursor)(nil)
 )
+
+// draggingCursor is a Cursor that can show a drag: the real cursors can;
+// a plain Cursor (the offline fakes) shows none.
+type draggingCursor interface {
+	Drag(target win.Rect)
+}
+
+var _ draggingCursor = anchoredCursor{}
+
+// cursorDrag drags the requesting Agent's cursor to end (CSS px of the
+// Page o in w) while a Page drag runs; nothing when the Page is not on the
+// screen.
+func (s Services) cursorDrag(ctx context.Context, w win.WindowInfo, o *page.Origin, end page.Point, dpr float64) {
+	r, ok := s.pageScreenRect(ctx, w, o, page.Rect{Left: end.X, Top: end.Y, DPR: dpr})
+	if !ok {
+		return
+	}
+	cursorBestEffort("dragging", func() {
+		if d, ok := s.cursorFor(ctx, w).(draggingCursor); ok {
+			d.Drag(r)
+		}
+	})
+}
 
 // A Batch's later glides are shorter (ADR 0018, learn-from 09): its first
 // glide is the full one, so the user's eye finds the cursor wherever it
