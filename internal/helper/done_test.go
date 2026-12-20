@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hoangvu12/winuse/internal/agent"
 	"github.com/hoangvu12/winuse/internal/protocol"
 	"github.com/hoangvu12/winuse/internal/uia"
 )
@@ -78,5 +79,19 @@ func TestIdleAgentIsCleanedUpLikeDone(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the idle Agent's pointer was never put back")
+	}
+}
+
+func TestDoneClosesOnlyItsOwnAgentsCursor(t *testing.T) {
+	spy, _ := politeSpy()
+	f := newFakeCursorSet(time.Minute)
+	spy.svc.Cursor = f.cursorSet
+	f.cursorFor(agent.Identity{ID: "a", Label: "a"}, 1)
+	f.cursorFor(agent.Identity{ID: "b", Label: "b"}, 1)
+	if _, e := runAs(t, CommandsWith(spy.svc), "a", DoneCommand, nil); e != nil {
+		t.Fatalf("done: %+v", e)
+	}
+	if !f.made[0].closed || f.made[1].closed {
+		t.Fatalf("after a's done: a closed %v, b closed %v; want only a's cursor closed", f.made[0].closed, f.made[1].closed)
 	}
 }

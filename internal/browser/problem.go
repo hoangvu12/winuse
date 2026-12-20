@@ -55,7 +55,7 @@ const (
 
 	ExtPolicyBlocked // ext install --load: a policy keeps Developer mode off or blocks the extension
 
-	// The extension's refusals on a tab (ADR 0025).
+	// The extension's refusals on a tab (ADR 0026).
 	ExtStopped       // the user pressed Cancel on the debugging bar, which stopped the Agent
 	ExtTabOwned      // another Agent works in the tab (Detail: its name)
 	ExtOtherDebugger // DevTools or another debugger is attached to the tab

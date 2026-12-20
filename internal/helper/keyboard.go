@@ -324,6 +324,6 @@ func keyError(err error) *Error {
 			"winuse never sends the Windows key (it would open the user's Start menu); Control_L+Escape opens Start instead")
 	default: // ErrUnknown
 		return Fail(err.Error(),
-			"key names are X keysym-style: a, 3, space, Return, Tab, Escape, F1-F20, period, Control_L+a, Numpad_0; whitespace around + is ignored")
+			"key names are X keysym-style: a, 3, space, Return, Tab, Escape, F1-F24, period, Control_L+a, Numpad_0; whitespace around + is ignored")
 	}
 }

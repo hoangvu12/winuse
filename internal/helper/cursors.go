@@ -100,6 +100,18 @@ func (s *cursorSet) Close() {
 	}
 }
 
+// CloseAgent closes who's own cursor; its next Action makes a new one. The
+// default Agent's cursor stays, as it fades on its own.
+func (s *cursorSet) CloseAgent(who agent.Identity) {
+	s.mu.Lock()
+	e := s.agents[who.ID]
+	delete(s.agents, who.ID)
+	s.mu.Unlock()
+	if e != nil {
+		e.cursor.Close()
+	}
+}
+
 // cursorFor is the Cursor an Action of who on the Window anchor shows:
 // who's own cursor, placed just above anchor and naming who in its label.
 // The default Agent's is the cursor of before, placed the same way. When

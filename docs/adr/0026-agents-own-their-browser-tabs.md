@@ -1,4 +1,4 @@
-# ADR 0025: Agents own their Tabs in the user's browser
+# ADR 0026: Agents own their Tabs in the user's browser
 
 ## Status
 

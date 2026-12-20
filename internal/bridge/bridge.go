@@ -66,7 +66,7 @@ const (
 	CodeTooLarge   = -32012 // a command over MaxCommand
 	CodeForeground = -32013 // a method that would raise the browser window (Refusal)
 
-	// The extension's refusals on a tab (ADR 0025). data, when present,
+	// The extension's refusals on a tab (ADR 0026). data, when present,
 	// names the agent concerned.
 	CodeStopped       = -32014 // the user pressed Cancel on the debugging bar: the agent's browser work stopped
 	CodeOwned         = -32015 // another agent works in the tab; data is its name
@@ -106,7 +106,7 @@ const (
 //	                    (winuse selected the user's tab again itself), joins
 //	                    the opener's group, or its popup window is minimized
 //
-// Agents (ADR 0025). Every command through the bridge carries the
+// Agents (ADR 0026). Every command through the bridge carries the
 // requesting Agent's ID as "agent" (cdp.AgentCarrier); the extension keeps
 // each Agent to its own tabs. An input or navigation command on a tab no
 // Agent owns claims it for the sender until the tab goes idle; one on
@@ -206,7 +206,7 @@ var actingMethods = map[string]bool{
 
 // Acting reports whether a tab method acts in the tab, which claims it for
 // the Agent that sends it and is refused in another Agent's tab (ADR
-// 0025). background.js's acting() is the same rule.
+// 0026). background.js's acting() is the same rule.
 func Acting(method string) bool {
 	return strings.HasPrefix(method, "Input.") || actingMethods[method]
 }

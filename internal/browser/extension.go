@@ -363,7 +363,7 @@ func fallsThrough(err error) (*Problem, bool) {
 // AsProblem finds the Problem behind a Browser Connection error: a
 // *Problem, or an extension bridge's answer to a call it does not run
 // (ExtCannot) or cannot run now (ExtPaused, and the tab refusals of ADR
-// 0025: a stop, another Agent's tab, another debugger, a policy, a tab
+// 0026: a stop, another Agent's tab, another debugger, a policy, a tab
 // handed to the user). browser names the browser
 // for the next command ("" for none).
 func AsProblem(err error, browser string) (*Problem, bool) {

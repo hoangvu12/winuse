@@ -5,7 +5,7 @@
 // routed through their tab, events forwarded with their sessionId, the off
 // switch, the build of the manifest it was loaded with (a folder rewritten
 // under it is not seen until a reload), and the 1 MB limit on every native
-// message from the host, and the Agents' tabs of ADR 0025 (agents.go). The
+// message from the host, and the Agents' tabs of ADR 0026 (agents.go). The
 // host listens on an ephemeral loopback port only; no browser is started.
 package bridgetest
 

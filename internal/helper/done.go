@@ -29,8 +29,8 @@ func newFinishState() *finishState {
 	return &finishState{trips: map[string]pointerTrip{}, timers: map[string]*time.Timer{}}
 }
 
-type agentFader interface {
-	FadeAgent(who agent.Identity)
+type agentCursorCloser interface {
+	CloseAgent(who agent.Identity)
 }
 
 func (s Services) notePointerKept(ctx context.Context, r *politeRun) {
@@ -68,8 +68,8 @@ func (s Services) finishAgent(who agent.Identity) string {
 			did = append(did, "left the pointer where the user moved it")
 		}
 	}
-	if f, ok := s.Cursor.(agentFader); ok {
-		f.FadeAgent(who)
+	if f, ok := s.Cursor.(agentCursorCloser); ok {
+		f.CloseAgent(who)
 	}
 	if len(did) == 0 {
 		return "done: nothing to clean up\n"

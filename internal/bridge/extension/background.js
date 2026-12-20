@@ -37,7 +37,7 @@
 //
 // The user stays in charge: the browser shows its "started debugging" bar
 // while a tab is attached; Cancel there stops the Agents that worked in the
-// tab (ADR 0025), and a click on the toolbar icon turns winuse off until
+// tab (ADR 0026), and a click on the toolbar icon turns winuse off until
 // the icon is clicked again.
 
 const HOST = "com.hoangvu12.winuse";
