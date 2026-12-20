@@ -245,17 +245,17 @@ func Build() string {
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
-// buildMark joins the version and the build hash in the version_name
-// WriteExtension stamps; background.js's loadedBuild() splits on it too.
-const buildMark = " build "
+const (
+	buildLineStart = `const BUILD = "`
+	buildLineEnd   = `";`
+)
+
+func backgroundBuildLine(build string) string {
+	return buildLineStart + build + buildLineEnd
+}
 
 // WriteExtension writes the embedded extension into dir, where the user
-// loads it unpacked from, with its build hash stamped into the manifest
-// ("version_name": "<version> build <hash>"). Chrome reads the manifest
-// only when it loads or reloads the extension, so the stamp the extension
-// reports names the code that is running, even after the folder was
-// rewritten under it. version_name is shown on the extensions page and
-// does not change the extension id, which comes from "key".
+// loads it unpacked from, with its build hash stamped into background.js.
 func WriteExtension(dir string) error {
 	err := fs.WalkDir(extensionFiles, "extension", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -269,10 +269,8 @@ func WriteExtension(dir string) error {
 		if err != nil {
 			return err
 		}
-		if p == "extension/manifest.json" {
-			if data, err = stampManifest(data); err != nil {
-				return err
-			}
+		if p == "extension/background.js" {
+			data = bytes.Replace(data, []byte(backgroundBuildLine("")), []byte(backgroundBuildLine(Build())), 1)
 		}
 		return os.WriteFile(dst, data, 0o644)
 	})
@@ -282,41 +280,23 @@ func WriteExtension(dir string) error {
 	// Extension 0.1.2 and older read their build from a build.json here at
 	// every connect, so a folder rewritten without a reload passed for
 	// current. Without the file they report no build, which is outdated, and
-	// self-update reloads them into the stamped manifest.
+	// self-update reloads them.
 	if err := os.Remove(filepath.Join(dir, "build.json")); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("writing the winuse extension: %w", err)
 	}
 	return nil
 }
 
-// stampManifest adds the version_name stamp to the embedded manifest.
-func stampManifest(data []byte) ([]byte, error) {
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(data, &m); err != nil {
-		return nil, err
+// StampedBuild reads the build WriteExtension stamped into a background.js,
+// "" for an unstamped one.
+func StampedBuild(backgroundJS []byte) string {
+	for line := range strings.Lines(string(backgroundJS)) {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), buildLineStart); ok {
+			build, _ := strings.CutSuffix(rest, buildLineEnd)
+			return build
+		}
 	}
-	var version string
-	json.Unmarshal(m["version"], &version)
-	m["version_name"], _ = json.Marshal(version + buildMark + Build())
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	err := enc.Encode(m)
-	return out.Bytes(), err
-}
-
-// StampedBuild reads the build stamped into an extension manifest, as
-// background.js reads it from chrome.runtime.getManifest(). A manifest
-// without the stamp (one written before it existed) gives "", which never
-// matches Build, so that extension counts as outdated.
-func StampedBuild(manifest []byte) string {
-	var m struct {
-		VersionName string `json:"version_name"`
-	}
-	json.Unmarshal(bytes.TrimPrefix(manifest, []byte{0xEF, 0xBB, 0xBF}), &m)
-	_, build, _ := strings.Cut(m.VersionName, buildMark)
-	return build
+	return ""
 }
 
 // HostManifest is the native messaging host manifest, pointing the

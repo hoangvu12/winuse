@@ -75,17 +75,18 @@ type Connection struct {
 	Client  *cdp.Client
 }
 
-// Target is one page target of a connection.
+// Target is one target of a connection.
 type Target struct {
 	TargetID string `json:"targetId"`
 	Type     string `json:"type"`
 	Title    string `json:"title"`
 	URL      string `json:"url"`
+	TabID    *int   `json:"tabId"` // the extension's chrome.tabs id
 }
 
-// Pages lists the connection's page targets, browser-internal pages left
-// out (ub/cdp.go:395-413).
-func (c *Connection) Pages(ctx context.Context) ([]Target, error) {
+// Tabs lists the connection's tabs of the tab strip (IsTabTarget), the
+// browser's own pages included, as winuse tab list shows them.
+func (c *Connection) Tabs(ctx context.Context) ([]Target, error) {
 	res, err := c.Client.Call(ctx, "Target.getTargets", nil)
 	if err != nil {
 		return nil, err
@@ -96,13 +97,13 @@ func (c *Connection) Pages(ctx context.Context) ([]Target, error) {
 	if err := json.Unmarshal(res, &r); err != nil {
 		return nil, err
 	}
-	var pages []Target
+	var tabs []Target
 	for _, t := range r.TargetInfos {
-		if t.Type == "page" && !IsInternal(t.URL) {
-			pages = append(pages, t)
+		if tab, _ := IsTabTarget(t.Type, t.URL, t.TabID != nil); tab {
+			tabs = append(tabs, t)
 		}
 	}
-	return pages, nil
+	return tabs, nil
 }
 
 // AttachPage attaches a flattened session to a page target and prepares

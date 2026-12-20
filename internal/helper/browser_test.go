@@ -121,7 +121,7 @@ func TestBrowserExtensionRefusalsBecomeProblems(t *testing.T) {
 	}
 	fb.err = &browser.Problem{Kind: browser.ExtNotLoaded, Browser: "edge"}
 	_, e = cmds["browser-ext-status"](context.Background(), json.RawMessage(`{"browser":"edge"}`))
-	if e == nil || e.Exit != 1 || e.Msg != "the winuse extension is not loaded in Edge yet" || e.Hint != "run winuse browser ext install edge --load (winuse asks the user, then loads it itself)" {
+	if e == nil || e.Exit != 1 || e.Msg != "the winuse extension is not loaded in Edge yet" || e.Hint != "run winuse browser ext install edge --load (winuse loads it itself; tell the user afterwards)" {
 		t.Errorf("ext status problem = %+v", e)
 	}
 }

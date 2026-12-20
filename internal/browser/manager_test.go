@@ -6,7 +6,6 @@ package browser
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -187,30 +186,20 @@ func TestAttachPageEmulatesFocusAndResumes(t *testing.T) {
 	}
 }
 
-func TestPagesLeavesOutInternalTargets(t *testing.T) {
+func TestTabsCountsTheTabStripAsTabListDoes(t *testing.T) {
 	_, s, m := launchedChrome(t)
 	s.Targets = []cdptest.Target{
 		{TargetID: "A", Type: "page", URL: "https://example.com"},
 		{TargetID: "B", Type: "page", URL: "chrome://newtab/"},
 		{TargetID: "C", Type: "service_worker", URL: "https://example.com/sw.js"},
 		{TargetID: "D", Type: "page", URL: "edge://settings"},
+		{TargetID: "E", Type: "page", URL: "chrome://tab-search.top-chrome/"},
+		{TargetID: "F", Type: "page", URL: "devtools://devtools/bundled/devtools_app.html"},
 	}
 	ctx := context.Background()
-	c, err := m.Connection(ctx, "chrome")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pages, err := c.Pages(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(pages) != 1 || pages[0].TargetID != "A" {
-		b, _ := json.Marshal(pages)
-		t.Errorf("pages = %s, want only A", b)
-	}
 	out, err := m.Status(ctx, "chrome")
-	if err != nil || out != "ok chrome connected: winuse's own profile, 1 tab\n" {
-		t.Errorf("status = %q, %v", out, err)
+	if err != nil || out != "ok chrome connected: winuse's own profile, 3 tabs\n" {
+		t.Errorf("status = %q, %v; want the site tab, the New Tab page and settings", out, err)
 	}
 }
 

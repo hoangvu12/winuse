@@ -6,6 +6,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // Process creation flags for spawning the detached helper.
@@ -53,4 +56,17 @@ func SpawnHelper() error {
 		return cmd.Process.Release()
 	}
 	return fmt.Errorf("starting helper: %w", lastErr)
+}
+
+// JobEndsChildren reports whether this process runs in a job that ends
+// every process in it when it closes and lets none break away.
+func JobEndsChildren() bool {
+	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	if windows.QueryInformationJobObject(0, windows.JobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil) != nil {
+		return false
+	}
+	f := info.BasicLimitInformation.LimitFlags
+	return f&windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE != 0 &&
+		f&(windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK|windows.JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK) == 0
 }

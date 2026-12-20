@@ -133,6 +133,29 @@ func TestCallStartsHelperWhenNoneRunning(t *testing.T) {
 	}
 }
 
+func TestCallNotesAHelperThatEndsWithTheCommand(t *testing.T) {
+	for _, ends := range []bool{false, true} {
+		script := &dialScript{steps: []dialStep{
+			{err: notFoundErr()},
+			{conn: respondingConn(&protocol.Response{OK: true, Out: "ok\n"})},
+		}}
+		spawns := 0
+		client := testClient(script, &spawns, nil)
+		client.SpawnEndsWithCaller = func() bool { return ends }
+		resp, err := client.Call(context.Background(), testRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "ok\n"
+		if ends {
+			want += endsWithCallerNote
+		}
+		if resp.Out != want {
+			t.Errorf("ends=%v: out = %q, want %q", ends, resp.Out, want)
+		}
+	}
+}
+
 func TestCallRetriesDialWithBackoffAfterSpawn(t *testing.T) {
 	// The freshly spawned helper takes a couple of dials to appear.
 	script := &dialScript{steps: []dialStep{
@@ -517,7 +540,7 @@ func TestDialOrStartWaitsUpToTheBudgetItIsGiven(t *testing.T) {
 	}
 	spawns := 0
 	start := time.Now()
-	_, _, err := testClient(script, &spawns, nil).dialOrStart(context.Background(), 250*time.Millisecond)
+	_, _, _, err := testClient(script, &spawns, nil).dialOrStart(context.Background(), 250*time.Millisecond)
 	if elapsed := time.Since(start); err == nil || elapsed < 250*time.Millisecond || elapsed > 3*time.Second {
 		t.Fatalf("dialOrStart = %v after %s; want a give-up at 250ms", err, elapsed)
 	}

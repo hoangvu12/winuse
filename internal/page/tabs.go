@@ -95,7 +95,7 @@ func ListTabs(ctx context.Context, c *cdp.Client) ([]Tab, error) {
 	return pageTabs(ctx, c)
 }
 
-// pageTabs lists the connection's Tabs (IsTabTarget), browser pages marked
+// pageTabs lists the connection's Tabs (browser.IsTabTarget), browser pages marked
 // Internal, with the extension's windowId and active fields when it sends
 // them.
 func pageTabs(ctx context.Context, c *cdp.Client) ([]Tab, error) {
@@ -122,7 +122,7 @@ func pageTabs(ctx context.Context, c *cdp.Client) ([]Tab, error) {
 	}
 	var tabs []Tab
 	for _, t := range r.TargetInfos {
-		tab, internal := IsTabTarget(t.Type, t.URL, t.TabID != nil)
+		tab, internal := browser.IsTabTarget(t.Type, t.URL, t.TabID != nil)
 		if !tab {
 			continue
 		}
@@ -130,45 +130,6 @@ func pageTabs(ctx context.Context, c *cdp.Client) ([]Tab, error) {
 			Owner: t.Owner, OwnerName: t.OwnerName, Mark: t.Mark})
 	}
 	return tabs, nil
-}
-
-// browserPageSchemes are the schemes of the browser's own pages that open
-// in a tab of the tab strip: the New Tab page, settings, history,
-// downloads, and the like.
-var browserPageSchemes = []string{"chrome://", "edge://", "brave://", "vivaldi://", "opera://"}
-
-// IsTabTarget reports whether a target is a Tab of the tab strip, and
-// whether that Tab shows a browser page (internal) rather than a site.
-//
-//   - A page target that is no browser page (browser.IsInternal) is a Tab.
-//   - Through the extension (hasTabID: chrome.tabs gave it a tabId) every
-//     page target is a Tab: background.js lists only chrome.tabs' tabs, so
-//     an extension's page opened in a tab counts, and DevTools windows and
-//     popups never appear.
-//   - Otherwise a browser page is a Tab only under the browser's own
-//     scheme (chrome://, edge://, ...), and not the WebUI that Chrome draws
-//     in its frame (hosts ending in .top-chrome: tab search, side panels,
-//     the omnibox popup). devtools://, chrome-extension:// and
-//     chrome-untrusted:// targets are DevTools windows, extension pages
-//     and parts of other pages (Vivaldi's own UI is a chrome-extension://
-//     page), which CDP cannot tell from tabs, so they stay out.
-func IsTabTarget(typ, url string, hasTabID bool) (tab, internal bool) {
-	if typ != "page" {
-		return false, false
-	}
-	if !browser.IsInternal(url) {
-		return true, false
-	}
-	if hasTabID {
-		return true, true
-	}
-	for _, s := range browserPageSchemes {
-		if rest, ok := strings.CutPrefix(url, s); ok {
-			host, _, _ := strings.Cut(rest, "/")
-			return !strings.HasSuffix(strings.ToLower(host), ".top-chrome"), true
-		}
-	}
-	return false, true
 }
 
 // TabRefError says a tab id names no Tab of the window, or several.
