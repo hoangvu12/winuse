@@ -53,7 +53,6 @@ func (m *cursorModel) startCaret(now time.Time, bar Rect) {
 	if bar.Width() <= 0 || bar.Height() <= 0 {
 		return
 	}
-	m.quiet(now)
 	m.caret, m.caretBar, m.caretStart = true, bar, now
 	m.lastActive = now
 }
@@ -74,8 +73,11 @@ func (u *cursorUI) caret(anchor uint64, x, top, bottom int32) {
 		return
 	}
 	now := u.now()
+	if !u.attach(anchor) {
+		return
+	}
 	_, dpi := u.view.monitorAt(fpoint{X: float64(x), Y: float64(top)})
 	u.model.startCaret(now, caretBar(x, top, bottom, cursorScale(dpi)))
-	u.raiseTop(anchor, now)
+	u.view.raise(anchor)
 	u.render(now)
 }

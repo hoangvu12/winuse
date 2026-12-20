@@ -216,11 +216,12 @@ func cursorHalo(t *testing.T) image.Image {
 				fillRect(img, r, bg)
 				tip := fpoint{X: float64(r.Min.X) + 50, Y: float64(r.Min.Y) + 50}
 				look := cw.lookAt(tip, names[ai], Rect{Right: 4000, Bottom: 4000}, scale)
-				s, at := cw.frame(look, 0, 1)
+				s, at := cw.frame(look, 0, 1, 0)
 				pasteCursor(img, s, at, tip)
-				pressed := fpoint{X: tip.X + 60, Y: tip.Y + 100}
-				s, at = cw.frame(look, 0, 0.93)
-				pasteCursor(img, s, at, pressed)
+				s, at = cw.frame(look, 0, 0.93, 0)
+				pasteCursor(img, s, at, fpoint{X: tip.X + 60, Y: tip.Y + 100})
+				s, at = cw.frame(look, 0, 1, 1)
+				pasteCursor(img, s, at, fpoint{X: tip.X + 160, Y: tip.Y + 60})
 			}
 		}
 	}

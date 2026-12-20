@@ -47,18 +47,3 @@ func placeAbove(anchor uintptr, wins ...*layeredWin) {
 		procSetWindowPos.Call(l.hwnd, after, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 	}
 }
-
-// Each window inserted at HWND_TOPMOST lands above the ones before it,
-// so wins stack bottom to top in the order given.
-type cursorLayer int
-
-const (
-	aboveAnchor cursorLayer = iota
-	topmost
-)
-
-func placeTopmost(wins ...*layeredWin) {
-	for _, l := range wins {
-		procSetWindowPos.Call(l.hwnd, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
-	}
-}

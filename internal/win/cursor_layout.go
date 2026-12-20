@@ -31,35 +31,6 @@ import (
 	"unicode"
 )
 
-// The arrow is Mural's presence cursor, measured off its board (screen
-// pixels ÷ 1.33; cursor-look issue 11, .scratch/cursor-look/refs/): a dart
-// with its tip up-left at the hotspot, two wings, and a back curving in
-// toward the tip, every corner rounded. Logical pixels off the tip.
-var (
-	cursorArrowWingTop    = fpoint{X: 19, Y: 6.5}
-	cursorArrowWingBottom = fpoint{X: 6.5, Y: 18}
-)
-
-// The arrow's look, logical pixels: a white rim outside the shape, a soft
-// black shadow below it, the body flat in the Agent's colour.
-const (
-	// cursorArrowNotch is how far the back curves in toward the tip at its
-	// middle (0 is a plain rounded triangle).
-	cursorArrowNotch       = 3.5
-	cursorArrowTipRadius   = 1.3
-	cursorArrowWingRadius  = 2.4
-	cursorArrowRim         = 1.0
-	cursorArrowShadowOp    = 0.16
-	cursorArrowShadowOff   = 1.0 // down
-	cursorArrowShadowBlur  = 1.6
-	cursorArrowHaloReach   = 5.0
-	cursorArrowHaloOp      = 0.30
-	cursorArrowHaloLift    = 0.35
-	cursorArrowCornerSteps = 6 // line pieces per rounded corner; the back takes twice
-	// cursorPressMax is the largest the click's press grows the arrow.
-	cursorPressMax = 1.03
-)
-
 // arrowPoints returns the arrow's outline at scale, relative to the tip,
 // a closed polygon starting beside the tip: each corner a quadratic curve
 // through it (its control point), the back one whose middle lies
@@ -92,7 +63,17 @@ func arrowPoints(scale float64) []fpoint {
 }
 
 func arrowOutset(scale float64) float64 {
-	return (cursorArrowRim + math.Max(cursorArrowShadowOff+cursorArrowShadowBlur, cursorArrowHaloReach)) * scale
+	return (cursorArrowRim + math.Max(cursorArrowShadowOff+cursorArrowShadowBlur, 2.2*cursorFogFar)) * scale
+}
+
+// arrowGrowMax is the most the arrow's pixels grow from the tip: pressed
+// to its largest, stretched by the morph or squashed by the landing.
+func arrowGrowMax() float64 {
+	press := 1.0
+	for _, v := range cursorPressValues {
+		press = math.Max(press, v)
+	}
+	return press * (1 + math.Max(cursorMorphStretch, cursorMorphSquash*cursorLandDepth))
 }
 
 // arrowReach is the radius about the tip that the arrow's pixels can
@@ -103,7 +84,7 @@ func arrowReach(scale float64) int32 {
 	for _, p := range arrowPoints(scale) {
 		far = math.Max(far, math.Hypot(p.X, p.Y))
 	}
-	return int32(math.Ceil((far+arrowOutset(scale))*cursorPressMax)) + 1
+	return int32(math.Ceil((far+arrowOutset(scale))*arrowGrowMax())) + 1
 }
 
 // arrowBounds is the box (relative to the tip) the arrow's pixels can
@@ -142,17 +123,6 @@ const (
 	cursorPillOffsetY = 16.0
 
 	cursorLabelMaxRunes = 200 // names are cut before measuring
-)
-
-// The target's highlight, logical pixels (geometry.rs; the tint and the
-// glow from the macOS chrome bridge's ADHighlightShow).
-const (
-	cursorHighlightBorder   = 2.5  // HIGHLIGHT_BORDER_WIDTH
-	cursorHighlightRadius   = 8.0  // HIGHLIGHT_CORNER_RADIUS
-	cursorHighlightPad      = 5.0  // HIGHLIGHT_PADDING: the outline sits outside the element
-	cursorHighlightTint     = 0.10 // the accent washed over the element
-	cursorHighlightGlow     = 0.5  // the glow's opacity (shadowOpacity) …
-	cursorHighlightGlowBlur = 10.0 // … and its blur (shadowRadius)
 )
 
 // cursorScale converts a monitor DPI to the drawing scale (96 → 1).
@@ -364,45 +334,4 @@ func chooseLabelFace(faces []string, resolve func(face string) string) string {
 		}
 	}
 	return faces[len(faces)-1]
-}
-
-// scaleAbout scales the coordinate v by s about a.
-func scaleAbout(v, a, s float64) float64 { return a + (v-a)*s }
-
-// outlineGlowReach is how far the highlight's glow reaches beyond the
-// stroke's edge at scale: three standard deviations of its blur (a
-// CoreAnimation shadowRadius r is a Gaussian of σ ≈ r/2).
-func outlineGlowReach(scale float64) float64 {
-	return 3 * cursorHighlightGlowBlur / 2 * scale
-}
-
-// cursorHighlightPopMax is the largest the highlight grows in its pop.
-const cursorHighlightPopMax = 1.08
-
-// outlineReach is how far the highlight's pixels reach beyond target on
-// each side, horizontally and vertically, at its largest pop: the padded
-// box scaled about the element's centre, plus the scaled glow.
-func outlineReach(target Rect, scale float64) (gx, gy int32) {
-	pad := cursorHighlightPad * scale
-	grow := func(half float64) int32 {
-		return int32(math.Ceil((half+pad)*cursorHighlightPopMax-half+outlineGlowReach(scale)*cursorHighlightPopMax)) + 2
-	}
-	return grow(float64(target.Width()) / 2), grow(float64(target.Height()) / 2)
-}
-
-// outlineWindowRect is the outline window's screen rectangle for target:
-// the bounds grown by the padding, the glow and the pop, clipped to clip
-// (the virtual screen) so an element partly off-screen never makes a
-// window larger than the desktop. Empty when nothing of it is on screen.
-func outlineWindowRect(target, clip Rect, scale float64) Rect {
-	gx, gy := outlineReach(target, scale)
-	r := Rect{Left: target.Left - gx, Top: target.Top - gy, Right: target.Right + gx, Bottom: target.Bottom + gy}
-	r = Rect{
-		Left: max(r.Left, clip.Left), Top: max(r.Top, clip.Top),
-		Right: min(r.Right, clip.Right), Bottom: min(r.Bottom, clip.Bottom),
-	}
-	if r.Width() <= 0 || r.Height() <= 0 {
-		return Rect{}
-	}
-	return r
 }

@@ -42,7 +42,7 @@ func TestTheCaretShowsThenEnds(t *testing.T) {
 	if f := m.advance(t0); f.Cursor {
 		t.Error("the caret alone must not show the dart")
 	}
-	if !m.animating() {
+	if !m.animating(t0) {
 		t.Error("a showing caret must keep frames coming")
 	}
 	if f := m.advance(t0.Add(cursorCaretDuration)); f.Caret {

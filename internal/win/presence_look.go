@@ -3,6 +3,7 @@ package win
 import (
 	"encoding/json"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -50,6 +51,92 @@ const (
 	presenceSheenSweep = 1400 * time.Millisecond
 	presenceSheenRest  = 3000 * time.Millisecond
 	presenceLinger     = 12 * time.Second
+)
+
+// The Agent Cursor's look, logical pixels off the tip: an ink dart with a
+// white rim, a soft shadow below and a fog in the Agent's colour.
+var (
+	cursorArrowWingTop    = fpoint{X: 15.5, Y: 5.5}
+	cursorArrowWingBottom = fpoint{X: 5.5, Y: 15.5}
+	cursorArrowFill       = color.RGBA{R: 0x17, G: 0x18, B: 0x1B, A: 0xFF}
+)
+
+const (
+	cursorArrowNotch       = 3.0
+	cursorArrowTipRadius   = 1.3
+	cursorArrowWingRadius  = 2.2
+	cursorArrowRim         = 1.6
+	cursorArrowShadowOp    = 0.22
+	cursorArrowShadowOff   = 1.0
+	cursorArrowShadowBlur  = 1.8
+	cursorArrowCornerSteps = 6
+	cursorFogNear          = 3.5
+	cursorFogNearOp        = 0.75
+	cursorFogFar           = 10.0
+	cursorFogFarOp         = 0.4
+	cursorFogLift          = 0.15
+)
+
+// The Agent Cursor's motion. A move longer than cursorScootReach is a
+// hook (cursor_motion.go); its handles and bow are fractions of the
+// distance, the "Against" parts growing as the move runs against the
+// arrow's heading.
+const (
+	cursorTravelBase      = 170 * time.Millisecond
+	cursorTravelPerPx     = 0.30
+	cursorTravelMin       = 220 * time.Millisecond
+	cursorTravelMax       = 620 * time.Millisecond
+	cursorSpringSharpness = 7.0
+
+	cursorScootReach = 160.0
+	cursorScootTilt  = 22 * math.Pi / 180
+
+	cursorHookLead        = 0.18
+	cursorHookLeadAgainst = 0.22
+	cursorHookLeadMax     = 360.0
+	cursorHookLand        = 0.12
+	cursorHookLandAgainst = 0.10
+	cursorHookLandMax     = 220.0
+	cursorHookHandleMin   = 24.0
+	cursorHookBow         = 0.08
+	cursorHookBowAgainst  = 0.18
+	cursorHookFlow        = 0.26
+	cursorHookApexLead    = 0.12
+	cursorHookAgainstBias = 0.1
+	cursorHookInset       = 12.0
+
+	cursorMorphSpeed   = 4200.0
+	cursorMorphStretch = 0.32
+	cursorMorphSquash  = 0.28
+	cursorMorphStep    = 1.0 / 20
+
+	cursorLandDepth  = 0.35
+	cursorLandDecay  = 90 * time.Millisecond
+	cursorLandPeriod = 220 * time.Millisecond
+	cursorLandSpan   = 360 * time.Millisecond
+
+	cursorThinkSway   = 8 * math.Pi / 180
+	cursorThinkPeriod = 620 * time.Millisecond
+	cursorThinkSpan   = 1300 * time.Millisecond
+
+	cursorAppearDuration = 240 * time.Millisecond
+	cursorAppearFrom     = 0.5
+
+	cursorTrailOn        = true
+	cursorTrailSpan      = 70 * time.Millisecond
+	cursorTrailMinLength = 24.0
+	cursorTrailWidthMin  = 1.0
+	cursorTrailWidthMax  = 7.0
+	cursorTrailAlpha     = 0.30
+	cursorTrailLift      = 0.45
+
+	cursorPressDuration = 667 * time.Millisecond
+	cursorFadeDuration  = 200 * time.Millisecond
+)
+
+var (
+	cursorPressTimes  = []float64{0, 0.35, 0.6, 1}
+	cursorPressValues = []float64{1, 0.93, 1.03, 1}
 )
 
 // PresenceConfigName is the optional file in %LOCALAPPDATA%\winuse that
