@@ -819,7 +819,7 @@ func (m *cursorModel) quiet(now time.Time) {
 
 // floatAmp is the float's amplitude at now, in [0, 1].
 func (m *cursorModel) floatAmp(now time.Time) float64 {
-	if m.reduced || !m.shown || !m.float {
+	if !m.floats() {
 		return 0
 	}
 	if m.busy() {

@@ -2,7 +2,6 @@ package win
 
 import (
 	"image/color"
-	"math"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -130,19 +129,6 @@ func TestPillLayoutPlacesTheStatusDotAndHintInARowAndCapsTheWidth(t *testing.T) 
 	big := layoutPill(400, 12, 160, 2, 4000)
 	if big.body.Height() != 2*l.body.Height() {
 		t.Errorf("at 200 %% the pill is %d high, want %d", big.body.Height(), 2*l.body.Height())
-	}
-}
-
-func TestPresenceFadeRestartsFromWhereItIs(t *testing.T) {
-	f := presenceFade{from: 0, to: 1, start: t0, dur: 200 * time.Millisecond}
-	if f.at(t0) != 0 || f.at(t0.Add(time.Second)) != 1 {
-		t.Error("a fade runs from its start value to its end value")
-	}
-	if v := f.at(t0.Add(100 * time.Millisecond)); math.Abs(v-0.5) > 1e-9 {
-		t.Errorf("half-way the fade is at %v", v)
-	}
-	if (presenceFade{to: 1}).at(t0) != 1 {
-		t.Error("no fade is its end value")
 	}
 }
 

@@ -149,8 +149,8 @@ func TestCursorTravelDurationIsCuasFitts(t *testing.T) {
 	if at(0, 40) != 0 || at(1, 40) != 0 {
 		t.Error("a hop under two pixels has nothing to animate")
 	}
-	if got := at(20, 40); got != cursorTravelFloor {
-		t.Errorf("20 px to a 40 px button takes %v, want the %v floor", got, cursorTravelFloor)
+	if got := at(20, 40); got != 350*time.Millisecond {
+		t.Errorf("20 px to a 40 px button takes %v, want the 350 ms floor", got)
 	}
 	if got, want := at(400, 40), ms(1.1*(150+120*math.Log2(11))); !near(got, want) || got < 615*time.Millisecond || got > 625*time.Millisecond {
 		t.Errorf("400 px to a 40 px button takes %v, want %v (about 620 ms)", got, want)
@@ -422,8 +422,9 @@ func TestFloatIsZeroForEveryAction(t *testing.T) {
 		t.Errorf("with animations off the resting cursor sleeps until the idle fade, got %v", d)
 	}
 	var still cursorModel
-	still.startClick(t0, target, 1, false)
-	if f := still.advance(t0.Add(5 * time.Second)); f.Tip != centre {
+	still.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
+	still.advance(t0.Add(still.path.dur))
+	if f := still.advance(t0.Add(still.path.dur + cursorFloatHold + cursorFloatIn + time.Second)); f.Tip != centre {
 		t.Errorf("without the opt-in the cursor does not float: %+v", f.Tip)
 	}
 }

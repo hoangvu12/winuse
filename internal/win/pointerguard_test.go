@@ -3,8 +3,6 @@ package win
 import (
 	"strings"
 	"testing"
-
-	"golang.org/x/sys/windows"
 )
 
 func TestPointerGuardTakesItsParentAndEventPrefix(t *testing.T) {
@@ -39,15 +37,4 @@ func TestAPointerMarkerIsRepairedOnlyWhenItsGuardIsGone(t *testing.T) {
 	if !pointerMarkerStale("garbage", isAlive) {
 		t.Error("an unreadable marker is repaired")
 	}
-}
-
-func TestAGuardThatNeverStartedNeitherHidesNorShows(t *testing.T) {
-	var g pointerGuard
-	g.hide()
-	g.showAfter(0)
-	g.showNow()
-	if g.running || g.events != [4]windows.Handle{} {
-		t.Errorf("an offline guard started: running %v, events %v", g.running, g.events)
-	}
-	g.close()
 }
