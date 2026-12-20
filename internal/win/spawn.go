@@ -59,9 +59,7 @@ func SpawnHelper() error {
 }
 
 // JobEndsChildren reports whether this process runs in a job that ends
-// every process in it when it closes and lets none break away: a helper,
-// and any App it starts, then ends with the caller's job. Some harnesses
-// run each command in such a job.
+// every process in it when it closes and lets none break away.
 func JobEndsChildren() bool {
 	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
 	if windows.QueryInformationJobObject(0, windows.JobObjectExtendedLimitInformation,

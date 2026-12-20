@@ -277,14 +277,6 @@ func TestDiscoverUpdatesAnOutdatedExtension(t *testing.T) {
 	}
 }
 
-// TestSelfUpdateJudgesTheLoadedExtension reproduces a bug seen live:
-// Chrome ran extension 0.1.0 while its folder held newer files, and ext
-// status said connected with no update, because the extension read its
-// build from the folder at every connect (build.json). Later Brave ran an
-// old service worker under a rewritten folder's manifest, across restarts.
-// The build now comes from the worker code that runs, so after the folder
-// is rewritten under the running extension and it reconnects, ext status
-// and discovery still see it outdated and reload it.
 func TestSelfUpdateJudgesTheLoadedExtension(t *testing.T) {
 	for _, route := range []string{"ext status", "discovery"} {
 		t.Run(route, func(t *testing.T) {

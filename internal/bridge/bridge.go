@@ -245,18 +245,17 @@ func Build() string {
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
-// background.js declares its build as buildPrefix + build + buildSuffix,
-// with an empty build in the embedded file.
 const (
-	buildPrefix = `const BUILD = "`
-	buildSuffix = `";`
+	buildLineStart = `const BUILD = "`
+	buildLineEnd   = `";`
 )
+
+func backgroundBuildLine(build string) string {
+	return buildLineStart + build + buildLineEnd
+}
 
 // WriteExtension writes the embedded extension into dir, where the user
 // loads it unpacked from, with its build hash stamped into background.js.
-// The extension reports the build of the worker code that runs, so a
-// browser still running an older worker under the rewritten folder is
-// seen as outdated and reloaded.
 func WriteExtension(dir string) error {
 	err := fs.WalkDir(extensionFiles, "extension", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -271,7 +270,7 @@ func WriteExtension(dir string) error {
 			return err
 		}
 		if p == "extension/background.js" {
-			data = bytes.Replace(data, []byte(buildPrefix+buildSuffix), []byte(buildPrefix+Build()+buildSuffix), 1)
+			data = bytes.Replace(data, []byte(backgroundBuildLine("")), []byte(backgroundBuildLine(Build())), 1)
 		}
 		return os.WriteFile(dst, data, 0o644)
 	})
@@ -281,20 +280,19 @@ func WriteExtension(dir string) error {
 	// Extension 0.1.2 and older read their build from a build.json here at
 	// every connect, so a folder rewritten without a reload passed for
 	// current. Without the file they report no build, which is outdated, and
-	// self-update reloads them into the stamped manifest.
+	// self-update reloads them.
 	if err := os.Remove(filepath.Join(dir, "build.json")); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("writing the winuse extension: %w", err)
 	}
 	return nil
 }
 
-// StampedBuild reads the build WriteExtension stamped into a background.js.
-// An unstamped one (the embedded file, or one an older winuse wrote) gives
-// "", which never matches Build, so that extension counts as outdated.
+// StampedBuild reads the build WriteExtension stamped into a background.js,
+// "" for an unstamped one.
 func StampedBuild(backgroundJS []byte) string {
 	for line := range strings.Lines(string(backgroundJS)) {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), buildPrefix); ok {
-			build, _ := strings.CutSuffix(rest, buildSuffix)
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), buildLineStart); ok {
+			build, _ := strings.CutSuffix(rest, buildLineEnd)
 			return build
 		}
 	}

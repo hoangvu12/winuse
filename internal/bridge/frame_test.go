@@ -262,8 +262,7 @@ func TestExtensionIdentity(t *testing.T) {
 		"active: false",
 		"chrome.runtime.reload()",
 		"{ targetId: parent, sessionId: m.sessionId }",
-		// The build is the one stamped into the running code (WriteExtension).
-		"\n" + buildPrefix + buildSuffix + "\n",
+		"\n" + backgroundBuildLine("") + "\n",
 		"build: BUILD }",
 		"build: BUILD, instance, paused }",
 		// Background tabs (ADR 0017): the hold and the user's tab guard,

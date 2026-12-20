@@ -227,9 +227,6 @@ func IsInternal(u string) bool {
 	return false
 }
 
-// browserPageSchemes are the schemes of the browser's own pages that open
-// in a tab of the tab strip: the New Tab page, settings, history,
-// downloads, and the like.
 var browserPageSchemes = []string{"chrome://", "edge://", "brave://", "vivaldi://", "opera://"}
 
 // IsTabTarget reports whether a target is a Tab of the tab strip, and

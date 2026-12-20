@@ -41,11 +41,9 @@
 // the icon is clicked again.
 
 const HOST = "com.hoangvu12.winuse";
-// winuse writes its build hash here (internal/bridge WriteExtension).
 // The browser can keep running a stored copy of an older service worker
 // under a newer manifest, even across restarts, so the build is read from
-// the code that runs and not from the manifest. An unstamped file reports
-// "", which winuse reloads.
+// the code that runs and not from the manifest.
 const BUILD = "";
 const IDLE_DETACH_MS = 5 * 60 * 1000;
 const QUICK_RECONNECT_AFTER_MS = 5000;

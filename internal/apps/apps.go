@@ -302,7 +302,6 @@ const (
 	// entries, what is installed and running now.
 	TierCatalog Tier = iota
 	// TierHistory: recently used Apps (UserAssist) that are not running.
-	// The history keeps Apps that were since updated or replaced.
 	TierHistory
 	// TierFallback: App execution aliases, App Paths and uninstall entries
 	// (InstalledApp.Fallback).
@@ -424,8 +423,6 @@ func Resolve(app string, cands []Candidate) (Spec, error) {
 	}
 }
 
-// displayOf names a candidate for ambiguity messages: its name and the
-// identifier that launches exactly it.
 func displayOf(c Candidate) string {
 	if c.Name == "" {
 		return c.ID
@@ -486,20 +483,23 @@ func matchCandidates(cands []Candidate, name string) []Candidate {
 		}
 	}
 
-	// An executable under WindowsApps belongs to the package its folder
-	// names: it is the same App as that package's AUMID, whatever version
-	// or display name the process shows.
 	out := make([]Candidate, 0, len(live))
-	aumidOf := map[string]int{}
 	for _, g := range live {
-		if g.rep.Kind == IDAppUserModelID {
-			if fam := packageFamily(g.rep); fam != "" {
+		out = append(out, g.rep)
+	}
+	return foldPackagedExesIntoAUMIDs(out)
+}
+
+func foldPackagedExesIntoAUMIDs(out []Candidate) []Candidate {
+	aumidOf := map[string]int{}
+	for i, c := range out {
+		if c.Kind == IDAppUserModelID {
+			if fam := packageFamily(c); fam != "" {
 				if _, ok := aumidOf[fam]; !ok {
-					aumidOf[fam] = len(out)
+					aumidOf[fam] = i
 				}
 			}
 		}
-		out = append(out, g.rep)
 	}
 	kept := out[:0]
 	for _, c := range out {
@@ -516,11 +516,8 @@ func matchCandidates(cands []Candidate, name string) []Candidate {
 	return kept
 }
 
-// packageFamily returns the lower-cased package family name a candidate
-// belongs to ("" for an unpackaged App): the part of an AUMID before "!",
-// or, for an executable under WindowsApps, the folder's package full name
-// "<name>_<version>_<arch>_<resource>_<publisher id>" reduced to
-// "<name>_<publisher id>". Package names never contain "_".
+// A package full name is "<name>_<version>_<arch>_<resource>_<publisher id>",
+// its family name "<name>_<publisher id>". Package names never contain "_".
 func packageFamily(c Candidate) string {
 	if c.Kind == IDAppUserModelID {
 		id := c.ID

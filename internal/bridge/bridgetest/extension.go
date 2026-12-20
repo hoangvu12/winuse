@@ -381,9 +381,6 @@ func Start(t testing.TB, dir string, e *Extension) *Extension {
 	return e
 }
 
-// load is the browser loading the extension: Version comes from the
-// manifest in Dir and Build from its background.js, else they default to
-// the embedded extension's.
 func (e *Extension) load(t testing.TB) {
 	t.Helper()
 	e.loaded = true

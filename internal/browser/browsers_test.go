@@ -19,7 +19,6 @@ func TestIsTabTarget(t *testing.T) {
 		{"page", "devtools://devtools/bundled/devtools_app.html", false, false, true},
 		{"page", "chrome-extension://abcdefghijklmnop/popup.html", false, false, true},
 		{"page", "chrome-untrusted://lens-overlay/", false, false, true},
-		// Through the extension a tabId proves a tab of the strip.
 		{"page", "chrome-extension://abcdefghijklmnop/options.html", true, true, true},
 		{"page", "chrome://newtab/", true, true, true},
 		{"service_worker", "https://a.test/sw.js", false, false, false},
