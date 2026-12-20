@@ -505,6 +505,7 @@ func CommandsWith(s Services) map[string]Command {
 		if name != StatusCommand {
 			cmd = s.tracked(name, cmd)
 		}
+		cmd = shotArg(cmd)             // shotcheck.go: a coordinate Action's --shot
 		cmd = s.tracedWindow(cmd)      // a traced run names its Window (trace.go, desktop-parity ticket 19)
 		cmd = s.tabTargeted(name, cmd) // a <window>:<tab> target runs on its Tab (tabtarget.go, ADR 0017)
 		if name != "wait" && !observationOnlyCommand(name) {

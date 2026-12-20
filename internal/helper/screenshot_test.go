@@ -164,7 +164,7 @@ func TestGetWindowStateScreenshotOutput(t *testing.T) {
 	// The size and scale of a window under the cap, then the frame's
 	// screen rectangle in physical px (ticket 01: the agent reads the
 	// Window's bounds here).
-	const suffix = " (800x470 px, scale 1, window at 100,200 800x470)"
+	const suffix = " (800x470 px, scale 1, window at 100,200 800x470, shot s1)"
 	if !strings.HasSuffix(line, suffix) {
 		t.Errorf("screenshot line = %q, want it to end %q", line, suffix)
 	}
@@ -203,7 +203,7 @@ func TestGetWindowStateScreenshotScalesBigWindow(t *testing.T) {
 	if cmdErr != nil {
 		t.Fatalf("screenshot: %v", cmdErr.Error())
 	}
-	if !strings.Contains(out, "(1456x819 px, scale 0.379, window at 0,0 3840x2160)") {
+	if !strings.Contains(out, "(1456x819 px, scale 0.379, window at 0,0 3840x2160, shot s1)") {
 		t.Errorf("the image must fit the 1,568-token budget (1456x819) with the scale recorded:\n%s", out)
 	}
 	path := screenshotPath(t, out)
@@ -529,7 +529,7 @@ func TestScreenshotAndZoomHeaded(t *testing.T) {
 	if cmdErr != nil {
 		t.Fatalf("screenshot --headed: %v", cmdErr.Error())
 	}
-	if !strings.Contains(out, "(800x470 px, scale 1, window at 100,200 800x470)") {
+	if !strings.Contains(out, "(800x470 px, scale 1, window at 100,200 800x470, shot s1)") {
 		t.Errorf("the headed screenshot line must carry the rectangle too:\n%s", out)
 	}
 	if _, cmdErr := runJSON(t, cmds, "zoom", protocol.ZoomArgs{
@@ -597,7 +597,7 @@ func TestScreenshotLineNegativeOrigin(t *testing.T) {
 	if cmdErr != nil {
 		t.Fatalf("screenshot: %v", cmdErr.Error())
 	}
-	if !strings.Contains(out, "(1200x800 px, scale 1, window at -1920,-40 1200x800)") {
+	if !strings.Contains(out, "(1200x800 px, scale 1, window at -1920,-40 1200x800, shot s1)") {
 		t.Errorf("screenshot line wrong:\n%s", out)
 	}
 }

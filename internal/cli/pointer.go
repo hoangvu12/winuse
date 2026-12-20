@@ -25,10 +25,10 @@ import (
 const (
 	scrollUsage = "usage: winuse scroll <window> <element index | name:<text> | id:<id>> <up|down|left|right> [steps]   (steps 1-50, default 3)\n" +
 		"       winuse scroll <window> <element index | name:<text> | id:<id>> into-view\n" +
-		"       winuse scroll <window> @x,y <dx> <dy>   (positive dy scrolls down; one wheel notch is 120)"
-	dragUsage = "usage: winuse drag <window> @x,y @x,y [--drop-delay <ms>]   (from, to; both in the latest screenshot's pixels)\n" +
+		"       winuse scroll <window> @x,y <dx> <dy> [--shot <id>]   (positive dy scrolls down; one wheel notch is 120)"
+	dragUsage = "usage: winuse drag <window> @x,y @x,y [--drop-delay <ms>] [--shot <id>]   (from, to; both in the latest screenshot's pixels)\n" +
 		"       winuse drag <window> <element> <element | @x,y> [--drop-delay <ms>]"
-	hoverUsage = "usage: winuse hover <window> @x,y   (the point, in the latest screenshot's pixels)\n" +
+	hoverUsage = "usage: winuse hover <window> @x,y [--shot <id>]   (the point, in the latest screenshot's pixels)\n" +
 		"       winuse hover <window> <element>"
 )
 
@@ -181,12 +181,19 @@ func parseElementScrollTokens(rest []string) (protocol.ScrollArgs, error) {
 // `winuse scroll <window> <element> into-view` (Headless unless headed,
 // the global --headed flag).
 func scrollCmd(args []string, headed bool) int {
-	a, err := scrollRequest(args, headed)
+	args, shotID, err := takeShotFlag(args)
+	var a protocol.ScrollArgs
+	if err == nil {
+		a, err = scrollRequest(args, headed)
+	}
+	if err == nil && shotID != "" && (a.ElementIndex != nil || a.Ref != "") {
+		err = errShotNeedsPoint
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "winuse: %v\n%s\n", err, scrollUsage)
 		return 2
 	}
-	if err := runWithArgs("scroll", a); err != nil {
+	if err := runWithShot("scroll", a, shotID); err != nil {
 		reportError(os.Stderr, err)
 		return ExitCode(err)
 	}
@@ -270,12 +277,19 @@ func parseDragArgs(args []string) (window string, fromX, fromY, toX, toY int, er
 // Element form drags from a Page Element Headless, or from a UIA Element
 // with the real pointer, again only under --headed (desktop-parity 13).
 func dragCmd(args []string, headed bool) int {
-	a, err := dragRequest(args, headed)
+	args, shotID, err := takeShotFlag(args)
+	var a protocol.DragArgs
+	if err == nil {
+		a, err = dragRequest(args, headed)
+	}
+	if err == nil && shotID != "" && (a.ToIndex != nil || a.ToRef != "") {
+		err = errShotNeedsPoint
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "winuse: %v\n%s\n", err, dragUsage)
 		return 2
 	}
-	if err := runWithArgs("drag", a); err != nil {
+	if err := runWithShot("drag", a, shotID); err != nil {
 		reportError(os.Stderr, err)
 		return ExitCode(err)
 	}
@@ -333,12 +347,19 @@ func parseHoverArgs(args []string) (window string, x, y int, err error) {
 // hovers a Page Element Headless, or a UIA Element's clickable point with
 // the real pointer under --headed (desktop-parity 13).
 func hoverCmd(args []string, headed bool) int {
-	a, err := hoverRequest(args, headed)
+	args, shotID, err := takeShotFlag(args)
+	var a protocol.HoverArgs
+	if err == nil {
+		a, err = hoverRequest(args, headed)
+	}
+	if err == nil && shotID != "" && (a.ElementIndex != nil || a.Ref != "") {
+		err = errShotNeedsPoint
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "winuse: %v\n%s\n", err, hoverUsage)
 		return 2
 	}
-	if err := runWithArgs("hover", a); err != nil {
+	if err := runWithShot("hover", a, shotID); err != nil {
 		reportError(os.Stderr, err)
 		return ExitCode(err)
 	}

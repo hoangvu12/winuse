@@ -33,6 +33,7 @@ package shot
 import (
 	"image"
 	"math"
+	"strconv"
 	"sync"
 	"time"
 
@@ -202,6 +203,7 @@ type Store struct {
 	mu   sync.Mutex
 	maps map[storeKey]record
 	used map[string]time.Time // each Agent's last use
+	seq  uint64               // the last screenshot ID's number
 
 	Now  func() time.Time // the clock; nil is time.Now
 	Idle time.Duration    // an Agent idle this long loses its Mappings; 0 never
@@ -213,10 +215,13 @@ type storeKey struct {
 	hwnd  uint64
 }
 
-// record is one stored Mapping and when it was recorded.
+// record is one stored Mapping, its screenshot's ID and fingerprint, and
+// when it was recorded.
 type record struct {
-	m  Mapping
-	at time.Time
+	m     Mapping
+	id    string
+	print Print
+	at    time.Time
 }
 
 // maxMappings caps the Mappings kept across Agents.
@@ -239,13 +244,21 @@ func (s *Store) now() time.Time {
 }
 
 // Record remembers m as the Mapping of the Agent's latest screenshot of
-// hwnd.
-func (s *Store) Record(agentID string, hwnd uint64, m Mapping) {
+// hwnd and returns the screenshot's ID.
+func (s *Store) Record(agentID string, hwnd uint64, m Mapping) string {
+	return s.RecordShot(agentID, hwnd, m, Print{})
+}
+
+// RecordShot is Record with the screenshot's fingerprint, which Check
+// compares a later capture against.
+func (s *Store) RecordShot(agentID string, hwnd uint64, m Mapping, p Print) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	key := storeKey{agentID, hwnd}
-	s.maps[key] = record{m: m, at: now}
+	s.seq++
+	id := "s" + strconv.FormatUint(s.seq, 36)
+	s.maps[key] = record{m: m, id: id, print: p, at: now}
 	s.used[agentID] = now
 	if s.Idle > 0 {
 		cutoff := now.Add(-s.Idle)
@@ -275,6 +288,7 @@ func (s *Store) Record(agentID string, hwnd uint64, m Mapping) {
 		}
 		delete(s.maps, oldest)
 	}
+	return id
 }
 
 // Lookup returns the Mapping of the Agent's latest screenshot of hwnd,
@@ -285,4 +299,33 @@ func (s *Store) Lookup(agentID string, hwnd uint64) (Mapping, bool) {
 	r, ok := s.maps[storeKey{agentID, hwnd}]
 	s.used[agentID] = s.now()
 	return r.m, ok
+}
+
+// Shot is one recorded screenshot: its ID, Mapping and fingerprint.
+type Shot struct {
+	ID      string
+	Mapping Mapping
+	Print   Print
+}
+
+// ByID finds a recorded screenshot by its ID, with the Agent and Window it
+// belongs to. Only each Agent's latest screenshot of each Window is kept,
+// so an older ID is not found.
+func (s *Store) ByID(id string) (agentID string, hwnd uint64, sh Shot, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, r := range s.maps {
+		if r.id == id {
+			return k.agent, k.hwnd, Shot{ID: r.id, Mapping: r.m, Print: r.print}, true
+		}
+	}
+	return "", 0, Shot{}, false
+}
+
+// Latest returns the Agent's latest screenshot of hwnd.
+func (s *Store) Latest(agentID string, hwnd uint64) (Shot, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.maps[storeKey{agentID, hwnd}]
+	return Shot{ID: r.id, Mapping: r.m, Print: r.print}, ok
 }

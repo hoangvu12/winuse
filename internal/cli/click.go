@@ -16,7 +16,7 @@ import (
 )
 
 // clickUsage is the click command's usage line.
-const clickUsage = "usage: winuse click <window> <element index | name:<text> | id:<id> | @x,y> [--count 1|2|3] [--button left|middle|right] [--modifiers ctrl,shift,alt] [--post]"
+const clickUsage = "usage: winuse click <window> <element index | name:<text> | id:<id> | @x,y> [--count 1|2|3] [--button left|middle|right] [--modifiers ctrl,shift,alt] [--post] [--shot <id>]"
 
 // errPostHeadedClick is the usage error for --post together with --headed
 // on click and scroll (headless-max ticket 12).
@@ -170,15 +170,24 @@ func isNegativeNumber(s string) bool {
 // the classic control there instead (headless-max ticket 12); it does not
 // combine with --headed.
 func clickCmd(args []string, headed bool) int {
-	window, target, opts, err := parseClickArgs(args)
+	args, shotID, err := takeShotFlag(args)
+	var window string
+	var target clickTarget
+	var opts clickOptions
+	if err == nil {
+		window, target, opts, err = parseClickArgs(args)
+	}
 	if err == nil && opts.post && headed {
 		err = errPostHeadedClick
+	}
+	if err == nil && shotID != "" && target.point == nil {
+		err = errShotNeedsPoint
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "winuse: %v\n%s\n", err, clickUsage)
 		return 2
 	}
-	if err := runWithArgs("click", protocol.ClickArgs{
+	err = runWithShot("click", protocol.ClickArgs{
 		Window:       window,
 		ElementIndex: target.index,
 		Ref:          target.ref,
@@ -188,7 +197,8 @@ func clickCmd(args []string, headed bool) int {
 		Headed:       headed,
 		Post:         opts.post,
 		Modifiers:    opts.mods,
-	}); err != nil {
+	}, shotID)
+	if err != nil {
 		reportError(os.Stderr, err)
 		return ExitCode(err)
 	}
