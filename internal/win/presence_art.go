@@ -54,8 +54,9 @@ type pillParts struct {
 }
 
 type pillArt struct {
-	s    surface
-	body Rect
+	s      surface
+	body   Rect
+	status string
 }
 
 type pillLayout struct {
@@ -63,6 +64,7 @@ type pillLayout struct {
 	body         Rect
 	status, dot  Rect
 	hint         Rect
+	statusCut    bool
 }
 
 func layoutPill(statusW, dotW, hintW int32, scale float64, maxW int32) pillLayout {
@@ -73,6 +75,7 @@ func layoutPill(statusW, dotW, hintW int32, scale float64, maxW int32) pillLayou
 	l := pillLayout{h: bh + 2*margin, margin: margin}
 	if room := maxW - fixed; statusW > room {
 		statusW = max(room, 0)
+		l.statusCut = true
 	}
 	bw := fixed + statusW
 	l.w = bw + 2*margin
@@ -206,22 +209,29 @@ func (t *pillText) canvas(w, h int32) bool {
 }
 
 // GDI leaves alpha zero where it draws, so draw draws white on black into
-// a scratch DIB whose brightness becomes the coverage.
-func (t *pillText) draw(dst *surface, r Rect, text string, h, weight int32, c color.RGBA, opacity float64) {
-	u, err := windows.UTF16PtrFromString(text)
+// a scratch DIB whose brightness becomes the coverage. It returns the text
+// as drawn. DrawText's end ellipsis can cut text that GetTextExtentPoint32
+// measured to fit exactly, so it is asked for only when the layout cut.
+func (t *pillText) draw(dst *surface, r Rect, text string, h, weight int32, c color.RGBA, opacity float64, cut bool) string {
+	u, err := windows.UTF16FromString(text)
 	if err != nil || r.Width() <= 0 || r.Height() <= 0 || !t.canvas(r.Width(), r.Height()) {
-		return
+		return ""
 	}
 	f := t.font(h, weight)
 	if f == 0 {
-		return
+		return ""
+	}
+	flags := uint32(dtLeft | dtVCenter | dtSingleLine | dtNoPrefix)
+	if cut {
+		flags |= dtEndEllipsis | dtModifyString
+		u = append(u, 0, 0, 0, 0) // DT_MODIFYSTRING may write up to four characters more
 	}
 	t.pix.clear()
 	old, _, _ := procSelectObject.Call(t.dc, f)
 	procSetBkMode.Call(t.dc, bkModeTransparent)
 	procSetTextColor.Call(t.dc, uintptr(overlayTextColor))
 	local := Rect{Right: r.Width(), Bottom: r.Height()}
-	drawText(t.dc, u, &local, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis|dtNoPrefix)
+	drawText(t.dc, &u[0], &local, flags)
 	procGdiFlush.Call()
 	procSelectObject.Call(t.dc, old)
 	for j := range t.pix.h {
@@ -239,6 +249,7 @@ func (t *pillText) draw(dst *surface, r Rect, text string, h, weight int32, c co
 			}
 		}
 	}
+	return windows.UTF16ToString(u)
 }
 
 func renderPill(t *pillText, parts pillParts, scale float64, accent color.RGBA, maxW int32) pillArt {
@@ -250,8 +261,8 @@ func renderPill(t *pillText, parts pillParts, scale float64, accent color.RGBA, 
 	s := surface{w: int(l.w), h: int(l.h), pix: make([]uint32, int(l.w)*int(l.h))}
 	drawPillBody(&s, l, scale, accent)
 	ink := pillTextColor(accent)
-	t.draw(&s, l.status, parts.status, h, fwSemiboldWeight, ink, 1)
-	t.draw(&s, l.dot, pillSeparator, h, fwBoldWeight, ink, pillDotOpacity)
-	t.draw(&s, l.hint, parts.hint, h, fwBoldWeight, ink, 1)
-	return pillArt{s: s, body: l.body}
+	status := t.draw(&s, l.status, parts.status, h, fwSemiboldWeight, ink, 1, l.statusCut)
+	t.draw(&s, l.dot, pillSeparator, h, fwBoldWeight, ink, pillDotOpacity, false)
+	t.draw(&s, l.hint, parts.hint, h, fwBoldWeight, ink, 1, false)
+	return pillArt{s: s, body: l.body, status: status}
 }

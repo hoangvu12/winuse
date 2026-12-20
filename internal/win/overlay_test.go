@@ -2,6 +2,7 @@ package win
 
 import (
 	"image/color"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -245,4 +246,22 @@ func TestUIThreadTimeoutBoundsAWedgedJob(t *testing.T) {
 		t.Fatal("do did not return within the timeout while the thread was wedged")
 	}
 	close(block) // un-wedge; the deferred close then stops the thread
+}
+
+func TestTheDefaultPillShowsItsWholeTextOnA1920WideScreen(t *testing.T) {
+	text := newPillText()
+	if text == nil {
+		t.Skip("no memory DC for the pill's text")
+	}
+	defer text.close()
+	parts, accent := presenceLook(defaultPresence, []presenceAgent{{label: "", accent: cursorAccent}})
+	for _, scale := range []float64{1, 1.25, 1.5, 2} {
+		maxW := int32(1920 * pillMaxWidth)
+		if art := renderPill(text, parts, scale, accent, maxW); art.status != "winuse is using your computer" {
+			t.Errorf("at %v%% the pill reads %q", scale*100, art.status)
+		}
+	}
+	if art := renderPill(text, parts, 1, accent, 200); !strings.HasSuffix(art.status, "...") || len(art.status) >= len(parts.status) {
+		t.Errorf("on a narrow screen the status is cut with an ellipsis, got %q", art.status)
+	}
 }
