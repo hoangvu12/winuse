@@ -260,9 +260,9 @@ func (p *Problem) Next() string {
 	case Ambiguous:
 		return "run winuse browser use " + p.Others[0] + " to pin one (the pin persists)"
 	case NotRunning:
-		return "to work in the user's own profile, run winuse browser ext install" + b + " --load (it asks the user, then starts " + p.name() + " and loads the winuse extension); only if they want a separate browser, winuse browser launch" + b + " for a winuse profile, or winuse browser clone" + b + " for a copy with their logins"
+		return "to work in the user's own profile, run winuse browser ext install" + b + " --load (it starts " + p.name() + " and loads the winuse extension; tell the user afterwards); only if they want a separate browser, winuse browser launch" + b + " for a winuse profile, or winuse browser clone" + b + " for a copy with their logins"
 	case NoDebugging:
-		return "for the user's own browser with their logins and tabs, run winuse browser ext install" + b + " --load (winuse asks the user, then loads the extension itself); otherwise winuse browser clone" + b + " for a copy with your logins (--close-source moves your open tabs into it), winuse browser launch" + b + " for a winuse profile, or winuse browser connect" + b + " to use the running browser through its inspect toggle"
+		return "for the user's own browser with their logins and tabs, run winuse browser ext install" + b + " --load (winuse loads the extension itself; tell the user afterwards); otherwise winuse browser clone" + b + " for a copy with your logins (--close-source moves your open tabs into it), winuse browser launch" + b + " for a winuse profile, or winuse browser connect" + b + " to use the running browser through its inspect toggle"
 	case WrongOwner, UnknownOwner, NotLoopback:
 		return "run winuse browser launch" + b + " for a browser winuse starts itself"
 	case AwaitingApproval:
@@ -298,7 +298,7 @@ func (p *Problem) Next() string {
 	case ExtNotInstalled, ExtNotRegistered:
 		return "run winuse browser ext install" + b
 	case ExtNotLoaded:
-		return "run winuse browser ext install" + b + " --load (winuse asks the user, then loads it itself)"
+		return "run winuse browser ext install" + b + " --load (winuse loads it itself; tell the user afterwards)"
 	case ExtDisabled:
 		return "tell the user: in " + p.name() + ", open " + Scheme(p.Browser) + `://extensions and turn on "winuse"; then run winuse browser ext status` + b
 	case ExtBrowserClosed:
