@@ -1,12 +1,5 @@
 package win
 
-// The Agent Cursor's offline tests (headless ticket 03): the motion
-// (easing, path, duration), the layout (pill placement and flips,
-// ellipsizing, DPI scaling), the pixels (premultiply, compositing, the
-// text blend, shapes), the timeline (flight, drag, ring, ghost, label
-// reveal, idle fade) and the controller's waits with a fake view and fake UI threads. No window is
-// created: NewAgentCursor itself is refused inside the test binary.
-
 import (
 	"errors"
 	"image/color"
@@ -47,8 +40,6 @@ const deg = math.Pi / 180
 
 var testPace = cursorPaces[cursorPaceDefault]
 
-// shownAt is a model whose cursor already rests at r's centre, its
-// appearance long over.
 func shownAt(r Rect) cursorModel {
 	m := cursorModel{idle: time.Hour}
 	m.startClick(t0.Add(-time.Second), r, 1, true)
@@ -85,9 +76,6 @@ func TestCursorPathEndpointsAreExact(t *testing.T) {
 	}
 }
 
-// TestTheHopRunsStraightWithoutOvershoot: the tip stays on the straight
-// line, never passes the target, and eases out and in: slow at both ends,
-// most of the way in the middle third.
 func TestTheHopRunsStraightWithoutOvershoot(t *testing.T) {
 	from, to := fpoint{X: 200, Y: 800}, fpoint{X: 1400, Y: 200}
 	p := newCursorPath(from, to, 1, false, false, GlideFull, testPace)
@@ -115,12 +103,6 @@ func TestTheHopRunsStraightWithoutOvershoot(t *testing.T) {
 	}
 }
 
-// TestTravelTimeFollowsThePace: the default and fastest paces hop in a
-// fixed time however far, the fastest quicker; the deliberate pace takes
-// longer the farther it goes, within its bounds, its 600 px hop at600
-// long, a long hop relatively quicker, all in logical pixels. A hop under
-// two pixels moves at once; with Windows' animations off a hop takes
-// cursorReducedTravel.
 func TestTravelTimeFollowsThePace(t *testing.T) {
 	fixed, fastest, slow := cursorPaces["default"], cursorPaces["fastest"], cursorPaces["deliberate"]
 	for d := 2.0; d < 1e5; d *= 1.3 {
@@ -227,12 +209,6 @@ func TestGlideAsReleasesAtTheShorterArrival(t *testing.T) {
 	}
 }
 
-// TestAHopStretchesIntoANeedleAndLandsAsADot: a long hop leaves as the
-// arrow, a little smaller; at speed it is a needle along the hop, 6.5–8
-// times the arrow long within cursorNeedleMax and about half as wide,
-// never longer than the way already come; it comes down as the dot, holds
-// it cursorLandHold, then springs the arrow back about 12 % past its size
-// and settles. Nothing of this with animations off.
 func TestAHopStretchesIntoANeedleAndLandsAsADot(t *testing.T) {
 	for _, scale := range []float64{1, 2} {
 		from, to := fpoint{X: 100 * scale, Y: 900 * scale}, fpoint{X: 700 * scale, Y: 100 * scale}
@@ -293,9 +269,6 @@ func TestAHopStretchesIntoANeedleAndLandsAsADot(t *testing.T) {
 	}
 }
 
-// TestADragIsTheDotTheWholeWay: a drag goes as the dot, a needle at
-// speed, lands holding the dot and the arrow comes back after; with
-// animations off it is a plain move.
 func TestADragIsTheDotTheWholeWay(t *testing.T) {
 	m := shownAt(Rect{Left: 100, Top: 500, Right: 100, Bottom: 500})
 	m.startDrag(t0, Rect{Left: 900, Top: 500, Right: 900, Bottom: 500}, 1, false)
@@ -319,9 +292,6 @@ func TestADragIsTheDotTheWholeWay(t *testing.T) {
 	}
 }
 
-// TestAClickSendsARingOut: a click lands the cursor as the dot and sends a
-// ring out from where it points, growing from cursorRingFrom to
-// cursorRingTo and fading out over cursorRingSpan; none with animations off.
 func TestAClickSendsARingOut(t *testing.T) {
 	at := Rect{Left: 400, Top: 300, Right: 440, Bottom: 320}
 	for _, scale := range []float64{1, 1.5} {
@@ -353,9 +323,6 @@ func TestAClickSendsARingOut(t *testing.T) {
 	}
 }
 
-// TestTheViewShowsTheEffects: the controller hands the ring and the cursor
-// in flight to the effects window while they last, the arrow window then
-// showing its tag alone, and hides them after.
 func TestTheViewShowsTheEffects(t *testing.T) {
 	view := &fakeCursorView{}
 	clock := &fakeClock{t: t0}
@@ -368,7 +335,7 @@ func TestTheViewShowsTheEffects(t *testing.T) {
 	}
 	target := Rect{Left: 300, Top: 300, Right: 340, Bottom: 320}
 	c.postWait(func() { c.ui.click(0, target) }, time.Second)
-	if s := tickAt(50 * time.Millisecond); !s.effects || !s.ring || s.needle != 0 || s.bare {
+	if s := tickAt(50 * time.Millisecond); !s.effects || !s.ring || s.needle != 0 || s.tagOnly {
 		t.Errorf("50 ms after a click the ring shows beside the dot: %+v", s)
 	}
 	if s := tickAt(time.Second); s.effects {
@@ -377,10 +344,10 @@ func TestTheViewShowsTheEffects(t *testing.T) {
 	c.postWait(func() { c.ui.drag(0, Rect{Left: 1500, Top: 310, Right: 1500, Bottom: 310}) }, time.Second)
 	var dur time.Duration
 	c.postWait(func() { dur = c.ui.model.path.dur }, time.Second)
-	if s := tickAt(time.Second + dur/2); s.needle != 1 || !s.bare || s.round != 1 {
+	if s := tickAt(time.Second + dur/2); s.needle != 1 || !s.tagOnly || s.round != 1 {
 		t.Errorf("mid-drag the effects window draws the needle and the arrow window its tag alone: %+v", s)
 	}
-	if s := tickAt(3 * time.Second); s.effects || s.bare || s.round != 0 {
+	if s := tickAt(3 * time.Second); s.effects || s.tagOnly || s.round != 0 {
 		t.Errorf("after the drop the arrow shows alone: %+v", s)
 	}
 }
@@ -462,10 +429,6 @@ func TestPillSizeCapsAndScales(t *testing.T) {
 	}
 }
 
-// TestArrowShapeAndBounds: the tip at the hotspot, the wings at
-// cursorArrowWingTop and cursorArrowWingBottom, the back curving in toward
-// the tip by about cursorArrowNotch, its corners rounded; the bounds hold
-// it pressed, with its rim and shadow, and the dot sits inside the arrow.
 func TestArrowShapeAndBounds(t *testing.T) {
 	a, b := cursorArrowWingTop, cursorArrowWingBottom
 	for _, scale := range []float64{1, 1.5, 2} {
@@ -849,8 +812,6 @@ func TestArrowPixels(t *testing.T) {
 		if p := s.pix[0]; p != 0 {
 			t.Errorf("scale %v: the box's corner = %#08x, want transparent", scale, p)
 		}
-		// The arrow is symmetric about its diagonal; the shadow falls down,
-		// so below the diagonal is darker than its mirror above it.
 		var below, mirror float64
 		for y := 0; y < n; y++ {
 			for x := 0; x < y; x++ {
@@ -873,8 +834,6 @@ func TestArrowPixels(t *testing.T) {
 		if weight(draw(0.93, 0)) >= weight(s) {
 			t.Errorf("scale %v: sized to 93 %% the arrow shrinks toward its tip", scale)
 		}
-		// Rounded all the way it is the dot on the tip: ink there, nothing
-		// in the arrow's body, its ink a disc of the dot's radius.
 		dot := newCursorShape(scale, 1, 1)
 		d := draw(1, 1)
 		at := func(p fpoint) uint32 { return d.pix[int(c+p.Y)*n+int(c+p.X)] }
@@ -926,8 +885,6 @@ func TestDrawRingAndNeedle(t *testing.T) {
 	}
 }
 
-// colourDist is how far premultiplied p, unpremultiplied, is from c, per
-// channel at most.
 func colourDist(p uint32, c color.RGBA) float64 {
 	a := float64(p >> 24)
 	if a == 0 {
@@ -1079,27 +1036,27 @@ type fakeCursorView struct {
 
 // fakeViewState is a snapshot of the fake view.
 type fakeViewState struct {
-	cursor    bool
-	tip       fpoint
-	opacity   float64
-	look      cursorLook
-	size      float64
-	round     float64
-	bare      bool // the arrow window shows the tag alone
-	effects   bool // the ring or the cursor in flight shows
-	ring      bool
-	needle    float64
-	reduced   bool // what reducedMotion answers
-	caret     bool
-	caretBar  Rect
-	caretOp   float64
-	composes  int
-	armed     bool
-	period    time.Duration
-	destroyed bool
-	anchors   []uint64 // every raise's anchor, in order
-	window    Rect     // what anchorRect answers for a Window
-	away      bool     // the Window is minimized, hidden or cloaked
+	cursor       bool
+	tip          fpoint
+	opacity      float64
+	look         cursorLook
+	size         float64
+	round        float64
+	tagOnly      bool
+	effects      bool
+	ring         bool
+	needle       float64
+	reduced      bool
+	caret        bool
+	caretBar     Rect
+	caretOp      float64
+	composes     int
+	armed        bool
+	period       time.Duration
+	destroyed    bool
+	raisedAbove  []uint64
+	anchorWindow Rect
+	offDesktop   bool
 }
 
 func (v *fakeCursorView) with(f func(s *fakeViewState)) {
@@ -1114,10 +1071,10 @@ func (v *fakeCursorView) monitorAt(fpoint) (Rect, uint32) {
 func (v *fakeCursorView) measureLabel(s string, px, scale float64) int32 {
 	return int32(7 * px / cursorPillFontPx * scale * float64(len([]rune(s))))
 }
-func (v *fakeCursorView) showCursor(tip fpoint, op, size, round float64, bare bool, look cursorLook) {
+func (v *fakeCursorView) showCursor(tip fpoint, op, size, round float64, tagOnly bool, look cursorLook) {
 	v.with(func(s *fakeViewState) {
 		s.cursor, s.tip, s.opacity, s.look = true, tip, op, look
-		s.size, s.round, s.bare = size, round, bare
+		s.size, s.round, s.tagOnly = size, round, tagOnly
 	})
 }
 func (v *fakeCursorView) hideCursor() { v.with(func(s *fakeViewState) { s.cursor = false }) }
@@ -1144,7 +1101,7 @@ func darkness(p uint32) float64 {
 }
 
 func (v *fakeCursorView) raise(anchor uint64) {
-	v.with(func(s *fakeViewState) { s.anchors = append(s.anchors, anchor) })
+	v.with(func(s *fakeViewState) { s.raisedAbove = append(s.raisedAbove, anchor) })
 }
 func (v *fakeCursorView) anchorRect(anchor uint64) (Rect, bool) {
 	if anchor == 0 {
@@ -1152,7 +1109,7 @@ func (v *fakeCursorView) anchorRect(anchor uint64) (Rect, bool) {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.s.window, !v.s.away
+	return v.s.anchorWindow, !v.s.offDesktop
 }
 func (v *fakeCursorView) schedule(d time.Duration) {
 	v.with(func(s *fakeViewState) { s.armed, s.period = true, d })
@@ -1244,11 +1201,6 @@ func TestTravelReturnsWhenTheTravelCompletes(t *testing.T) {
 	}
 }
 
-// TestTravelReturnsAtTheArrival (cursor-look 01): Travel's waiter is
-// released when the tip is within a pixel of the target — the Action is
-// delivered then — as the dot, while the landing still plays on screen; and
-// with Windows' animations off the move is the short straight one, the
-// arrow throughout.
 func TestTravelReturnsAtTheArrival(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		view := &fakeCursorView{}
@@ -1285,7 +1237,6 @@ func TestTravelReturnsAtTheArrival(t *testing.T) {
 		if !reduced && (!st.armed || st.period != cursorFrameInterval) {
 			t.Error("the landing keeps animating after the arrival")
 		}
-		// Mid-flight a long move is the needle (unless animations are off).
 		c.postWait(func() {
 			c.ui.glide(0, origin, Rect{Left: 10, Top: 500, Right: 30, Bottom: 520}, "", GlideFull, make(chan struct{}))
 		}, time.Second)

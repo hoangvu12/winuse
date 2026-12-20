@@ -69,18 +69,18 @@ func TestTravelAboveAndClickAbovePassTheAnchor(t *testing.T) {
 	go c.TravelAbove(4242, Rect{Right: 100, Bottom: 100}, Rect{Left: 10, Top: 10, Right: 20, Bottom: 20}, "click")
 	waitFor(t, "the travel's raise", func() bool {
 		var n int
-		view.with(func(s *fakeViewState) { n = len(s.anchors) })
+		view.with(func(s *fakeViewState) { n = len(s.raisedAbove) })
 		return n >= 1
 	})
 	c.ClickAbove(777, Rect{Left: 10, Top: 10, Right: 20, Bottom: 20})
 	waitFor(t, "the click's raise", func() bool {
 		var n int
-		view.with(func(s *fakeViewState) { n = len(s.anchors) })
+		view.with(func(s *fakeViewState) { n = len(s.raisedAbove) })
 		return n >= 2
 	})
 	view.with(func(s *fakeViewState) {
-		if s.anchors[0] != 4242 || s.anchors[1] != 777 {
-			t.Errorf("anchors = %v, want [4242 777]", s.anchors)
+		if s.raisedAbove[0] != 4242 || s.raisedAbove[1] != 777 {
+			t.Errorf("anchors = %v, want [4242 777]", s.raisedAbove)
 		}
 	})
 }
@@ -106,12 +106,9 @@ func TestParseCursorColor(t *testing.T) {
 	}
 }
 
-// TestTheCursorMovesWithItsWindow: the cursor is placed just above the
-// Window it acts in, once per Action, and when that Window moves, mid-travel
-// or at rest, the cursor moves with it and lands on the moved target.
 func TestTheCursorMovesWithItsWindow(t *testing.T) {
 	view := &fakeCursorView{}
-	view.s.window = Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
+	view.s.anchorWindow = Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
 	clock := &fakeClock{t: t0}
 	c := newAgentCursor(inlineDo, view, clock.now)
 	defer c.Close()
@@ -121,8 +118,8 @@ func TestTheCursorMovesWithItsWindow(t *testing.T) {
 	}
 	move := func(dx, dy int32) {
 		view.with(func(s *fakeViewState) {
-			s.window.Left, s.window.Right = s.window.Left+dx, s.window.Right+dx
-			s.window.Top, s.window.Bottom = s.window.Top+dy, s.window.Bottom+dy
+			s.anchorWindow.Left, s.anchorWindow.Right = s.anchorWindow.Left+dx, s.anchorWindow.Right+dx
+			s.anchorWindow.Top, s.anchorWindow.Bottom = s.anchorWindow.Top+dy, s.anchorWindow.Bottom+dy
 		})
 	}
 	origin := Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
@@ -149,19 +146,15 @@ func TestTheCursorMovesWithItsWindow(t *testing.T) {
 	if st := view.state(); st.tip != want || st.round != 1 {
 		t.Errorf("the click lands as the dot where the cursor rests on the moved Window: %+v", st)
 	}
-	if s := view.state(); len(s.anchors) != 2 || s.anchors[0] != 4242 || s.anchors[1] != 4242 {
-		t.Errorf("raises = %v, want one just above window 4242 per Action", s.anchors)
+	if s := view.state(); len(s.raisedAbove) != 2 || s.raisedAbove[0] != 4242 || s.raisedAbove[1] != 4242 {
+		t.Errorf("raises = %v, want one just above window 4242 per Action", s.raisedAbove)
 	}
 }
 
-// TestNothingIsDrawnForAWindowOffTheDesktop: a Window that is minimized,
-// hidden or cloaked has nothing on the screen to point at: a travel into
-// it returns at once with no cursor, a click shows nothing, and a cursor
-// resting on a Window that goes away hides.
 func TestNothingIsDrawnForAWindowOffTheDesktop(t *testing.T) {
 	view := &fakeCursorView{}
-	view.s.window = Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
-	view.s.away = true
+	view.s.anchorWindow = Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
+	view.s.offDesktop = true
 	clock := &fakeClock{t: t0}
 	c := newAgentCursor(inlineDo, view, clock.now)
 	defer c.Close()
@@ -174,18 +167,18 @@ func TestNothingIsDrawnForAWindowOffTheDesktop(t *testing.T) {
 		t.Errorf("a travel into a minimized Window waited %v", el)
 	}
 	c.postWait(func() { c.ui.click(4242, target) }, time.Second)
-	if s := view.state(); s.cursor || s.effects || len(s.anchors) != 0 {
+	if s := view.state(); s.cursor || s.effects || len(s.raisedAbove) != 0 {
 		t.Errorf("a minimized Window's Actions drew %+v", s)
 	}
 
-	view.with(func(s *fakeViewState) { s.away = false })
+	view.with(func(s *fakeViewState) { s.offDesktop = false })
 	c.postWait(func() { c.ui.glide(4242, origin, target, "", GlideFull, make(chan struct{})) }, time.Second)
 	clock.set(t0.Add(testPace.most + time.Second))
 	c.postWait(func() { c.ui.tick() }, time.Second)
 	if !view.state().cursor {
 		t.Fatal("the cursor rests on its Window")
 	}
-	view.with(func(s *fakeViewState) { s.away = true })
+	view.with(func(s *fakeViewState) { s.offDesktop = true })
 	clock.set(t0.Add(testPace.most + 2*time.Second))
 	c.postWait(func() { c.ui.tick() }, time.Second)
 	if s := view.state(); s.cursor || s.effects {

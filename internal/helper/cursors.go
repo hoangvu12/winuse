@@ -113,11 +113,6 @@ func (s *cursorSet) CloseAgent(who agent.Identity) {
 	}
 }
 
-// cursorFor is the Cursor an Action of who on the Window anchor shows:
-// who's own cursor, placed just above anchor, naming who while other
-// Agents' cursors are live too.
-// The default Agent's is the cursor of before, placed the same way. When
-// who's cursor cannot be made, the default one stands in.
 func (s *cursorSet) cursorFor(who agent.Identity, anchor uint64) Cursor {
 	if who.ID == agent.DefaultID {
 		if c, ok := s.base.(agentCursor); ok {
@@ -293,7 +288,7 @@ func cursorName(who agent.Identity) string {
 type anchoredCursor struct {
 	c      agentCursor
 	anchor uint64
-	name   string // "" for the default Agent and an Agent alone
+	name   string
 }
 
 func (a anchoredCursor) Travel(origin, target win.Rect, label string) {
@@ -307,7 +302,6 @@ func (a anchoredCursor) Glide(origin, target win.Rect, label string, glide win.G
 
 func (a anchoredCursor) Click(target win.Rect) { a.c.ClickAbove(a.anchor, target) }
 
-// Drag drags the cursor to target (draggingCursor).
 func (a anchoredCursor) Drag(target win.Rect) { a.c.DragAbove(a.anchor, target) }
 
 func (a anchoredCursor) HideWhile(f func()) { a.c.HideWhile(f) }
@@ -327,17 +321,12 @@ var (
 	_ glidingCursor = (*win.AgentCursor)(nil)
 )
 
-// draggingCursor is a Cursor that can show a drag: the real cursors can;
-// a plain Cursor (the offline fakes) shows none.
 type draggingCursor interface {
 	Drag(target win.Rect)
 }
 
 var _ draggingCursor = anchoredCursor{}
 
-// cursorDrag drags the requesting Agent's cursor to end (CSS px of the
-// Page o in w) while a Page drag runs; nothing when the Page is not on the
-// screen.
 func (s Services) cursorDrag(ctx context.Context, w win.WindowInfo, o *page.Origin, end page.Point, dpr float64) {
 	r, ok := s.pageScreenRect(ctx, w, o, page.Rect{Left: end.X, Top: end.Y, DPR: dpr})
 	if !ok {

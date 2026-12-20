@@ -58,8 +58,6 @@ func fillImg(img *image.RGBA, r image.Rectangle, c color.RGBA) {
 	}
 }
 
-// clusterState is what DirectComposition shows of the cluster at one
-// moment of its animations.
 type clusterState struct {
 	rootOp, offsetY   float64
 	orbScale, angle   float64
@@ -137,8 +135,6 @@ func endingCluster(el time.Duration) clusterState {
 	return st
 }
 
-// sample is s's premultiplied pixel at (x, y), bilinear, transparent
-// outside.
 func sample(s *surface, x, y float64) [4]float64 {
 	x, y = x-0.5, y-0.5
 	x0, y0 := math.Floor(x), math.Floor(y)
@@ -160,8 +156,6 @@ func sample(s *surface, x, y float64) [4]float64 {
 	return out
 }
 
-// drawTransformed composites s over img at (x, y), scaled by k and turned
-// by deg degrees about the point c of s, at opacity op.
 func drawTransformed(img *image.RGBA, s *surface, x, y float64, c fpoint, k, deg, op float64) {
 	if k <= 0 || op <= 0 {
 		return
@@ -231,8 +225,6 @@ var (
 	sheetLong    = []presenceAgent{{label: "an-agent-with-a-very-long-name-indeed-that-goes-on-and-on", color: CursorPalette[2]}}
 )
 
-// presenceCluster is the cluster in its states at 100, 150 and 200 %, in
-// the light theme on a light background and the dark theme on a dark one.
 func presenceCluster(text *labelText) image.Image {
 	working := restingCluster
 	working.energy, working.angle, working.words = 1, 25, shimmerAt(1500*time.Millisecond)
@@ -287,7 +279,6 @@ func presenceCluster(text *labelText) image.Image {
 	return img
 }
 
-// presenceMotion is the entrance and the ending frame by frame at 150 %.
 func presenceMotion(text *labelText) image.Image {
 	const scale = 1.5
 	enter := []time.Duration{0, 40, 80, 120, 160, 200, 260, 340, 420, 600}
@@ -336,8 +327,6 @@ func fakeDesktop(img *image.RGBA, r image.Rectangle) {
 	fillImg(img, image.Rect(r.Min.X, r.Max.Y-48*h/1080, r.Max.X, r.Max.Y), color.RGBA{R: 0x1F, G: 0x22, B: 0x28, A: 255})
 }
 
-// presenceDesktop is a 1920x1080 desktop with the cluster working, in the
-// light theme above and the dark theme below.
 func presenceDesktop(text *labelText) image.Image {
 	const W, H = 1920, 1080
 	img := image.NewRGBA(image.Rect(0, 0, W, 2*H+40))

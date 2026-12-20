@@ -1,11 +1,5 @@
 package win
 
-// The Agent Cursor (headless spec, ADR 0010, ticket 03): a
-// presentation-only second cursor that hops to the Element a Headless
-// Action targets, its Agent's name in a tag beside it when several Agents
-// run, and lands as a dot on the click — so headless work is never invisible, without taking the user's
-// pointer, keyboard or foreground.
-//
 // The API takes screen rectangles (physical pixels) and text only,
 // never UI Automation types, so any driver (the CDP browser tool winuse
 // will merge with) can show the same cursor. Everything is best effort:
@@ -290,17 +284,14 @@ func (c *AgentCursor) GlideAs(anchor uint64, origin, target Rect, name, label st
 	}
 }
 
-// travelBound is Travel's longest wait: twice the travel time estimated
-// from the last published position, plus the trip to the UI thread. The
-// estimate takes twice the straight distance at scale 1, an upper bound
-// on a monitor at 96 DPI or more.
 func (c *AgentCursor) travelBound(origin, target Rect, glide Glide) time.Duration {
 	visible, tip := c.snap.load()
 	from := rectCentre(origin)
 	if visible {
 		from = tip
 	}
-	return 2*glideTime(travelTime(2*from.dist(rectCentre(target)), 1, presence.pace), glide) + cursorTravelSlack
+	farthest := 2 * from.dist(rectCentre(target))
+	return 2*glideTime(travelTime(farthest, 1, presence.pace), glide) + cursorTravelSlack
 }
 
 // Click is ClickAbove with no anchor.
@@ -309,8 +300,7 @@ func (c *AgentCursor) Click(target Rect) {
 }
 
 // ClickAbove lands the cursor as the dot and sends a ring out from where
-// it points,
-// the windows just above anchor. Non-blocking.
+// it points, the windows just above anchor. Non-blocking.
 func (c *AgentCursor) ClickAbove(anchor uint64, target Rect) {
 	if c == nil {
 		return
@@ -363,12 +353,8 @@ type cursorView interface {
 	// measureLabel is text's width in pixels in the tag's face at px
 	// logical pixels at scale.
 	measureLabel(text string, px, scale float64) int32
-	// showCursor shows the arrow at tip, sized by size about its tip and
-	// rounded round of the way into the dot, with the look's name tag, the
-	// whole at opacity; bare shows the tag alone.
-	showCursor(tip fpoint, opacity, size, round float64, bare bool, look cursorLook)
+	showCursor(tip fpoint, opacity, size, round float64, tagOnly bool, look cursorLook)
 	hideCursor()
-	// showEffects shows f's ring and its cursor in flight at scale.
 	showEffects(f cursorFrame, scale float64)
 	hideEffects()
 	// reducedMotion reports whether Windows' animation effects are off.
@@ -379,11 +365,8 @@ type cursorView interface {
 	hideCaret()
 	// composed waits until hidden windows are off the screen (DwmFlush).
 	composed()
-	// raise puts the windows just above the Window anchor.
 	raise(anchor uint64)
-	// anchorRect is the Window's live rectangle; false when it is not on
-	// this desktop (minimized, hidden or cloaked).
-	anchorRect(anchor uint64) (Rect, bool)
+	anchorRect(anchor uint64) (r Rect, onDesktop bool)
 	// schedule (re)arms the controller's tick after d; cancel disarms it.
 	schedule(d time.Duration)
 	cancel()
@@ -403,8 +386,6 @@ type cursorUI struct {
 	done   chan struct{} // the in-flight travel's arrival; nil when none
 	closed bool
 
-	// The Window the cursor acts in and where it was last seen: the
-	// cursor moves with it.
 	anchor   uint64
 	anchorAt Rect
 
@@ -416,9 +397,6 @@ type cursorUI struct {
 	drawing   time.Duration
 }
 
-// glide starts a travel (see AgentCursor.GlideAs); done is closed when
-// it arrives, is superseded, or cannot run. A Window that is not on this
-// desktop has nothing on the screen to point at: the cursor hides.
 func (u *cursorUI) glide(anchor uint64, origin, target Rect, name string, glide Glide, done chan struct{}) {
 	if u.closed {
 		close(done)
@@ -441,9 +419,6 @@ func (u *cursorUI) glide(anchor uint64, origin, target Rect, name string, glide 
 	u.render(now)
 }
 
-// attach makes anchor the Window the cursor moves with, first following
-// the one it had to where it is now. It reports whether the Window is on
-// this desktop; when it is not, the cursor hides.
 func (u *cursorUI) attach(anchor uint64) bool {
 	if anchor == u.anchor && u.follow() {
 		return true
@@ -456,9 +431,6 @@ func (u *cursorUI) attach(anchor uint64) bool {
 	return ok
 }
 
-// follow moves the cursor by as much as its Window moved since it was
-// last seen. It reports whether the Window is still on this desktop;
-// when it is not, the cursor hides.
 func (u *cursorUI) follow() bool {
 	r, ok := u.view.anchorRect(u.anchor)
 	if !ok {
@@ -494,7 +466,6 @@ func (u *cursorUI) lookFor(tip fpoint, name string, work Rect, scale float64) cu
 	return look
 }
 
-// click starts a Click's landing and ring (see AgentCursor.ClickAbove).
 func (u *cursorUI) click(anchor uint64, target Rect) {
 	if u.closed {
 		return
@@ -514,7 +485,6 @@ func (u *cursorUI) click(anchor uint64, target Rect) {
 	u.render(now)
 }
 
-// drag starts a drag (see AgentCursor.DragAbove).
 func (u *cursorUI) drag(anchor uint64, target Rect) {
 	if u.closed {
 		return

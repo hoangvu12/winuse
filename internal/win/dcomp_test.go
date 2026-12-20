@@ -64,13 +64,13 @@ func TestPresenceSceneCallsReachDirectComposition(t *testing.T) {
 	}{
 		{"visual OffsetY", s.cluster, animSlotVisualOffsetY},
 		{"effect group Opacity", s.rootFx, animSlotGroupOpacity},
-		{"scale ScaleX", s.orbScale, animSlotScaleX},
-		{"scale ScaleY", s.orbScale, animSlotScaleY},
-		{"scale CenterX", s.labelScale, animSlotScaleCentreX},
-		{"scale CenterY", s.labelScale, animSlotScaleCentreY},
-		{"rotate Angle", s.orbTurn, animSlotRotateAngle},
-		{"rotate CenterX", s.orbTurn, animSlotRotateCentreX},
-		{"rotate CenterY", s.orbTurn, animSlotRotateCentreY},
+		{"scale ScaleX", s.orb.scale, animSlotScaleX},
+		{"scale ScaleY", s.orb.scale, animSlotScaleY},
+		{"scale CenterX", s.label.scale, animSlotScaleCentreX},
+		{"scale CenterY", s.label.scale, animSlotScaleCentreY},
+		{"rotate Angle", s.orb.turn, animSlotRotateAngle},
+		{"rotate CenterX", s.orb.turn, animSlotRotateCentreX},
+		{"rotate CenterY", s.orb.turn, animSlotRotateCentreY},
 	} {
 		if err := dcAnimate(c.o, c.slot, nil); err == nil {
 			t.Errorf("%s: slot %d took no animation, so it is not the animation overload", c.name, c.slot)
@@ -79,7 +79,7 @@ func TestPresenceSceneCallsReachDirectComposition(t *testing.T) {
 			t.Errorf("%s: slot %d refused the value 0: %v", c.name, c.slot+1, err)
 		}
 	}
-	if err := dcSetTransform(s.label, nil); err != nil {
+	if err := dcSetTransform(s.label.visual, nil); err != nil {
 		t.Errorf("a visual takes no transform object: %v", err)
 	}
 }

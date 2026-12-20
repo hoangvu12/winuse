@@ -11,9 +11,6 @@ import (
 	"time"
 )
 
-// The presence cluster, logical pixels: a lobed orb at the top centre of
-// the work area with a frosted label under it naming the working Agents
-// and how to stop them.
 const (
 	clusterTop = 8.0
 
@@ -155,10 +152,6 @@ const (
 	presenceLinger   = 12 * time.Second
 )
 
-// The Agent Cursor's look, logical pixels off the tip: a rounded ink
-// arrowhead with no stem, a white rim and a soft shadow. A hop stretches it
-// into a needle along the way it goes, lands as a dot and springs the
-// arrow back out of the tip.
 var (
 	cursorArrowWingTop    = fpoint{X: 17, Y: 6.5}
 	cursorArrowWingBottom = fpoint{X: 6.5, Y: 17}
@@ -216,8 +209,6 @@ const (
 	cursorFadeDuration   = 200 * time.Millisecond
 )
 
-// cursorPace is how long a hop takes: at600 for 600 logical pixels,
-// growing with the log of the distance, within least and most.
 type cursorPace struct{ at600, least, most time.Duration }
 
 var cursorPaces = map[string]cursorPace{

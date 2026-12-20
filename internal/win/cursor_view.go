@@ -4,10 +4,7 @@ package win
 // (Apache-2.0; see third_party/agent-desktop/LICENSE),
 // crates/windows/src/system/cursor_overlay/text.rs, modified: bold,
 // measured and drawn in the same font, GDI drawing only the text — in the
-// embedded Figtree Bold (cursor_font.go), else Segoe UI Bold. We draw it
-// with ClearType white onto black and fold the subpixels into grayscale
-// coverage (cursor_raster.go putText), which reads smoother than GDI's
-// grayscale antialiasing.
+// embedded Figtree Bold (cursor_font.go), else Segoe UI Bold.
 //
 // Every function here runs on the UI thread. The paint code is exercised
 // only by the opt-in visual demo; the offline tests cover the pure parts
@@ -289,10 +286,10 @@ func (l *layeredWin) destroy() {
 
 // cursorWin is the Win32 cursorView.
 type cursorWin struct {
-	arrow, fx *layeredWin // the arrow with its tag; the ring and the cursor in flight
-	caret     *layeredWin // the insertion caret (cursor_caret.go)
+	arrow, effects *layeredWin
+	caret          *layeredWin
 
-	accent color.RGBA // the tag, the ring and the caret: this Agent's colour
+	accent color.RGBA
 
 	look    cursorLook
 	lookOK  bool
@@ -301,23 +298,21 @@ type cursorWin struct {
 	shown   spriteKey // the arrow in the window's pixels
 	shownOK bool      // shown is valid
 
-	// The arrow's sized and rounded sprites (arrowReach-sized squares,
-	// the tip at their centre), kept per scale.
 	spriteScale float64
 	sprites     map[spriteKey][]uint32
 	spriteR     int32 // the sprites' reach: side 2·spriteR+1
 
-	fast bool // this cursor holds the raised timer resolution
+	holdsFastTimer bool
 	// The frame clock: while the cursor animates, a goroutine posts
 	// wmCursorFrame every cursorFrameInterval; posted coalesces them, so a
 	// busy UI thread is never handed a backlog of frames.
 	clockStop chan struct{}
 	posted    atomic.Bool
 
-	fonts    map[int32]uintptr
-	face     string        // the tag's font face; "" until chosen
-	interval time.Duration // the armed timer's period; 0: none
-	hidden   bool          // something was hidden since the last composed
+	fonts               map[int32]uintptr
+	face                string
+	interval            time.Duration
+	hiddenSinceComposed bool
 }
 
 // newCursorWin registers the class and creates the three hidden windows,
@@ -337,7 +332,7 @@ func newCursorWin(accent color.RGBA) (*cursorWin, error) {
 	}
 	w := &cursorWin{accent: accent, fonts: map[int32]uintptr{}}
 	var made []*layeredWin
-	for _, slot := range []**layeredWin{&w.fx, &w.caret, &w.arrow} {
+	for _, slot := range []**layeredWin{&w.effects, &w.caret, &w.arrow} {
 		l, err := newLayeredWin(hMod, cls)
 		if err != nil {
 			for _, m := range made {
@@ -352,7 +347,7 @@ func newCursorWin(accent color.RGBA) (*cursorWin, error) {
 }
 
 func (w *cursorWin) excludedFromCapture() bool {
-	return w.arrow.excludedFromCapture && w.fx.excludedFromCapture && w.caret.excludedFromCapture
+	return w.arrow.excludedFromCapture && w.effects.excludedFromCapture && w.caret.excludedFromCapture
 }
 
 // setTick installs the controller's timer callback.
@@ -465,7 +460,7 @@ func (w *cursorWin) measureLabel(text string, px, scale float64) int32 {
 	return sz.CX
 }
 
-func (w *cursorWin) showCursor(tip fpoint, opacity, size, round float64, bare bool, look cursorLook) {
+func (w *cursorWin) showCursor(tip fpoint, opacity, size, round float64, tagOnly bool, look cursorLook) {
 	if !w.lookOK || look != w.look {
 		w.lookOK = w.renderArrow(look)
 		w.look = look
@@ -475,7 +470,7 @@ func (w *cursorWin) showCursor(tip fpoint, opacity, size, round float64, bare bo
 		return
 	}
 	k := spriteFor(size, round)
-	k.bare = bare
+	k.tagOnly = tagOnly
 	if !w.shownOK || k != w.shown {
 		w.composeArrow(k)
 		w.shown, w.shownOK = k, true
@@ -484,8 +479,6 @@ func (w *cursorWin) showCursor(tip fpoint, opacity, size, round float64, bare bo
 	w.arrow.present(tx+w.layout.OriginX, ty+w.layout.OriginY, opacity)
 }
 
-// renderArrow renders look's tag (with its rim, shadow and name) into
-// the kept base, and readies the arrow's sprites for its scale.
 func (w *cursorWin) renderArrow(look cursorLook) bool {
 	w.layout = layoutCursorWindow(look)
 	if !w.arrow.resize(w.layout.W, w.layout.H) {
@@ -502,7 +495,6 @@ func (w *cursorWin) renderArrow(look cursorLook) bool {
 	return true
 }
 
-// readySprites drops the sprites of another scale.
 func (w *cursorWin) readySprites(scale float64) {
 	if w.sprites != nil && w.spriteScale == scale {
 		return
@@ -512,20 +504,13 @@ func (w *cursorWin) readySprites(scale float64) {
 	w.sprites = map[spriteKey][]uint32{}
 }
 
-// spriteKey names one kept sprite: the arrow sized
-// 1 + size·cursorSizeStep and rounded round·cursorDotStep into the dot; a
-// bare window shows the tag alone.
 type spriteKey struct {
 	size, round int
-	bare        bool
+	tagOnly     bool
 }
 
-// cursorSpriteCap bounds the kept sprites; past it they are dropped and
-// made again as needed.
 const cursorSpriteCap = 256
 
-// sprite is the arrow for k, made on first use and kept: every frame of a
-// landing arrow copies one.
 func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	if sp, ok := w.sprites[k]; ok {
 		return sp
@@ -542,8 +527,6 @@ func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	return s.pix
 }
 
-// spriteFor is the sprite key of an arrow sized size and rounded round of
-// the way into the dot.
 func spriteFor(size, round float64) spriteKey {
 	return spriteKey{
 		size:  int(math.Round((size - 1) / cursorSizeStep)),
@@ -560,7 +543,7 @@ func (w *cursorWin) composeArrow(k spriteKey) {
 	}
 	copy(s.pix, w.base)
 	w.arrow.touch()
-	if k.bare {
+	if k.tagOnly {
 		return
 	}
 	r := w.spriteR
@@ -613,19 +596,17 @@ func (w *cursorWin) drawLine(text string, r Rect, px, scale float64, c color.RGB
 
 func (w *cursorWin) hideCursor() {
 	if w.arrow.hide() {
-		w.hidden = true
+		w.hiddenSinceComposed = true
 	}
 }
 
-// showEffects draws f's ring and its cursor in flight at scale into a
-// window just around them.
 func (w *cursorWin) showEffects(f cursorFrame, scale float64) {
 	r := effectsRect(f, scale)
-	if r.Width() <= 0 || r.Height() <= 0 || !w.fx.resize(r.Width(), r.Height()) {
+	if r.Width() <= 0 || r.Height() <= 0 || !w.effects.resize(r.Width(), r.Height()) {
 		w.hideEffects()
 		return
 	}
-	s := &w.fx.pix
+	s := &w.effects.pix
 	s.clear()
 	off := fpoint{X: float64(-r.Left), Y: float64(-r.Top)}
 	all := Rect{Right: r.Width(), Bottom: r.Height()}
@@ -635,13 +616,13 @@ func (w *cursorWin) showEffects(f cursorFrame, scale float64) {
 	if f.Needle > 0 {
 		s.drawFlight(f, f.Tip.add(off), scale, all)
 	}
-	w.fx.touch()
-	w.fx.present(r.Left, r.Top, 1)
+	w.effects.touch()
+	w.effects.present(r.Left, r.Top, 1)
 }
 
 func (w *cursorWin) hideEffects() {
-	if w.fx.hide() {
-		w.hidden = true
+	if w.effects.hide() {
+		w.hiddenSinceComposed = true
 	}
 }
 
@@ -653,23 +634,20 @@ func (w *cursorWin) reducedMotion() bool { return reducedMotion() }
 // windows. Best effort: DwmFlush fails harmlessly when composition is
 // unavailable.
 func (w *cursorWin) composed() {
-	if !w.hidden {
+	if !w.hiddenSinceComposed {
 		return
 	}
-	w.hidden = false
+	w.hiddenSinceComposed = false
 	if procDwmFlush.Find() == nil {
 		procDwmFlush.Call()
 	}
 }
 
 func (w *cursorWin) raise(anchor uint64) {
-	placeAbove(uintptr(anchor), w.fx, w.caret, w.arrow)
+	placeAbove(uintptr(anchor), w.effects, w.caret, w.arrow)
 }
 
-// anchorRect is the Window's live rectangle, and whether it is on this
-// desktop at all: false for a minimized, hidden or cloaked one. No Window
-// (0) is always there, at an empty rectangle.
-func (w *cursorWin) anchorRect(anchor uint64) (Rect, bool) {
+func (w *cursorWin) anchorRect(anchor uint64) (r Rect, onDesktop bool) {
 	if anchor == 0 {
 		return Rect{}, true
 	}
@@ -677,7 +655,6 @@ func (w *cursorWin) anchorRect(anchor uint64) (Rect, bool) {
 	if isIconic(h) || !windows.IsWindowVisible(h) || isCloaked(h) {
 		return Rect{}, false
 	}
-	var r Rect
 	if ok, _, _ := procGetWindowRect.Call(uintptr(anchor), uintptr(unsafe.Pointer(&r))); ok == 0 {
 		return Rect{}, false
 	}
@@ -709,7 +686,7 @@ func (w *cursorWin) showCaret(bar Rect, opacity float64) {
 
 func (w *cursorWin) hideCaret() {
 	if w.caret.hide() {
-		w.hidden = true
+		w.hiddenSinceComposed = true
 	}
 }
 
@@ -722,7 +699,7 @@ func (w *cursorWin) hideCaret() {
 func (w *cursorWin) schedule(d time.Duration) {
 	d = max(d, cursorFrameInterval)
 	fast := d <= cursorFrameInterval
-	holdFastFrames(fast, &w.fast)
+	holdFastFrames(fast, &w.holdsFastTimer)
 	if fast {
 		w.killTimer()
 		w.startClock()
@@ -739,7 +716,7 @@ func (w *cursorWin) schedule(d time.Duration) {
 }
 
 func (w *cursorWin) cancel() {
-	holdFastFrames(false, &w.fast)
+	holdFastFrames(false, &w.holdsFastTimer)
 	w.stopClock()
 	w.killTimer()
 }
@@ -794,7 +771,7 @@ func (w *cursorWin) stopClock() {
 func (w *cursorWin) destroy() {
 	w.cancel()
 	cursorTicks.Delete(w.arrow.hwnd)
-	for _, l := range []*layeredWin{w.arrow, w.fx, w.caret} {
+	for _, l := range []*layeredWin{w.arrow, w.effects, w.caret} {
 		l.destroy()
 	}
 	for h, f := range w.fonts {

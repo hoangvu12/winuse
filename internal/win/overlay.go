@@ -101,8 +101,6 @@ func (f presenceFade) at(now time.Time) float64 {
 	return f.from + (f.to-f.from)*smoothstep(float64(now.Sub(f.start))/float64(f.dur))
 }
 
-// energyAt is the orb's working fill el after it was brought in from
-// opacity from (presenceScene.energize).
 func energyAt(from float64, el time.Duration) float64 {
 	rise := time.Duration(float64(orbEnergyRise) * (1 - from))
 	switch {
@@ -459,8 +457,6 @@ func (o *Overlay) createWindow(hMod uintptr) error {
 	return nil
 }
 
-// appsUseLightTheme reports whether Windows shows apps in the light theme
-// (Settings > Personalization > Colors); unknown is light.
 func appsUseLightTheme() bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE)
 	if err != nil {

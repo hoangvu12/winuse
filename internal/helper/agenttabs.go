@@ -281,8 +281,6 @@ func (s Services) agentStyle(who agent.Identity) (string, string) {
 	return name, hexColor(s.agentColor(who))
 }
 
-// agentColor is who's colour: its cursor's, else the one it asked for,
-// else the default Agent's.
 func (s Services) agentColor(who agent.Identity) color.RGBA {
 	if set, ok := s.Cursor.(*cursorSet); ok {
 		if got, ok := set.colorOf(who); ok {

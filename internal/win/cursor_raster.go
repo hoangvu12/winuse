@@ -234,8 +234,6 @@ func roundRectSD(left, top, right, bottom, rad, x, y float64) float64 {
 	return outside + inside - rad
 }
 
-// cursorShape is the arrow at a scale and size with its tip at the
-// origin, rounded round of the way into the dot on the tip.
 type cursorShape struct {
 	pts   []fpoint
 	r     float64
@@ -249,8 +247,6 @@ func newCursorShape(scale, size, round float64) cursorShape {
 	return cursorShape{pts: arrowPoints(scale * size), r: cursorDotRadius * scale, round: clamp01(round)}
 }
 
-// sd is the signed distance from (x, y) to the shape (negative inside):
-// the arrow's and the dot's, blended.
 func (c cursorShape) sd(x, y float64) float64 {
 	if c.round >= 1 {
 		return math.Hypot(x, y) - c.r
@@ -262,9 +258,6 @@ func (c cursorShape) sd(x, y float64) float64 {
 	return a*(1-c.round) + (math.Hypot(x, y)-c.r)*c.round
 }
 
-// needleSD is the signed distance to a needle whose round head of radius
-// head sits on the origin, tapering back along −dir to a tail of radius
-// tail, length long from the head's front to the tail's end.
 func needleSD(dir fpoint, length, head, tail, x, y float64) float64 {
 	span := math.Max(length-head-tail, 0)
 	dx, dy := -dir.X*span, -dir.Y*span
@@ -275,9 +268,6 @@ func needleSD(dir fpoint, length, head, tail, x, y float64) float64 {
 	return math.Hypot(x-t*dx, y-t*dy) - (head + (tail-head)*t)
 }
 
-// paintInk draws a shape given by its signed distance sd (surface
-// pixels) as the cursor's ink: a soft shadow off down and right, a white
-// rim and the ink fill, at opacity op over what is there, inside box.
 func (s *surface) paintInk(box Rect, scale, op float64, sd func(x, y float64) float64) {
 	rim, blur := cursorArrowRim*scale, cursorArrowShadowBlur*scale
 	ox, oy := cursorArrowShadowX*scale, cursorArrowShadowY*scale
@@ -309,14 +299,10 @@ func (s *surface) paintInk(box Rect, scale, op float64, sd func(x, y float64) fl
 	}
 }
 
-// drawCursorShape draws sh at scale into s with its tip at tip, at
-// opacity op, inside box.
 func (s *surface) drawCursorShape(sh cursorShape, tip fpoint, scale, op float64, box Rect) {
 	s.paintInk(box, scale, op, func(x, y float64) float64 { return sh.sd(x-tip.X, y-tip.Y) })
 }
 
-// drawFlight draws f's cursor in flight at scale into s with its tip at
-// tip: the arrow or dot blended f.Needle of the way into the needle.
 func (s *surface) drawFlight(f cursorFrame, tip fpoint, scale float64, box Rect) {
 	sh := newCursorShape(scale, f.Size, f.Round)
 	head, tail := f.NeedleWidth/2, cursorNeedleTail*scale
@@ -326,8 +312,6 @@ func (s *surface) drawFlight(f cursorFrame, tip fpoint, scale float64, box Rect)
 	})
 }
 
-// drawRing draws a click's ring: a circle of radius about c, width wide,
-// in c at opacity op.
 func (s *surface) drawRing(at fpoint, radius, width, op float64, c color.RGBA) {
 	g := radius + width + 1
 	box := Rect{

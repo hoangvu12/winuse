@@ -49,9 +49,6 @@ func (m *presenceModel) until(linger time.Duration) time.Time {
 	return t
 }
 
-// clusterParts is what the label says: the status naming the live Agents,
-// a coloured dot per Agent when several are live, and the stop hint as
-// its key and the words after it.
 type clusterParts struct {
 	status   string
 	dots     []color.RGBA

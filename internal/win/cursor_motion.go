@@ -1,17 +1,8 @@
 package win
 
-// The Agent Cursor's motion and timeline: pure functions of time and
-// screen points, so the path, the easing, the shape and the idle decision
-// are unit-tested offline. The window side (cursor_view.go) only renders
-// the frames this model produces; the controller (cursor.go) feeds it the
-// clock. Every tunable value is in presence_look.go.
-//
-// A hop runs straight to its target, easing in and out, in a fixed time
-// at the default pace. Fast enough, the arrow stretches into a needle
-// along the way it goes and comes down as a dot; the dot holds a moment,
-// then the arrow springs back out of the tip. A drag keeps the dot the
-// whole way, and a click is a landing on the spot with a thin ring going
-// out from the point.
+// minimumJerk is vercel-labs/agent-desktop's minimum-jerk polynomial
+// (Apache-2.0; see third_party/agent-desktop/LICENSE),
+// crates/core/src/cursor_overlay/hand_path.rs.
 
 import (
 	"math"
@@ -66,9 +57,6 @@ func smoothstep(t float64) float64 {
 	return t * t * (3 - 2*t)
 }
 
-// spring is an underdamped spring's way from 0 to 1 over t ∈ [0, 1],
-// damping z and frequency w in units of the whole span: it leaves fast,
-// passes the end and settles, nudged to rest at 1 exactly at t = 1.
 func spring(t, z, w float64) float64 {
 	if t <= 0 {
 		return 0
@@ -103,8 +91,6 @@ const (
 	GlideBatch
 )
 
-// travelTime is how long a move of length physical pixels at scale takes
-// at pace: growing with the log of the distance.
 func travelTime(length, scale float64, pace cursorPace) time.Duration {
 	if pace.at600 <= 0 || length < 2 {
 		return 0
@@ -121,8 +107,6 @@ func glideTime(d time.Duration, glide Glide) time.Duration {
 	return max(time.Duration(float64(d)*cursorBatchGlideScale), min(cursorBatchGlideFloor, d))
 }
 
-// cursorPath is one hop from → to over dur, straight; arrive is when the
-// tip first comes within a pixel of to. A drag is the dot the whole way.
 type cursorPath struct {
 	from, to fpoint
 	dur      time.Duration
@@ -132,8 +116,6 @@ type cursorPath struct {
 	scale    float64
 }
 
-// newCursorPath plans a hop from → to at scale and pace. With Windows'
-// animations off it is a short plain move.
 func newCursorPath(from, to fpoint, scale float64, reduced, drag bool, glide Glide, pace cursorPace) cursorPath {
 	if scale <= 0 || math.IsNaN(scale) {
 		scale = 1
@@ -186,14 +168,12 @@ func (p *cursorPath) shift(d fpoint) {
 	p.from, p.to = p.from.add(d), p.to.add(d)
 }
 
-// speed is the tip's speed at elapsed, logical pixels per second.
 func (p cursorPath) speed(elapsed time.Duration) float64 {
 	a := p.at(p.progress(elapsed - cursorSpeedStep))
 	b := p.at(p.progress(elapsed + cursorSpeedStep))
 	return a.dist(b) / (2 * cursorSpeedStep.Seconds()) / p.scale
 }
 
-// heading is the move's direction, a unit vector; zero for no move.
 func (p cursorPath) heading() fpoint {
 	d := p.from.dist(p.to)
 	if d == 0 {
@@ -202,19 +182,12 @@ func (p cursorPath) heading() fpoint {
 	return fpoint{X: (p.to.X - p.from.X) / d, Y: (p.to.Y - p.from.Y) / d}
 }
 
-// cursorShapeAt is the cursor's shape at one moment, logical pixels: the
-// arrow sized by size about its tip and rounded round of the way into the
-// dot, blended needle of the way into a needle len long and width wide
-// pointing along heading.
 type cursorShapeAt struct {
 	size, round, needle float64
 	len, width          float64
 	heading             fpoint
 }
 
-// shapeAt is the hop's shape at elapsed: the arrow shrinks a little as it
-// leaves, stretches into the needle with the speed, no longer than the way
-// already come, and comes down as the dot.
 func (p cursorPath) shapeAt(elapsed time.Duration) cursorShapeAt {
 	sh := cursorShapeAt{size: 1}
 	if p.reduced || p.dur <= 0 {
@@ -234,9 +207,6 @@ func (p cursorPath) shapeAt(elapsed time.Duration) cursorShapeAt {
 	return sh
 }
 
-// landing is the cursor elapsed after it comes down: the dot held for
-// cursorLandHold, then the arrow springing back from cursorLandFrom of its
-// size out of the tip; done once it is at rest.
 func landing(elapsed time.Duration) (size, round float64, done bool) {
 	if elapsed < cursorLandHold {
 		return cursorLandFrom, 1, false
@@ -249,15 +219,12 @@ func landing(elapsed time.Duration) (size, round float64, done bool) {
 	return cursorLandFrom + (1-cursorLandFrom)*g, 1 - smoothstep(float64(el)/float64(cursorRegrowUnround)), false
 }
 
-// ringAt is a click's ring elapsed after the click: its radius in logical
-// pixels, growing and slowing, and its opacity, fading out.
 func ringAt(elapsed time.Duration) (radius, opacity float64) {
 	t := clamp01(float64(elapsed) / float64(cursorRingSpan))
 	grow := 1 - (1-t)*(1-t)*(1-t)
 	return cursorRingFrom + (cursorRingTo-cursorRingFrom)*grow, cursorRingOpacity * (1 - t) * (1 - t)
 }
 
-// appearing is the arrow's scale and opacity elapsed after it appears.
 func appearing(elapsed time.Duration) (scale, opacity float64) {
 	if elapsed >= cursorAppearDuration {
 		return 1, 1
@@ -270,8 +237,6 @@ func fadeOpacity(elapsed time.Duration) float64 {
 	return 1 - clamp01(float64(elapsed)/float64(cursorFadeDuration))
 }
 
-// cursorFrame is what one frame shows; every opacity is in [0, 1], every
-// length in physical pixels.
 type cursorFrame struct {
 	Cursor     bool
 	Tip        fpoint
@@ -295,9 +260,6 @@ type cursorFrame struct {
 	CaretOp  float64
 }
 
-// cursorModel is the Agent Cursor's state, advanced by the clock. It is
-// pure: the controller owns one on the UI thread and calls it with
-// time.Now.
 type cursorModel struct {
 	shown   bool
 	tip     fpoint
@@ -308,7 +270,7 @@ type cursorModel struct {
 	start   time.Time
 	appear  time.Time
 	reduced bool
-	pace    *cursorPace // presence.pace when nil
+	pace    *cursorPace
 
 	land      bool
 	landStart time.Time
@@ -335,15 +297,10 @@ func (m *cursorModel) idleDelay() time.Duration {
 	return PresenceLinger()
 }
 
-// startGlide begins a move to target's centre. A hidden or fading cursor
-// appears at origin's centre; a visible one sets off from where it is.
-// It returns the hop's duration.
 func (m *cursorModel) startGlide(now time.Time, origin, target Rect, scale float64, reduced bool, glide Glide) time.Duration {
 	return m.begin(now, origin, rectCentre(target), scale, reduced, false, glide)
 }
 
-// startDrag begins a drag from where the cursor is to target's centre:
-// the dot the whole way, the arrow again after the drop.
 func (m *cursorModel) startDrag(now time.Time, target Rect, scale float64, reduced bool) time.Duration {
 	return m.begin(now, target, rectCentre(target), scale, reduced, true, GlideFull)
 }
@@ -374,8 +331,6 @@ func (m *cursorModel) begin(now time.Time, origin Rect, to fpoint, scale float64
 	return m.path.dur
 }
 
-// startClick comes down as the dot where the cursor points and sends a
-// ring out from there. A hidden cursor appears at target's centre first.
 func (m *cursorModel) startClick(now time.Time, target Rect, scale float64, reduced bool) {
 	if !m.shown || m.fading {
 		m.shown, m.fading = true, false
@@ -392,13 +347,11 @@ func (m *cursorModel) startClick(now time.Time, target Rect, scale float64, redu
 	m.lastActive = now
 }
 
-// hide takes the cursor off the screen at once.
 func (m *cursorModel) hide() {
 	m.shown, m.fading, m.travel, m.arrived, m.land, m.caret = false, false, false, true, false, false
 	m.ring = false
 }
 
-// shift moves the cursor, its hop and its ring by d: its Window moved.
 func (m *cursorModel) shift(d fpoint) {
 	m.tip = m.tip.add(d)
 	m.path.shift(d)
@@ -412,7 +365,6 @@ func (m *cursorModel) tipAt(now time.Time) fpoint {
 	return m.tip
 }
 
-// advance moves the model to now and returns the frame to show.
 func (m *cursorModel) advance(now time.Time) cursorFrame {
 	f := cursorFrame{Size: 1}
 	el := now.Sub(m.start)
@@ -489,9 +441,6 @@ func (m *cursorModel) animating(now time.Time) bool {
 		(m.shown && !m.reduced && now.Sub(m.appear) < cursorAppearDuration)
 }
 
-// nextWake is when the controller's timer should fire next: a frame
-// interval while anything animates, else the idle deadline; never (false)
-// once the cursor is hidden.
 func (m *cursorModel) nextWake(now time.Time) (time.Duration, bool) {
 	if m.animating(now) {
 		return cursorFrameInterval, true

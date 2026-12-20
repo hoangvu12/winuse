@@ -24,7 +24,6 @@ func gradientAt(stops []gradientStop, t float64) color.RGBA {
 	return stops[len(stops)-1].c
 }
 
-// paint composites what at returns for each pixel centre of box over s.
 func (s *surface) paint(box Rect, at func(x, y float64) uint32) {
 	x0, y0 := max(int(box.Left), 0), max(int(box.Top), 0)
 	x1, y1 := min(int(box.Right), s.w), min(int(box.Bottom), s.h)
@@ -48,8 +47,6 @@ func smoothMin(a, b, k float64) float64 {
 	return math.Min(a, b) - h*h*k/4
 }
 
-// orbShape is the orb's lobed outline: a core with orbLobes round lobes
-// around it, blended, reaching r from c.
 type orbShape struct {
 	c fpoint
 	r float64
@@ -78,8 +75,6 @@ func orbSide(scale float64) (side int32, shape orbShape) {
 
 var white = color.RGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF}
 
-// drawOrbBody draws the orb filled with stops from top to bottom: the
-// fill, two soft inner rims, a light towards the edge and a hairline.
 func drawOrbBody(s *surface, o orbShape, scale float64, stops []gradientStop) {
 	rimWide, rimThin := o.scaledBy(orbRimWideScale), o.scaledBy(orbRimThinScale)
 	hair := orbHairline * scale
@@ -119,8 +114,6 @@ func drawOrbShadow(s *surface, o orbShape, scale float64) {
 	})
 }
 
-// drawOrbGlyph draws the small arrowhead resting in the orb's middle, in
-// a diagonal gradient.
 func drawOrbGlyph(s *surface, o orbShape, scale float64) {
 	size := orbGlyphSize * scale
 	var cx, cy float64
@@ -144,9 +137,6 @@ func drawOrbGlyph(s *surface, o orbShape, scale float64) {
 	})
 }
 
-// orbArt is the orb's layers, each a side×side square with the orb's
-// centre at its middle: the shadow, the body at rest, the body at work
-// (shown over it while the Agents act) and the arrowhead.
 type orbArt struct {
 	shadow, idle, active, glyph surface
 	side                        int32
@@ -209,9 +199,6 @@ func layoutLabel(dots int, statusW, keyW, howW int32, scale float64, maxW int32)
 	return l
 }
 
-// labelArt is the label: its capsule with the dots and the stop hint, and
-// the status text as three copies, each strongest over its own part of
-// the text, that add up to the whole text while none is dimmed.
 type labelArt struct {
 	body   surface
 	words  [3]surface
@@ -219,8 +206,6 @@ type labelArt struct {
 	status string
 }
 
-// shimmerWeights is how much of the text at u (0 its left end, 1 its
-// right) each of the three copies holds; they add up to 1.
 func shimmerWeights(u float64) [3]float64 {
 	e := shimmerEdges
 	lead := clamp01((e[1] - u) / (e[1] - e[0]))
@@ -295,8 +280,6 @@ func renderLabel(t *labelText, parts clusterParts, scale float64, theme labelThe
 	return a
 }
 
-// inkCoverage composites c at opacity op over r wherever cov (one value
-// per pixel of r, row by row) covers.
 func (s *surface) inkCoverage(r Rect, cov []float64, c color.RGBA, op float64) {
 	w := int(r.Width())
 	for j := range int(r.Height()) {
@@ -313,8 +296,6 @@ func (s *surface) inkCoverage(r Rect, cov []float64, c color.RGBA, op float64) {
 	}
 }
 
-// clusterArt is the whole cluster: the orb above the label, the label's
-// top tucked under the orb's bottom. The positions are in the cluster.
 type clusterArt struct {
 	orb         orbArt
 	label       labelArt
@@ -437,7 +418,7 @@ func (t *labelText) canvas(w, h int32) bool {
 // a scratch DIB labelTextSuper times finer, whose averaged brightness
 // becomes the coverage of each pixel of r (row by row); GDI's own
 // antialiasing at the label's size hints the glyphs onto whole pixels and
-// spaces them unevenly. It returns the text as drawn. DrawText's end
+// spaces them unevenly. DrawText's end
 // ellipsis can cut text that GetTextExtentPoint32 measured to fit exactly,
 // so it is asked for only when the layout cut.
 func (t *labelText) cover(r Rect, text string, h int32, face string, weight int32, cut, centre bool) ([]float64, string) {

@@ -14,7 +14,6 @@ package win
 //   - crates/core/src/cursor_overlay/layout.rs (place_label): the pill
 //     beside the tip, below and to the right, flipping left and up when it
 //     would leave the monitor's work area, then clamped into it.
-// Every length is in logical pixels, scaled by our dpi/96.
 
 import (
 	"math"
@@ -58,8 +57,6 @@ func arrowOutset(scale float64) float64 {
 	return (cursorArrowRim + math.Hypot(cursorArrowShadowX, cursorArrowShadowY) + 2.5*cursorArrowShadowBlur) * scale
 }
 
-// arrowGrowMax is the most the arrow grows past its size: springing back
-// after a landing, or appearing.
 func arrowGrowMax() float64 {
 	most := 1.0
 	for el := time.Duration(0); el <= cursorLandHold+cursorRegrow; el += time.Millisecond {
@@ -70,9 +67,6 @@ func arrowGrowMax() float64 {
 	return most
 }
 
-// arrowReach is the radius about the tip that the arrow's pixels can
-// touch at scale, grown to its largest: the farthest point of the
-// outline with its rim and shadow, plus a pixel.
 func arrowReach(scale float64) int32 {
 	far := 0.0
 	for _, p := range arrowPoints(scale) {
@@ -311,8 +305,6 @@ func chooseLabelFace(faces []string, resolve func(face string) string) string {
 	return faces[len(faces)-1]
 }
 
-// effectsRect is the effects window's screen rectangle for f at scale:
-// around its ring and its cursor in flight. Empty when it has neither.
 func effectsRect(f cursorFrame, scale float64) Rect {
 	var r Rect
 	add := func(b Rect) {

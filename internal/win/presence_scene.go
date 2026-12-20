@@ -5,31 +5,25 @@ import (
 	"time"
 )
 
-// presenceScene is the cluster's DirectComposition tree:
-//
-//	root (fade)
-//	└ cluster (placed at the top centre; drops in)
-//	  ├ labelHolder → label (pops in and collapses; fades) → three status copies (shimmer)
-//	  └ orbHolder → orb (grows in and collapses)
-//	                ├ orbShadow
-//	                ├ lobes (turns) → energy (fades in while the Agents act)
-//	                └ glyph
 type presenceScene struct {
 	d3d, ctx, dev, target comRef
 
-	root, cluster        comRef
-	labelHolder, label   comRef
-	words                [3]comRef
-	orbHolder, orb       comRef
-	orbShadow, lobes     comRef
-	energy, glyph        comRef
-	rootFx, labelFx      comRef
-	energyFx             comRef
-	wordFx               [3]comRef
-	orbScale, labelScale comRef
-	orbTurn              comRef
-	owned                []comRef
-	surfaces             []comRef
+	root, rootFx, cluster comRef
+	label                 labelNodes
+	orb                   orbNodes
+	owned                 []comRef
+	surfaces              []comRef
+}
+
+type labelNodes struct {
+	holder, visual, fx, scale comRef
+	words, wordFx             [3]comRef
+}
+
+type orbNodes struct {
+	holder, visual, scale         comRef
+	shadow, glyph                 comRef
+	lobes, turn, energy, energyFx comRef
 }
 
 func newPresenceScene(hwnd uintptr) (*presenceScene, error) {
@@ -69,9 +63,9 @@ func newPresenceScene(hwnd uintptr) (*presenceScene, error) {
 }
 
 func (s *presenceScene) build() error {
-	visuals := []*comRef{&s.root, &s.cluster, &s.labelHolder, &s.label, &s.orbHolder, &s.orb, &s.orbShadow, &s.lobes, &s.glyph}
-	for i := range s.words {
-		visuals = append(visuals, &s.words[i])
+	visuals := []*comRef{&s.root, &s.cluster, &s.label.holder, &s.label.visual, &s.orb.holder, &s.orb.visual, &s.orb.shadow, &s.orb.lobes, &s.orb.glyph}
+	for i := range s.label.words {
+		visuals = append(visuals, &s.label.words[i])
 	}
 	for _, v := range visuals {
 		var err error
@@ -81,16 +75,16 @@ func (s *presenceScene) build() error {
 	}
 	errs := []error{
 		dcAddVisual(s.root, s.cluster, true, nil),
-		dcAddVisual(s.cluster, s.labelHolder, true, nil),
-		dcAddVisual(s.cluster, s.orbHolder, true, s.labelHolder),
-		dcAddVisual(s.labelHolder, s.label, true, nil),
-		dcAddVisual(s.orbHolder, s.orb, true, nil),
-		dcAddVisual(s.orb, s.orbShadow, true, nil),
-		dcAddVisual(s.orb, s.lobes, true, s.orbShadow),
-		dcAddVisual(s.orb, s.glyph, true, s.lobes),
+		dcAddVisual(s.cluster, s.label.holder, true, nil),
+		dcAddVisual(s.cluster, s.orb.holder, true, s.label.holder),
+		dcAddVisual(s.label.holder, s.label.visual, true, nil),
+		dcAddVisual(s.orb.holder, s.orb.visual, true, nil),
+		dcAddVisual(s.orb.visual, s.orb.shadow, true, nil),
+		dcAddVisual(s.orb.visual, s.orb.lobes, true, s.orb.shadow),
+		dcAddVisual(s.orb.visual, s.orb.glyph, true, s.orb.lobes),
 	}
-	for _, w := range s.words {
-		errs = append(errs, dcAddVisual(s.label, w, true, nil))
+	for _, w := range s.label.words {
+		errs = append(errs, dcAddVisual(s.label.visual, w, true, nil))
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
@@ -103,34 +97,34 @@ func (s *presenceScene) build() error {
 
 func (s *presenceScene) buildAnimated() error {
 	var err error
-	if s.energy, err = s.keep(dcVisual(s.dev)); err != nil {
+	if s.orb.energy, err = s.keep(dcVisual(s.dev)); err != nil {
 		return err
 	}
-	for _, g := range []*comRef{&s.rootFx, &s.labelFx, &s.energyFx, &s.wordFx[0], &s.wordFx[1], &s.wordFx[2]} {
+	for _, g := range []*comRef{&s.rootFx, &s.label.fx, &s.orb.energyFx, &s.label.wordFx[0], &s.label.wordFx[1], &s.label.wordFx[2]} {
 		if *g, err = s.keep(dcEffectGroup(s.dev)); err != nil {
 			return err
 		}
 	}
-	for _, t := range []*comRef{&s.orbScale, &s.labelScale} {
+	for _, t := range []*comRef{&s.orb.scale, &s.label.scale} {
 		if *t, err = s.keep(dcScaleTransform(s.dev)); err != nil {
 			return err
 		}
 	}
-	if s.orbTurn, err = s.keep(dcRotateTransform(s.dev)); err != nil {
+	if s.orb.turn, err = s.keep(dcRotateTransform(s.dev)); err != nil {
 		return err
 	}
 	errs := []error{
-		dcAddVisual(s.lobes, s.energy, true, nil),
+		dcAddVisual(s.orb.lobes, s.orb.energy, true, nil),
 		dcSetEffect(s.root, s.rootFx),
-		dcSetEffect(s.label, s.labelFx),
-		dcSetEffect(s.energy, s.energyFx),
-		dcSetTransform(s.orb, s.orbScale),
-		dcSetTransform(s.label, s.labelScale),
-		dcSetTransform(s.lobes, s.orbTurn),
-		setFloat(s.energyFx, animSlotGroupOpacity, 0),
+		dcSetEffect(s.label.visual, s.label.fx),
+		dcSetEffect(s.orb.energy, s.orb.energyFx),
+		dcSetTransform(s.orb.visual, s.orb.scale),
+		dcSetTransform(s.label.visual, s.label.scale),
+		dcSetTransform(s.orb.lobes, s.orb.turn),
+		setFloat(s.orb.energyFx, animSlotGroupOpacity, 0),
 	}
-	for i, w := range s.words {
-		errs = append(errs, dcSetEffect(w, s.wordFx[i]))
+	for i, w := range s.label.words {
+		errs = append(errs, dcSetEffect(w, s.label.wordFx[i]))
 	}
 	return errors.Join(errs...)
 }
@@ -151,15 +145,14 @@ type sceneContent struct {
 	s *surface
 }
 
-// setCluster shows art with the cluster's top left at (x, y).
 func (s *presenceScene) setCluster(art clusterArt, x, y int32) error {
 	contents := []sceneContent{
-		{s.orbShadow, &art.orb.shadow}, {s.lobes, &art.orb.idle}, {s.glyph, &art.orb.glyph},
-		{s.label, &art.label.body},
-		{s.words[0], &art.label.words[0]}, {s.words[1], &art.label.words[1]}, {s.words[2], &art.label.words[2]},
+		{s.orb.shadow, &art.orb.shadow}, {s.orb.lobes, &art.orb.idle}, {s.orb.glyph, &art.orb.glyph},
+		{s.label.visual, &art.label.body},
+		{s.label.words[0], &art.label.words[0]}, {s.label.words[1], &art.label.words[1]}, {s.label.words[2], &art.label.words[2]},
 	}
-	if s.energy != nil {
-		contents = append(contents, sceneContent{s.energy, &art.orb.active})
+	if s.orb.energy != nil {
+		contents = append(contents, sceneContent{s.orb.energy, &art.orb.active})
 	}
 	var uploaded []comRef
 	for _, c := range contents {
@@ -179,17 +172,17 @@ func (s *presenceScene) setCluster(art clusterArt, x, y int32) error {
 	s.surfaces = uploaded
 	errs := []error{
 		dcTranslate(s.cluster, float32(x), float32(y)),
-		dcTranslate(s.orbHolder, float32(art.orbAt.X), float32(art.orbAt.Y)),
-		dcTranslate(s.labelHolder, float32(art.labelAt.X), float32(art.labelAt.Y)),
+		dcTranslate(s.orb.holder, float32(art.orbAt.X), float32(art.orbAt.Y)),
+		dcTranslate(s.label.holder, float32(art.labelAt.X), float32(art.labelAt.Y)),
 	}
 	if dcompAnimates {
 		errs = append(errs,
-			setFloat(s.orbScale, animSlotScaleCentreX, art.orbCentre.X),
-			setFloat(s.orbScale, animSlotScaleCentreY, art.orbCentre.Y),
-			setFloat(s.orbTurn, animSlotRotateCentreX, art.orbCentre.X),
-			setFloat(s.orbTurn, animSlotRotateCentreY, art.orbCentre.Y),
-			setFloat(s.labelScale, animSlotScaleCentreX, art.labelCentre.X),
-			setFloat(s.labelScale, animSlotScaleCentreY, art.labelCentre.Y))
+			setFloat(s.orb.scale, animSlotScaleCentreX, art.orbCentre.X),
+			setFloat(s.orb.scale, animSlotScaleCentreY, art.orbCentre.Y),
+			setFloat(s.orb.turn, animSlotRotateCentreX, art.orbCentre.X),
+			setFloat(s.orb.turn, animSlotRotateCentreY, art.orbCentre.Y),
+			setFloat(s.label.scale, animSlotScaleCentreX, art.labelCentre.X),
+			setFloat(s.label.scale, animSlotScaleCentreY, art.labelCentre.Y))
 	}
 	return errors.Join(errs...)
 }
@@ -201,20 +194,17 @@ func (s *presenceScene) dropSurfaces() {
 	s.surfaces = nil
 }
 
-// enter shows the cluster from opacity from: from nothing the orb drops
-// in and grows on a spring and the label pops in after it; with Windows'
-// animations off everything is simply there.
 func (s *presenceScene) enter(from float64, reduced bool, scale float64) error {
 	if !dcompAnimates {
 		return nil
 	}
 	if reduced {
-		errs := []error{setFloat(s.rootFx, animSlotGroupOpacity, 1), setFloat(s.labelFx, animSlotGroupOpacity, 1),
+		errs := []error{setFloat(s.rootFx, animSlotGroupOpacity, 1), setFloat(s.label.fx, animSlotGroupOpacity, 1),
 			setFloat(s.cluster, animSlotVisualOffsetY, 0)}
-		for _, t := range []comRef{s.orbScale, s.labelScale} {
+		for _, t := range []comRef{s.orb.scale, s.label.scale} {
 			errs = append(errs, setFloat(t, animSlotScaleX, 1), setFloat(t, animSlotScaleY, 1))
 		}
-		for _, g := range s.wordFx {
+		for _, g := range s.label.wordFx {
 			errs = append(errs, setFloat(g, animSlotGroupOpacity, 1))
 		}
 		return errors.Join(errs...)
@@ -227,32 +217,29 @@ func (s *presenceScene) enter(from float64, reduced bool, scale float64) error {
 	}
 	for _, slot := range []uintptr{animSlotScaleX, animSlotScaleY} {
 		errs = append(errs,
-			s.spring(s.orbScale, slot, 0, orbFrom, 1, clusterEnter),
-			s.spring(s.labelScale, slot, labelDelay, labelPopFrom, 1, labelPop))
+			s.spring(s.orb.scale, slot, 0, orbFrom, 1, clusterEnter),
+			s.spring(s.label.scale, slot, labelDelay, labelPopFrom, 1, labelPop))
 	}
-	errs = append(errs, s.animate(s.labelFx, animSlotGroupOpacity, func(an comRef) error {
+	errs = append(errs, s.animate(s.label.fx, animSlotGroupOpacity, func(an comRef) error {
 		return errors.Join(animCubic(an, 0, 0, 0, 0, 0), addSmoothstep(an, labelDelay.Seconds(), 0, 1, presenceFadeIn.Seconds()),
 			animEnd(an, (labelDelay+presenceFadeIn).Seconds(), 1))
 	}), s.turn(), s.shimmer())
 	return errors.Join(errs...)
 }
 
-// popLabel springs the label back to size after it changed width.
 func (s *presenceScene) popLabel() error {
 	if !dcompAnimates {
 		return nil
 	}
-	return errors.Join(s.spring(s.labelScale, animSlotScaleX, 0, labelResizeFrom, 1, labelPop),
-		s.spring(s.labelScale, animSlotScaleY, 0, labelResizeFrom, 1, labelPop))
+	return errors.Join(s.spring(s.label.scale, animSlotScaleX, 0, labelResizeFrom, 1, labelPop),
+		s.spring(s.label.scale, animSlotScaleY, 0, labelResizeFrom, 1, labelPop))
 }
 
-// energize brings the orb's working fill in from opacity from, holds it,
-// and lets it fade back to the resting fill.
 func (s *presenceScene) energize(from float64) error {
 	if !dcompAnimates {
 		return nil
 	}
-	return s.animate(s.energyFx, animSlotGroupOpacity, func(an comRef) error {
+	return s.animate(s.orb.energyFx, animSlotGroupOpacity, func(an comRef) error {
 		rise := max(orbEnergyRise.Seconds()*(1-from), 1e-3)
 		hold, fall := orbEnergyHold.Seconds(), orbEnergyFall.Seconds()
 		return errors.Join(addSmoothstep(an, 0, from, 1, rise),
@@ -262,8 +249,6 @@ func (s *presenceScene) energize(from float64) error {
 	})
 }
 
-// leave collapses the label to a dot, then the orb, and fades the cluster
-// out from opacity from.
 func (s *presenceScene) leave(from float64) error {
 	if !dcompAnimates {
 		return nil
@@ -271,10 +256,10 @@ func (s *presenceScene) leave(from float64) error {
 	var errs []error
 	for _, slot := range []uintptr{animSlotScaleX, animSlotScaleY} {
 		errs = append(errs,
-			s.easeIn(s.labelScale, slot, 1, labelDotScale, labelCollapse),
-			s.easeIn(s.orbScale, slot, 1, orbDotScale, orbCollapse))
+			s.easeIn(s.label.scale, slot, 1, labelDotScale, labelCollapse),
+			s.easeIn(s.orb.scale, slot, 1, orbDotScale, orbCollapse))
 	}
-	errs = append(errs, s.easeIn(s.labelFx, animSlotGroupOpacity, 1, 0, labelCollapse),
+	errs = append(errs, s.easeIn(s.label.fx, animSlotGroupOpacity, 1, 0, labelCollapse),
 		s.animate(s.rootFx, animSlotGroupOpacity, func(an comRef) error {
 			hold, fade := presenceFadeHold.Seconds(), (presenceFadeOut - presenceFadeHold).Seconds()
 			return errors.Join(animCubic(an, 0, from, 0, 0, 0), addSmoothstep(an, hold, from, 0, fade), animEnd(an, hold+fade, 0))
@@ -283,17 +268,15 @@ func (s *presenceScene) leave(from float64) error {
 }
 
 func (s *presenceScene) turn() error {
-	return s.animate(s.orbTurn, animSlotRotateAngle, func(an comRef) error {
+	return s.animate(s.orb.turn, animSlotRotateAngle, func(an comRef) error {
 		d := orbTurn.Seconds()
 		return errors.Join(animCubic(an, 0, 0, 360/d, 0, 0), animRepeat(an, d, d))
 	})
 }
 
-// shimmer dips each status copy in turn, left to right, then rests, for
-// as long as the cluster shows.
 func (s *presenceScene) shimmer() error {
 	var errs []error
-	for i, g := range s.wordFx {
+	for i, g := range s.label.wordFx {
 		errs = append(errs, s.animate(g, animSlotGroupOpacity, func(an comRef) error {
 			at, half, loop := (time.Duration(i) * shimmerStagger).Seconds(), shimmerDip.Seconds()/2, shimmerLoop.Seconds()
 			k := (shimmerDipTo - 1) / half
@@ -321,8 +304,6 @@ func (s *presenceScene) easeIn(o comRef, slot uintptr, a, b float64, d time.Dura
 	})
 }
 
-// spring goes from a to b after delay over d like a lightly damped
-// spring: fast out, past b by springOvershoot of the way, then settling.
 func (s *presenceScene) spring(o comRef, slot uintptr, delay time.Duration, a, b float64, d time.Duration) error {
 	return s.animate(o, slot, func(an comRef) error {
 		at, t := delay.Seconds(), d.Seconds()
@@ -337,7 +318,6 @@ func (s *presenceScene) spring(o comRef, slot uintptr, delay time.Duration, a, b
 	})
 }
 
-// hold keeps v until until; nothing when until is the start.
 func hold(an comRef, until, v float64) error {
 	if until <= 0 {
 		return nil

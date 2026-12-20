@@ -1,20 +1,5 @@
 package win
 
-// The Agent Cursor's contact sheets: the cursor is excluded from screen
-// capture, so its look is checked by rendering frames with the view's own
-// code (the sprites, the name tag and GDI's text, the effects, the
-// model's moves) into PNG files, with no window created. Opt-in, never
-// part of the default run:
-//
-//	WINUSE_CURSOR_SHEET=<dir> go test ./internal/win/ -run 'TestAgentCursor(ContactSheet|MorphStrip|DragStrip)' -v -count=1
-//
-// It writes cursor-sheet.png, labels.png, cursor-arrow-large.png,
-// cursor-morph-strip.png and cursor-drag-strip.png into <dir>. With
-// WINUSE_CURSOR_SHEET_CALC set to the Calculator GIF the README once had
-// (.scratch/cursor-look/winuse-calculator-before.gif) it also writes
-// <dir>/winuse-calculator.gif, clicked 7 + 2 = by the cursor driven by the
-// real model.
-
 import (
 	"fmt"
 	"image"
@@ -29,8 +14,6 @@ import (
 	"time"
 )
 
-// sheetWin is a cursorWin on a memory DC alone: the sprites, the tag's
-// GDI text and the composition run as on screen, minus the window.
 func sheetWin(t *testing.T, accent color.RGBA) *cursorWin {
 	t.Helper()
 	dc, _, _ := procCreateCompatibleDC.Call(0)
@@ -51,9 +34,6 @@ func sheetWin(t *testing.T, accent color.RGBA) *cursorWin {
 	return w
 }
 
-// frame renders one frame of the cursor window: look with its tag, the
-// arrow sized size and rounded round of the way into the dot. It returns
-// the window's pixels and where the tip sits in them.
 func (w *cursorWin) frame(look cursorLook, size, round float64) (*surface, fpoint) {
 	return w.frameOf(look, spriteFor(size, round))
 }
@@ -73,8 +53,6 @@ func (w *cursorWin) lookAt(tip fpoint, name string, work Rect, scale float64) cu
 	return (&cursorUI{view: w}).lookFor(tip, name, work, scale)
 }
 
-// paintFrame puts a model frame on img as the windows show it: the
-// effects window (the ring, the cursor in flight) under the arrow window.
 func paintFrame(img *image.RGBA, w *cursorWin, look cursorLook, f cursorFrame) {
 	if !f.Cursor {
 		return
@@ -92,7 +70,7 @@ func paintFrame(img *image.RGBA, w *cursorWin, look cursorLook, f cursorFrame) {
 		paste(img, fx, int(r.Left), int(r.Top))
 	}
 	k := spriteFor(f.Size, f.Round)
-	k.bare = f.Needle > 0
+	k.tagOnly = f.Needle > 0
 	s, at := w.frameOf(look, k)
 	for i := range s.pix {
 		s.pix[i] = dimPixel(s.pix[i], f.Opacity)
@@ -150,7 +128,7 @@ var (
 func sheetDir(t *testing.T) string {
 	dir := os.Getenv("WINUSE_CURSOR_SHEET")
 	if dir == "" {
-		t.Skip("contact sheets: set WINUSE_CURSOR_SHEET=<dir> to render the Agent Cursor to PNG")
+		t.Skip("contact sheets: set WINUSE_CURSOR_SHEET=<dir> to render the Agent Cursor to PNG, and WINUSE_CURSOR_SHEET_CALC=<the README's old Calculator GIF> to re-record it")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -255,10 +233,6 @@ func TestAgentCursorContactSheet(t *testing.T) {
 	}
 }
 
-// renderStrip plays a model through frames and writes them to path: a
-// panel with the whole move (the cursor every frame in flight and at rest
-// at the end, a dot every frame), then one card per frame at 200 %, each
-// with its time, the rounding and the needle.
 func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Rect) {
 	const W, panelH, cardW, cardH, perRow = 1600, 520, 104, 128, 15
 	rows := (len(frames) + perRow - 1) / perRow
@@ -301,8 +275,6 @@ func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Re
 	writePNG(t, path, img)
 }
 
-// TestAgentCursorMorphStrip renders a long flight and the click at its
-// end frame by frame into <dir>/cursor-morph-strip.png.
 func TestAgentCursorMorphStrip(t *testing.T) {
 	dir := sheetDir(t)
 	m := cursorModel{idle: time.Hour}
@@ -325,8 +297,6 @@ func TestAgentCursorMorphStrip(t *testing.T) {
 		frames, target)
 }
 
-// TestAgentCursorDragStrip renders a drag frame by frame into
-// <dir>/cursor-drag-strip.png.
 func TestAgentCursorDragStrip(t *testing.T) {
 	dir := sheetDir(t)
 	m := cursorModel{idle: time.Hour}
@@ -357,11 +327,6 @@ func writePNG(t *testing.T, path string, img image.Image) {
 	t.Logf("wrote %s", path)
 }
 
-// renderCalculatorGIF re-records the README's Calculator demo with the
-// cursor: the original GIF's frames give the Calculator (the old cursor
-// removed by a per-pixel median of three frames where it stood in
-// different places) and its display after each click; the model drives
-// the cursor exactly as the helper's Travel and Click do.
 func renderCalculatorGIF(t *testing.T, src, dst string) {
 	f, err := os.Open(src)
 	if err != nil {
@@ -495,9 +460,6 @@ func writeGIF(t *testing.T, path string, frames []*image.RGBA, step time.Duratio
 	t.Logf("wrote %s (%d frames)", path, len(frames))
 }
 
-// BenchmarkCursorFrame measures the UI thread's drawing per frame (no
-// UpdateLayeredWindow): a landing arrow (sprites kept), a new tag, a
-// landing's frames with no sprite kept, and the effects window.
 func BenchmarkCursorFrame(b *testing.B) {
 	t := &testing.T{}
 	w := sheetWin(t, cursorAccent)
