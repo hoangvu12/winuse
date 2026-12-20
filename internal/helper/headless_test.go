@@ -839,7 +839,8 @@ func TestBatchHeadedInjectsOnlyWhereTheFlagExists(t *testing.T) {
 }
 
 func TestCaptureHidesTheAgentCursor(t *testing.T) {
-	// Cursor only: wrapped and hidden during the capture.
+	// Cursor only: the screen region method, which copies whatever is on
+	// top, is wrapped and hides the cursor; a Window-only method is not.
 	cur := &cursorSpy{share: func(string) {}}
 	var hiddenAtTake bool
 	method := captureFunc(func(hwnd uint64) (shot.Frame, error) {
@@ -847,10 +848,13 @@ func TestCaptureHidesTheAgentCursor(t *testing.T) {
 		return shot.Frame{}, nil
 	})
 	methods := captureMethodsHiding(nil, cur, method)
-	if _, wrapped := methods[0].(hiddenDuringCapture); !wrapped {
-		t.Fatal("with a cursor wired, every method must be wrapped")
+	if _, wrapped := methods[0].(hiddenDuringCapture); wrapped {
+		t.Error("a method that sees the Window alone needs no hiding")
 	}
-	if _, err := methods[0].CaptureWindow(101); err != nil {
+	if _, wrapped := methods[1].(hiddenDuringCapture); !wrapped {
+		t.Fatal("with a cursor wired, the screen region method must be wrapped")
+	}
+	if _, err := (hiddenDuringCapture{cursor: cur, method: method}).CaptureWindow(101); err != nil {
 		t.Fatal(err)
 	}
 	if !hiddenAtTake || cur.isHidden() {

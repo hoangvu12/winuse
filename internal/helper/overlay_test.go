@@ -312,12 +312,14 @@ func TestCaptureMethodsWithoutOverlayArePlain(t *testing.T) {
 	if _, wrapped := methods[1].(hiddenDuringCapture); wrapped {
 		t.Error("without an overlay the methods must not be wrapped")
 	}
-	// With one wired, every method is bracketed.
+	// With one wired, only the screen region method, which copies what is
+	// on top, is bracketed; PrintWindow sees the Window alone.
 	methods = captureMethods(&overlaySpy{})
-	for i, m := range methods {
-		if _, wrapped := m.(hiddenDuringCapture); !wrapped {
-			t.Errorf("method %d is not wrapped in the capture bracket", i)
-		}
+	if _, wrapped := methods[0].(hiddenDuringCapture); !wrapped || methods[0].Name() != "screen region" {
+		t.Errorf("the screen region method is not wrapped in the capture bracket: %v", methods[0].Name())
+	}
+	if _, wrapped := methods[1].(hiddenDuringCapture); wrapped {
+		t.Error("PrintWindow sees the Window alone and needs no bracket")
 	}
 }
 

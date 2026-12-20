@@ -157,7 +157,7 @@ func presencePills(t *testing.T, text *pillText) image.Image {
 
 func cursorHalo(t *testing.T) image.Image {
 	scales := []float64{1, 1.5, 2}
-	const cell = 220
+	const cell = 280
 	img := image.NewRGBA(image.Rect(0, 0, cell*len(scales)*2, cell*2))
 	accents := []color.RGBA{cursorAccent, CursorPalette[0]}
 	names := []string{"", "claude"}
