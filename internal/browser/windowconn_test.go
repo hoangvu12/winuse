@@ -251,8 +251,8 @@ func TestOneBrowserRestartsWhileTheOtherStaysConnected(t *testing.T) {
 	if c, err := m.WindowConnection(ctx, "chrome", 500); err != nil || c != mine || !mine.Client.Alive() {
 		t.Errorf("the user's Chrome = %+v, %v", c, err)
 	}
-	if pages, err := mine.Pages(ctx); err != nil || len(pages) != 1 || pages[0].TargetID != "U1" {
-		t.Errorf("the user's Chrome's Tabs = %+v, %v", pages, err)
+	if tabs, err := mine.Tabs(ctx); err != nil || len(tabs) != 1 || tabs[0].TargetID != "U1" {
+		t.Errorf("the user's Chrome's Tabs = %+v, %v", tabs, err)
 	}
 	if n := ext.Reloads(); n != 0 {
 		t.Errorf("the extension reloaded %d times", n)

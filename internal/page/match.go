@@ -51,7 +51,7 @@ type Tab struct {
 	Active *bool
 	// Internal marks a Tab that shows a browser page (chrome://newtab/,
 	// edge://settings/): winuse maps, lists, switches, closes and navigates
-	// it, but never reads or acts inside it (IsTabTarget).
+	// it, but never reads or acts inside it (browser.IsTabTarget).
 	Internal bool
 	// Owner is the Agent ID that holds the Tab through the extension
 	// (ADR 0026), OwnerName its name, and Mark "handover" while it is the

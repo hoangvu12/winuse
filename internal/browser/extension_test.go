@@ -129,7 +129,7 @@ func TestDiscoverPrefersTheExtensionConnectedToThePinnedBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "ok chrome connected: your running browser through the winuse extension, 2 tabs\n" {
+	if out != "ok chrome connected: your running browser through the winuse extension, 3 tabs\n" {
 		t.Errorf("status = %q", out)
 	}
 	c, err := m.Connection(context.Background(), "chrome")

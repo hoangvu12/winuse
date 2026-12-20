@@ -51,7 +51,7 @@ func (m *Manager) status(ctx context.Context, name string) (*Connection, string,
 	if err != nil {
 		return nil, "", err
 	}
-	pages, err := c.Pages(ctx)
+	tabs, err := c.Tabs(ctx)
 	if err != nil {
 		if p, ok := AsProblem(err, c.Browser); ok {
 			return nil, "", p // the user turned the extension off
@@ -61,7 +61,7 @@ func (m *Manager) status(ctx context.Context, name string) (*Connection, string,
 		}
 		return nil, "", &Problem{Kind: Unreachable, Browser: c.Browser, Port: c.Port, Detail: err.Error()}
 	}
-	out := fmt.Sprintf("ok %s connected: %s, %d %s\n", c.Browser, c.Mode.Describe(), len(pages), plural(len(pages), "tab", "tabs"))
+	out := fmt.Sprintf("ok %s connected: %s, %d %s\n", c.Browser, c.Mode.Describe(), len(tabs), plural(len(tabs), "tab", "tabs"))
 	if c.Mode == ModeToggle && len(m.sys.liveBridges(c.Browser)) == 0 {
 		out += fmt.Sprintf("note: the winuse extension is the preferred route to %s and is not loaded there; run winuse browser ext install %s --load\n", DisplayName(c.Browser), c.Browser)
 	}
