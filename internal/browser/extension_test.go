@@ -630,6 +630,14 @@ func TestAsProblem(t *testing.T) {
 	if !ok || p.Kind != ExtPaused || p.Browser != "edge" {
 		t.Errorf("paused = %+v", p)
 	}
+	p, ok = AsProblem(&cdp.Error{Method: "Input.dispatchMouseEvent", Code: bridge.CodeOwned, Message: "codex is working in this tab", Data: "codex"}, "chrome")
+	if !ok || p.Sentence() != "another agent (codex) is working in this Chrome tab, so winuse did not act in it" {
+		t.Errorf("owned = %+v", p)
+	}
+	p, ok = AsProblem(&cdp.Error{Method: "Page.captureScreenshot", Code: bridge.CodeShotPolicy, Message: "screenshots are disabled"}, "edge")
+	if !ok || p.Kind != ExtShotPolicy || p.Detail != "screenshots are disabled" {
+		t.Errorf("screenshot policy = %+v", p)
+	}
 	if _, ok := AsProblem(&cdp.Error{Method: "Page.bringToFront", Code: bridge.CodeForeground, Message: "x"}, ""); ok {
 		t.Error("a foreground refusal is a programming error, not a user Problem")
 	}

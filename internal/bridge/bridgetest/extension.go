@@ -140,6 +140,8 @@ type Extension struct {
 	// Without it, an extension with a Dir does that itself (Reload), and
 	// one without a Dir answers and stays as it is.
 	OnReload func()
+	// Keepalive is the host's HostConfig.Keepalive.
+	Keepalive time.Duration
 
 	t        testing.TB
 	dir      string // the bridges directory
@@ -169,7 +171,20 @@ type Extension struct {
 	holds     []string             // every hold and release, as "hold <id>" or "release <id>"
 	minimized map[int]bool         // popup windows the guard minimized
 	acting    map[int]actingWindow // background.js's actingIn: the last hold per window
+	pongs     []int                // the host's answers to Ping
 	agents
+}
+
+// Ping is the extension's heartbeat to the host.
+func (e *Extension) Ping(n int) {
+	e.send(map[string]int{"ping": n})
+}
+
+// Pongs lists the host's answers to Ping.
+func (e *Extension) Pongs() []int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]int(nil), e.pongs...)
 }
 
 // actingWindow is a hold's window and tab, and when it was sent.
@@ -330,6 +345,8 @@ func Start(t testing.TB, dir string, e *Extension) *Extension {
 		PID:     4100,
 		Browser: func() (int, string) { return e.BrowserPID, e.BrowserExe },
 		Listen:  func() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") },
+
+		Keepalive: e.Keepalive,
 	}
 	go func() {
 		err := bridge.ServeHost(cfg, stdinR, stdoutW)
@@ -610,8 +627,15 @@ func (e *Extension) readLoop() {
 			Chunk *string         `json:"chunk"`
 			Last  bool            `json:"last"`
 			Close bool            `json:"close"`
+			Pong  *int            `json:"pong"`
 		}
 		if json.Unmarshal(b, &env) != nil {
+			continue
+		}
+		if env.Pong != nil {
+			e.mu.Lock()
+			e.pongs = append(e.pongs, *env.Pong)
+			e.mu.Unlock()
 			continue
 		}
 		if env.Close {
