@@ -27,9 +27,8 @@ default:
   Connection ("Browser Windows", `winuse skill browser`).
 
 Every other Action is Headed and runs only with `--headed`: winuse brings
-the Window to the foreground, uses the real pointer and keyboard, and
-frames the Window with a banner saying winuse is in control and Esc stops
-it. That covers a point that names no usable Element, `--count 2|3` and
+the Window to the foreground and uses the real pointer and keyboard, with
+the pointer hidden while it acts and shown again afterwards. That covers a point that names no usable Element, `--count 2|3` and
 `--button right|middle` outside a Chromium or Electron Window (there they
 go as window messages), `drag`, `hover`, `maximize-window`, Raise, and keys
 and text no Headless route reaches. Without `--headed` these are refused
@@ -43,10 +42,14 @@ Esc: ask before retrying), and then gives back their foreground and pointer,
 unless it left a menu or dialog open, which a `Note:` names. After a right
 click it waits up to 2.5 s for a late context menu (Explorer's) first.
 
-The user sees each Headless Action through the Agent Cursor, a second cursor
-that glides to the Element with a label such as `click "Save"` and presses
-on a click. It sits just above its Window, leaves the user's pointer alone,
-never appears in your screenshots, and needs nothing from you.
+The user sees every Action, Headless or Headed, through the Agent Cursor, a
+second cursor that glides to the Element with a label such as
+`click "Save"` and presses on a click, and through a soft glow around the
+screen's edges with a pill at the top saying who is using the computer and
+that Esc stops it. The cursor is on top while it acts, then rests just
+above its Window; the glow and pill stay for a few seconds after the last
+Action, so a run of commands shows as one, and Esc dismisses them. None of
+it appears in your screenshots, and it needs nothing from you.
 
 A Headless click uses the Element's first pattern among Invoke, Toggle,
 Select and Expand/Collapse, else its default action. Toggle, Select,

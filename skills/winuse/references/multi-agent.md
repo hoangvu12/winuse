@@ -25,7 +25,8 @@ agent. If that comes on every command, your identity is changing; set one
 Agents in Windows of different Apps run at the same time. Windows sharing
 a UI thread (all of one Chrome's or Explorer's Windows) take turns, as do
 two agents in one Window; Page Actions in two browser Windows run at once.
-A Headed Action holds the whole desktop, and its banner names the agent. A
+A Headed Action holds the whole desktop. The pill at the top of the screen
+names every agent that acted in the last few seconds. A
 command that has waited about 12 seconds, or most of its budget, is
 refused with nothing sent and names the holder, such as
 `agent reviewer is using window 101`. Retry later or work in another
