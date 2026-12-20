@@ -12,6 +12,7 @@ package helper
 import (
 	"context"
 	"encoding/json"
+	"image/color"
 	"slices"
 	"sync"
 	"testing"
@@ -215,7 +216,10 @@ type bannerSpy struct {
 	agents []string
 }
 
-func (b *bannerSpy) SetAgent(label string) error { b.agents = append(b.agents, label); return nil }
+func (b *bannerSpy) SetAgent(label string, _ color.RGBA) error {
+	b.agents = append(b.agents, label)
+	return nil
+}
 
 func TestDesktopLaneNamesItsAgentOnTheBanner(t *testing.T) {
 	banner := &bannerSpy{}

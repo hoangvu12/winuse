@@ -3,10 +3,7 @@ package win
 // The insertion caret (multi-agent ticket 11, from desktop-parity 21):
 // after a Headless write into a text field, the Agent Cursor draws a short
 // bar in the Agent's colour where the field's caret now is, for a moment,
-// then fades it. It is the cursor's fourth window beside the arrow, the
-// trail and the outline: placed above the same Window, hidden from
-// winuse's own captures with the rest (HideWhile), and never activated.
-// The timing and the bar are pure; the drawing is in cursor_view.go.
+// then fades it. The timing and the bar are pure; the drawing is in cursor_view.go.
 
 import (
 	"math"
@@ -53,7 +50,6 @@ func (m *cursorModel) startCaret(now time.Time, bar Rect) {
 	if bar.Width() <= 0 || bar.Height() <= 0 {
 		return
 	}
-	m.quiet(now)
 	m.caret, m.caretBar, m.caretStart = true, bar, now
 	m.lastActive = now
 }
@@ -74,8 +70,11 @@ func (u *cursorUI) caret(anchor uint64, x, top, bottom int32) {
 		return
 	}
 	now := u.now()
+	if !u.attach(anchor) {
+		return
+	}
 	_, dpi := u.view.monitorAt(fpoint{X: float64(x), Y: float64(top)})
 	u.model.startCaret(now, caretBar(x, top, bottom, cursorScale(dpi)))
-	u.raiseTop(anchor, now)
+	u.view.raise(anchor)
 	u.render(now)
 }

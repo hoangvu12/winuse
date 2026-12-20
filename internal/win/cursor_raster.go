@@ -7,20 +7,14 @@ package win
 // compositing, the text blend and the shapes are tested offline; the
 // window side points a surface at its DIB section's bits.
 //
-// The trail is trycua/cua's at ecaf10b (MIT; see
-// third_party/cua/LICENSE): effects.rs (the trail, the lifted colour).
-//
 // Ported from vercel-labs/agent-desktop at HEAD 9eb9b29 (Apache-2.0; see
 // third_party/agent-desktop/LICENSE), modified:
-//   - crates/windows/src/system/cursor_overlay/rounded.rs: the highlight
-//     and the soft shadows (shadow_strength);
+//   - crates/windows/src/system/cursor_overlay/rounded.rs: the soft
+//     shadows (shadow_strength);
 //   - crates/windows/src/system/cursor_overlay/fade.rs: dimming a
 //     premultiplied pixel;
 //   - crates/windows/src/system/cursor_overlay/text.rs: GDI draws only
 //     the text, onto the tag;
-//   - crates/macos/src/system/cursor_overlay/cursor_overlay_chrome_bridge.m:
-//     the highlight's tint and glow, and its pop (ADHighlightShow: the
-//     highlight's layer scaled about its centre).
 // Our shapes are signed-distance functions antialiased by a one-pixel
 // ramp at the edge (coverage = ½ − distance, clamped) rather than their
 // supersampling.
@@ -51,10 +45,6 @@ var (
 	// cursorInkColor is dark text: a near-black, for light Agent colours.
 	cursorInkColor = color.RGBA{R: 0x16, G: 0x18, B: 0x1D, A: 0xFF}
 )
-
-// cursorEffectLift lifts the accent toward white for the effects (the
-// trail), as cua's effects.rs does.
-const cursorEffectLift = 0.45
 
 // pillTextColor is the text on a tag filled with accent: white or
 // near-black, whichever contrasts more with it (WCAG relative luminance),
@@ -244,120 +234,98 @@ func roundRectSD(left, top, right, bottom, rad, x, y float64) float64 {
 	return outside + inside - rad
 }
 
-// arrowSuper is how much finer than the screen the arrow's master image
-// is drawn: each sprite averages arrowSuper² samples of it per pixel.
-const arrowSuper = 2
-
-// arrowMaster is the upright arrow drawn exactly once per look, finer
-// than the screen; every sprite — turned, pressed or neither — is sampled
-// from it, so a frame never re-rasterizes the shape.
-type arrowMaster struct {
-	n   int     // the image's side
-	c   float64 // the tip's coordinate on both axes (a pixel corner)
-	pix []uint32
+type cursorShape struct {
+	pts   []fpoint
+	r     float64
+	round float64
 }
 
-func newArrowMaster(scale float64, fill color.RGBA) arrowMaster {
-	hs := scale * arrowSuper
-	r := arrowReach(hs)
-	m := arrowMaster{n: int(2*r) + 1, c: float64(r)}
-	m.pix = make([]uint32, m.n*m.n)
-	pts := arrowPoints(hs)
-	for i := range pts {
-		pts[i].X += m.c
-		pts[i].Y += m.c
+func newCursorShape(scale, size, round float64) cursorShape {
+	if size <= 0 || math.IsNaN(size) {
+		size = 1
 	}
-	rim, off, blur := cursorArrowRim*hs, cursorArrowShadowOff*hs, cursorArrowShadowBlur*hs
-	halo := cursorArrowHaloReach * hs
-	haloColor := mixColor(fill, cursorRimColor, cursorArrowHaloLift)
-	far := rim + math.Max(blur+off, halo) + 1
-	for y := 0; y < m.n; y++ {
+	return cursorShape{pts: arrowPoints(scale * size), r: cursorDotRadius * scale, round: clamp01(round)}
+}
+
+func (c cursorShape) sd(x, y float64) float64 {
+	if c.round >= 1 {
+		return math.Hypot(x, y) - c.r
+	}
+	a := polygonSD(c.pts, x, y)
+	if c.round <= 0 {
+		return a
+	}
+	return a*(1-c.round) + (math.Hypot(x, y)-c.r)*c.round
+}
+
+func needleSD(dir fpoint, length, head, tail, x, y float64) float64 {
+	span := math.Max(length-head-tail, 0)
+	dx, dy := -dir.X*span, -dir.Y*span
+	t := 0.0
+	if l2 := dx*dx + dy*dy; l2 > 0 {
+		t = clamp01((x*dx + y*dy) / l2)
+	}
+	return math.Hypot(x-t*dx, y-t*dy) - (head + (tail-head)*t)
+}
+
+func (s *surface) paintInk(box Rect, scale, op float64, sd func(x, y float64) float64) {
+	rim, blur := cursorArrowRim*scale, cursorArrowShadowBlur*scale
+	ox, oy := cursorArrowShadowX*scale, cursorArrowShadowY*scale
+	x0, y0, x1, y1 := s.clipBox(box)
+	for y := y0; y < y1; y++ {
 		cy := float64(y) + 0.5
-		for x := 0; x < m.n; x++ {
+		for x := x0; x < x1; x++ {
 			cx := float64(x) + 0.5
-			sd := polygonSD(pts, cx, cy)
-			if sd > far {
-				continue
-			}
 			var p uint32
-			if v := 1 - clamp01((sd-rim)/halo); v > 0 {
-				p = premultiply(haloColor, cursorArrowHaloOp*v*v)
+			if v := shadowStrength(sd(cx-ox, cy-oy)-rim, blur); v > 0 {
+				p = premultiply(cursorShadowColor, cursorArrowShadowOp*v)
 			}
-			if v := shadowStrength(polygonSD(pts, cx, cy-off)-rim, blur); v > 0 {
-				p = over(p, premultiply(cursorShadowColor, cursorArrowShadowOp*v))
-			}
-			if cov := clamp01(0.5 - (sd - rim)); cov > 0 {
+			d := sd(cx, cy)
+			if cov := clamp01(0.5 - (d - rim)); cov > 0 {
 				p = over(p, premultiply(cursorRimColor, cov))
 			}
-			if cov := clamp01(0.5 - sd); cov > 0 {
-				p = over(p, premultiply(fill, cov))
+			if cov := clamp01(0.5 - d); cov > 0 {
+				p = over(p, premultiply(cursorArrowFill, cov))
 			}
-			m.pix[y*m.n+x] = p
+			if p == 0 {
+				continue
+			}
+			if op < 1 {
+				p = dimPixel(p, op)
+			}
+			i := y*s.w + x
+			s.pix[i] = over(s.pix[i], p)
 		}
 	}
-	return m
 }
 
-// sample is the master's premultiplied pixel at (x, y), bilinearly, as
-// four float channels (b, g, r, a); transparent outside it.
-func (m *arrowMaster) sample(x, y float64) (b, g, r, a float64) {
-	x -= 0.5
-	y -= 0.5
-	fx, fy := math.Floor(x), math.Floor(y)
-	tx, ty := x-fx, y-fy
-	ix, iy := int(fx), int(fy)
-	at := func(i, j int) uint32 {
-		if i < 0 || j < 0 || i >= m.n || j >= m.n {
-			return 0
-		}
-		return m.pix[j*m.n+i]
-	}
-	w := [4]float64{(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty}
-	for k, p := range [4]uint32{at(ix, iy), at(ix+1, iy), at(ix, iy+1), at(ix+1, iy+1)} {
-		if p == 0 {
-			continue
-		}
-		b += w[k] * float64(p&0xFF)
-		g += w[k] * float64(p>>8&0xFF)
-		r += w[k] * float64(p>>16&0xFF)
-		a += w[k] * float64(p>>24)
-	}
-	return b, g, r, a
+func (s *surface) drawCursorShape(sh cursorShape, tip fpoint, scale, op float64, box Rect) {
+	s.paintInk(box, scale, op, func(x, y float64) float64 { return sh.sd(x-tip.X, y-tip.Y) })
 }
 
-// drawArrowSprite draws the arrow from m into s with its tip at tip,
-// turned by angle (radians, clockwise) and scaled by press about the tip,
-// over what is there, inside box only: each pixel averages arrowSuper²
-// samples of the master.
-func (s *surface) drawArrowSprite(m *arrowMaster, tip fpoint, angle, press float64, box Rect) {
-	if press <= 0 || math.IsNaN(press) {
-		press = 1
+func (s *surface) drawFlight(f cursorFrame, tip fpoint, scale float64, box Rect) {
+	sh := newCursorShape(scale, f.Size, f.Round)
+	head, tail := f.NeedleWidth/2, cursorNeedleTail*scale
+	s.paintInk(box, scale, f.Opacity, func(x, y float64) float64 {
+		x, y = x-tip.X, y-tip.Y
+		return sh.sd(x, y)*(1-f.Needle) + needleSD(f.Heading, f.NeedleLen, head, tail, x, y)*f.Needle
+	})
+}
+
+func (s *surface) drawRing(at fpoint, radius, width, op float64, c color.RGBA) {
+	g := radius + width + 1
+	box := Rect{
+		Left: int32(math.Floor(at.X - g)), Top: int32(math.Floor(at.Y - g)),
+		Right: int32(math.Ceil(at.X + g)), Bottom: int32(math.Ceil(at.Y + g)),
 	}
-	cos, sin := math.Cos(angle), math.Sin(angle)
-	k := arrowSuper / press
-	const n = arrowSuper
 	x0, y0, x1, y1 := s.clipBox(box)
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
-			var sb, sg, sr, sa float64
-			for j := range n {
-				for i := range n {
-					// The sub-sample, relative to the tip, turned back by angle.
-					vx := float64(x) + (float64(i)+0.5)/n - tip.X
-					vy := float64(y) + (float64(j)+0.5)/n - tip.Y
-					ux, uy := cos*vx+sin*vy, -sin*vx+cos*vy
-					b, g, r, a := m.sample(m.c+ux*k, m.c+uy*k)
-					sb, sg, sr, sa = sb+b, sg+g, sr+r, sa+a
-				}
+			d := math.Abs(math.Hypot(float64(x)+0.5-at.X, float64(y)+0.5-at.Y)-radius) - width/2
+			if cov := clamp01(0.5 - d); cov > 0 {
+				i := y*s.w + x
+				s.pix[i] = over(s.pix[i], premultiply(c, op*cov))
 			}
-			if sa <= 0 {
-				continue
-			}
-			q := 1.0 / (n * n)
-			ch := func(v float64) uint32 { return uint32(min(math.Round(v*q), 255)) }
-			p := ch(sa)<<24 | ch(sr)<<16 | ch(sg)<<8 | ch(sb)
-			i := y*s.w + x
-			s.pix[i] = over(s.pix[i], p)
 		}
 	}
 }
@@ -428,169 +396,3 @@ func (s *surface) putText(r Rect, saved []uint32, c color.RGBA) {
 		}
 	}
 }
-
-// drawTrail draws the comet trail pts (surface coordinates, tail first)
-// in the accent lifted toward white (effects.rs): each piece a round-capped
-// stroke widening from cursorTrailWidthMin to cursorTrailWidthMax toward
-// the head, at opacity cursorTrailAlpha·k². Where pieces overlap the
-// strongest wins, so the joints show no beads; each piece costs only its
-// own box. alpha is the scratch buffer (resized as needed), returned.
-func (s *surface) drawTrail(pts []fpoint, scale float64, accent color.RGBA, alpha []float64) []float64 {
-	if len(pts) < 2 {
-		return alpha
-	}
-	if len(alpha) < len(s.pix) {
-		alpha = make([]float64, len(s.pix))
-	}
-	alpha = alpha[:len(s.pix)]
-	clear(alpha)
-	n := len(pts) - 1
-	for i := range n {
-		a, b := pts[i], pts[i+1]
-		k := float64(i+1) / float64(n)
-		hw := (cursorTrailWidthMin + (cursorTrailWidthMax-cursorTrailWidthMin)*k) * scale / 2
-		op := cursorTrailAlpha * k * k
-		box := Rect{
-			Left: int32(math.Floor(math.Min(a.X, b.X) - hw - 1)), Top: int32(math.Floor(math.Min(a.Y, b.Y) - hw - 1)),
-			Right: int32(math.Ceil(math.Max(a.X, b.X) + hw + 1)), Bottom: int32(math.Ceil(math.Max(a.Y, b.Y) + hw + 1)),
-		}
-		x0, y0, x1, y1 := s.clipBox(box)
-		for y := y0; y < y1; y++ {
-			for x := x0; x < x1; x++ {
-				cov := clamp01(0.5 - (segmentDist(a, b, float64(x)+0.5, float64(y)+0.5) - hw))
-				if v := op * cov; v > alpha[y*s.w+x] {
-					alpha[y*s.w+x] = v
-				}
-			}
-		}
-	}
-	c := mixColor(accent, cursorRimColor, cursorEffectLift)
-	for i, v := range alpha {
-		if v > 0 {
-			s.pix[i] = over(s.pix[i], premultiply(c, v))
-		}
-	}
-	return alpha
-}
-
-// drawOutline draws the highlight around target (surface coordinates),
-// scaled by pop about the element's centre, into the outline window's
-// own, cleared surface: a soft accent glow, a faint accent tint over the
-// element and a rounded accent border padded just outside it. The
-// element's interior — where only the tint lands — is filled with the
-// tint directly, so a large element costs its area once and its
-// perimeter in maths.
-func (s *surface) drawOutline(target Rect, scale, pop float64, accent color.RGBA) {
-	box, skip, px := outlineShape(target, scale, pop, accent)
-	tint := premultiply(accent, cursorHighlightTint)
-	x0, y0, x1, y1 := s.clipBox(box)
-	for y := y0; y < y1; y++ {
-		row := s.pix[y*s.w : y*s.w+s.w]
-		cy := float64(y) + 0.5
-		for x := x0; x < x1; x++ {
-			if inRect(skip, x, y) {
-				row[x] = tint
-				continue
-			}
-			row[x] = px(float64(x)+0.5, cy)
-		}
-	}
-}
-
-// popOutline moves a highlight drawn at pop from to pop to. Only the
-// pixels that can differ are recomputed: those either box reaches,
-// except where both scales' interiors are the tint. Each frame of the pop
-// thus costs a band around the outline as wide as its movement plus the
-// glow, not the element's area.
-func (s *surface) popOutline(target Rect, scale, from, to float64, accent color.RGBA) {
-	if from == to {
-		return
-	}
-	boxA, skipA, _ := outlineShape(target, scale, from, accent)
-	boxB, skipB, px := outlineShape(target, scale, to, accent)
-	x0, y0, x1, y1 := s.clipBox(unionRect(boxA, boxB))
-	for y := y0; y < y1; y++ {
-		row := s.pix[y*s.w : y*s.w+s.w]
-		cy := float64(y) + 0.5
-		for x := x0; x < x1; x++ {
-			if inRect(skipA, x, y) && inRect(skipB, x, y) {
-				continue
-			}
-			row[x] = px(float64(x)+0.5, cy)
-		}
-	}
-}
-
-// inRect reports whether pixel (x, y) lies in r.
-func inRect(r Rect, x, y int) bool {
-	return x >= int(r.Left) && x < int(r.Right) && y >= int(r.Top) && y < int(r.Bottom)
-}
-
-// outlineShape is the highlight around target at pop: the box its pixels
-// can touch, the interior where it is exactly the tint (skip), and the
-// pixel it puts at any point. The pop scales the whole highlight — its
-// padded box about the element's centre, its border, corners and glow —
-// as macOS scales the highlight's layer.
-func outlineShape(target Rect, scale, pop float64, accent color.RGBA) (box, skip Rect, px func(x, y float64) uint32) {
-	if pop <= 0 || math.IsNaN(pop) {
-		pop = 1
-	}
-	pad := cursorHighlightPad * scale
-	rad := cursorHighlightRadius * scale * pop
-	bw := cursorHighlightBorder * scale * pop
-	hw := bw / 2
-	sigma := cursorHighlightGlowBlur / 2 * scale * pop
-	reach := outlineGlowReach(scale) * pop
-	cx, cy := float64(target.Left+target.Right)/2, float64(target.Top+target.Bottom)/2
-	l, t := scaleAbout(float64(target.Left)-pad, cx, pop), scaleAbout(float64(target.Top)-pad, cy, pop)
-	r, b := scaleAbout(float64(target.Right)+pad, cx, pop), scaleAbout(float64(target.Bottom)+pad, cy, pop)
-	ext := reach + 1
-	box = Rect{
-		Left: int32(math.Floor(l - ext)), Top: int32(math.Floor(t - ext)),
-		Right: int32(math.Ceil(r + ext)), Bottom: int32(math.Ceil(b + ext)),
-	}
-	// Farther than max(rad, border + reach) inside the outer edges, the
-	// nearest boundary is a straight edge and the glow has run out: only
-	// the tint remains (one pixel of slack each way).
-	inset := math.Max(rad, bw+reach) + 1
-	skip = Rect{
-		Left: int32(math.Ceil(l + inset)), Top: int32(math.Ceil(t + inset)),
-		Right: int32(math.Floor(r - inset)), Bottom: int32(math.Floor(b - inset)),
-	}
-	if skip.Width() <= 0 || skip.Height() <= 0 {
-		skip = Rect{}
-	}
-	// The border's centre line: the outer edge inset by half the border.
-	cl, ct, cr, cb, crad := l+hw, t+hw, r-hw, b-hw, math.Max(rad-hw, 0)
-	// The border's shadow, a band of width bw blurred by σ, as a function
-	// of the distance to the centre line: tabled every 1/32 px and read
-	// linearly, so a pixel costs no error function (the pop redraws the
-	// band at the frame rate).
-	const perPx = 32
-	glow := make([]float64, int((hw+reach)*perPx)+2)
-	for i := range glow {
-		d := float64(i) / perPx
-		glow[i] = cursorHighlightGlow * (gaussCDF((d+hw)/sigma) - gaussCDF((d-hw)/sigma))
-	}
-	px = func(x, y float64) uint32 {
-		var p uint32
-		d := math.Abs(roundRectSD(cl, ct, cr, cb, crad, x, y)) // to the centre line
-		if d < hw+reach {
-			f := d * perPx
-			i := int(f)
-			g := glow[i] + (glow[i+1]-glow[i])*(f-float64(i))
-			p = premultiply(accent, g)
-		}
-		if cov := clamp01(0.5 - roundRectSD(l, t, r, b, rad, x, y)); cov > 0 {
-			p = over(p, premultiply(accent, cursorHighlightTint*cov))
-		}
-		if cov := clamp01(0.5 - (d - hw)); cov > 0 {
-			p = over(p, premultiply(accent, cov))
-		}
-		return p
-	}
-	return box, skip, px
-}
-
-// gaussCDF is the standard normal distribution function Φ.
-func gaussCDF(x float64) float64 { return 0.5 * (1 + math.Erf(x/math.Sqrt2)) }

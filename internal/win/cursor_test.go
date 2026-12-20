@@ -1,13 +1,5 @@
 package win
 
-// The Agent Cursor's offline tests (headless ticket 03): the motion
-// (easing, path, duration), the layout (pill placement and flips,
-// ellipsizing, DPI scaling), the pixels (premultiply, compositing, the
-// text blend, shapes), the timeline (ripple, outline, label reveal, idle
-// fade) and the
-// controller's waits with a fake view and fake UI threads. No window is
-// created: NewAgentCursor itself is refused inside the test binary.
-
 import (
 	"errors"
 	"image/color"
@@ -44,201 +36,142 @@ func TestMinimumJerkEndpointsAndMonotonic(t *testing.T) {
 	}
 }
 
+const deg = math.Pi / 180
+
+var testPace = cursorPaces[cursorPaceDefault]
+
+func shownAt(r Rect) cursorModel {
+	m := cursorModel{idle: time.Hour}
+	m.startClick(t0.Add(-time.Second), r, 1, true)
+	m.appear = t0.Add(-time.Hour)
+	return m
+}
+
 func TestCursorPathEndpointsAreExact(t *testing.T) {
-	from, to := fpoint{X: 113.5, Y: 907.25}, fpoint{X: 1801, Y: 64}
-	for _, reduced := range []bool{false, true} {
-		p := newCursorPath(from, to, Rect{}, 1, reduced)
-		for _, tc := range []struct {
+	for _, tc := range []struct {
+		from, to fpoint
+		reduced  bool
+		drag     bool
+	}{
+		{fpoint{X: 113.5, Y: 907.25}, fpoint{X: 1801, Y: 64}, false, false},
+		{fpoint{X: 113.5, Y: 907.25}, fpoint{X: 1801, Y: 64}, true, false},
+		{fpoint{X: 113.5, Y: 907.25}, fpoint{X: 1801, Y: 64}, false, true},
+		{fpoint{X: 500, Y: 500}, fpoint{X: 560, Y: 540}, false, false},
+	} {
+		p := newCursorPath(tc.from, tc.to, 1, tc.reduced, tc.drag, GlideFull, testPace)
+		for _, at := range []struct {
 			t    float64
 			want fpoint
-		}{{0, from}, {-0.5, from}, {1, to}, {1.5, to}} {
-			if got := p.at(tc.t); got != tc.want {
-				t.Errorf("reduced %v: at(%v) = %+v, want exactly %+v", reduced, tc.t, got, tc.want)
+		}{{0, tc.from}, {-0.5, tc.from}, {1, tc.to}, {1.5, tc.to}} {
+			if got := p.at(at.t); got != at.want {
+				t.Errorf("%+v→%+v: at(%v) = %+v, want exactly %+v", tc.from, tc.to, at.t, got, at.want)
 			}
 		}
 		if p.progress(0) != 0 || p.progress(p.dur) != 1 || p.progress(2*p.dur) != 1 || p.progress(-time.Second) != 0 {
 			t.Error("progress must map [0, dur] onto [0, 1] and clamp outside")
 		}
+		if p.arrive > p.dur || p.at(p.progress(p.arrive)).dist(tc.to) > cursorArrivalSlack {
+			t.Errorf("%+v→%+v: the arrival %v (of %v) is not within a pixel of the target", tc.from, tc.to, p.arrive, p.dur)
+		}
 	}
 }
 
-// TestCursorPathArcsLikeCua (cursor-look 01): cua's signature arc bows to
-// the natural side — upward for a horizontal move either way — about 9 %
-// of the distance at its apex, moves only forward until the target, then
-// follows through past it by 1.8 % of the distance (at most 8 px) along
-// the end tangent and settles back.
-func TestCursorPathArcsLikeCua(t *testing.T) {
-	for _, tc := range []struct {
-		from, to fpoint
-		up       bool // bows upward on the screen
-	}{
-		{fpoint{0, 500}, fpoint{1000, 500}, true},
-		{fpoint{1000, 500}, fpoint{0, 500}, true},
-		{fpoint{500, 900}, fpoint{40, 20}, false},
-		{fpoint{10, 10}, fpoint{14, 300}, false},
-		{fpoint{100, 100}, fpoint{300, 100}, true},
-	} {
-		p := newCursorPath(tc.from, tc.to, Rect{}, 1, false)
-		dx, dy := tc.to.X-tc.from.X, tc.to.Y-tc.from.Y
-		d := math.Hypot(dx, dy)
-		prev, maxSide, apexY, maxPast := -1.0, 0.0, tc.from.Y, 0.0
-		arrivedAt := -1.0
-		for i := 0; i <= 2000; i++ {
-			pt := p.at(float64(i) / 2000)
-			along := ((pt.X-tc.from.X)*dx + (pt.Y-tc.from.Y)*dy) / d
-			if arrivedAt < 0 && along < prev-1e-9 {
-				t.Fatalf("%+v→%+v: the cursor moves backwards at t=%v before arriving", tc.from, tc.to, float64(i)/2000)
-			}
-			if arrivedAt < 0 && pt.dist(tc.to) <= cursorArrivalSlack {
-				arrivedAt = float64(i) / 2000
-			}
-			prev = along
-			maxPast = math.Max(maxPast, along-d)
-			side := math.Abs((pt.X-tc.from.X)*dy-(pt.Y-tc.from.Y)*dx) / d
-			maxSide = math.Max(maxSide, side)
-			apexY = math.Min(apexY, pt.Y)
+func TestTheHopRunsStraightWithoutOvershoot(t *testing.T) {
+	from, to := fpoint{X: 200, Y: 800}, fpoint{X: 1400, Y: 200}
+	p := newCursorPath(from, to, 1, false, false, GlideFull, testPace)
+	d := from.dist(to)
+	along := func(pt fpoint) float64 {
+		return ((pt.X-from.X)*(to.X-from.X) + (pt.Y-from.Y)*(to.Y-from.Y)) / d
+	}
+	prev := 0.0
+	for el := time.Duration(0); el <= p.dur; el += time.Millisecond / 4 {
+		pt := p.at(p.progress(el))
+		if off := math.Abs((pt.X-from.X)*(to.Y-from.Y)-(pt.Y-from.Y)*(to.X-from.X)) / d; off > 1e-6 {
+			t.Fatalf("at %v the tip is %.3f px off the straight line", el, off)
 		}
-		if math.Abs(maxSide/d-0.09) > 0.006 {
-			t.Errorf("%+v→%+v: the apex is %.1f px off the chord, want about 9 %% of %.0f", tc.from, tc.to, maxSide, d)
+		a := along(pt)
+		if a < prev-1e-9 || a > d+1e-9 {
+			t.Fatalf("at %v the tip is %.2f px along, after %.2f: it must only go forward and stop at %.0f", el, a, prev, d)
 		}
-		if tc.up && tc.from.Y-apexY < 0.08*d {
-			t.Errorf("%+v→%+v: a horizontal move bows upward, its highest point is y=%.1f", tc.from, tc.to, apexY)
+		prev = a
+	}
+	third := func(i int) float64 {
+		return along(p.at(float64(i+1)/3)) - along(p.at(float64(i)/3))
+	}
+	if third(1) < 0.6*d || math.Abs(third(0)-third(2)) > 1e-6 {
+		t.Errorf("the thirds cover %.0f / %.0f / %.0f px of %.0f, want even ends and most in the middle", third(0), third(1), third(2), d)
+	}
+}
+
+func TestTravelTimeFollowsThePace(t *testing.T) {
+	fixed, fastest, slow := cursorPaces["default"], cursorPaces["fastest"], cursorPaces["deliberate"]
+	for d := 2.0; d < 1e5; d *= 1.3 {
+		if got := travelTime(d, 1, fixed); got != fixed.at600 {
+			t.Fatalf("default: %v px takes %v, want %v", d, got, fixed.at600)
 		}
-		want := math.Min(cursorOvershoot*p.length, cursorOvershootMax)
-		if maxPast < 0.8*want || maxPast > want+0.5 {
-			t.Errorf("%+v→%+v: it follows through %.2f px past the target, want about %.2f", tc.from, tc.to, maxPast, want)
-		}
-		// The arrival (the tip within a pixel) is what Travel waits for.
-		if got := p.progress(p.arrive); math.Abs(got-arrivedAt) > 0.002 || p.arrive >= p.dur {
-			t.Errorf("%+v→%+v: arrive at %v (t=%.3f), sampled %.3f; dur %v", tc.from, tc.to, p.arrive, got, arrivedAt, p.dur)
+		if got := travelTime(d, 1, fastest); got != fastest.at600 || got >= fixed.at600 {
+			t.Fatalf("fastest: %v px takes %v, want %v, under the default", d, got, fastest.at600)
 		}
 	}
-	// The follow-through is capped at 8 px on a long move, scaled with the DPI.
-	p := newCursorPath(fpoint{0, 0}, fpoint{3000, 0}, Rect{}, 2, false)
-	if got := p.over * p.length; math.Abs(got-cursorOvershootMax*2) > 1e-9 {
-		t.Errorf("a 3000 px move at 200 %% follows through %v px, want the 16 px cap", got)
+	prev := time.Duration(0)
+	for d := 2.0; d < 1e5; d *= 1.3 {
+		got := travelTime(d, 1, slow)
+		if got < prev || got < slow.least || got > slow.most || got <= fixed.at600 {
+			t.Fatalf("deliberate: %v px takes %v: must grow within [%v, %v], slower than the default", d, got, slow.least, slow.most)
+		}
+		prev = got
 	}
-	// Reduced motion: straight, minimum-jerk, no follow-through, 120 ms.
-	r := newCursorPath(fpoint{0, 0}, fpoint{1000, 500}, Rect{}, 1, true)
-	if r.dur != cursorReducedTravel || r.turn != 0 {
-		t.Errorf("a reduced travel takes %v and turns %v, want 120 ms and no turn", r.dur, r.turn)
+	if got := travelTime(600, 1, slow); got != slow.at600 {
+		t.Errorf("deliberate: 600 px takes %v, want %v", got, slow.at600)
+	}
+	if a, b := travelTime(300, 1, slow), travelTime(600, 1, slow); float64(b) >= 1.6*float64(a) {
+		t.Errorf("deliberate: twice as far takes %v against %v, want relatively quicker", b, a)
+	}
+	if got := travelTime(450, 1, slow); float64(got) < 0.8*float64(slow.at600) {
+		t.Errorf("deliberate: three quarters of 600 px takes %v, want over four fifths of %v as the log of the distance gives", got, slow.at600)
+	}
+	if travelTime(1200, 2, slow) != travelTime(600, 1, slow) {
+		t.Error("deliberate: 1200 px at 200 % and 600 px at 100 % take different times")
+	}
+	if travelTime(1, 1, testPace) != 0 {
+		t.Error("a hop under two pixels has nothing to animate")
+	}
+	r := newCursorPath(fpoint{}, fpoint{X: 1000, Y: 500}, 1, true, false, GlideFull, testPace)
+	if r.dur != cursorReducedTravel {
+		t.Errorf("with animations off a hop takes %v, want %v", r.dur, cursorReducedTravel)
 	}
 	for i := 0; i <= 100; i++ {
 		pt := r.at(float64(i) / 100)
 		if s := minimumJerk(float64(i) / 100); math.Abs(pt.X-1000*s) > 1e-9 || math.Abs(pt.Y-500*s) > 1e-9 {
-			t.Fatalf("a reduced travel is straight and minimum-jerk: %+v at %d %%", pt, i)
+			t.Fatalf("a reduced hop is plain: %+v at %d %%", pt, i)
 		}
-	}
-	// The ease is the in-out sine, with zero speed at both ends.
-	if sineInOut(0) != 0 || sineInOut(1) != 1 || math.Abs(sineInOut(0.5)-0.5) > 1e-12 || sineInOut(0.05) > 0.01 {
-		t.Error("sineInOut must be 0.5 − 0.5·cos(πt)")
-	}
-	if overshootBump(0) != 0 || overshootBump(1) != 0 || math.Abs(overshootBump(cursorOvershootAt)-1) > 1e-9 {
-		t.Errorf("the bump is 0 at both ends and 1 at its peak, got %v", overshootBump(cursorOvershootAt))
-	}
-}
-
-func TestCursorTravelDurationIsCuasFitts(t *testing.T) {
-	o := fpoint{100, 100}
-	at := func(d, side float64) time.Duration {
-		return cursorTravelDuration(o, fpoint{100 + d, 100}, side, 1, false)
-	}
-	ms := func(v float64) time.Duration { return time.Duration(v * float64(time.Millisecond)) }
-	near := func(got, want time.Duration) bool { return (got - want).Abs() <= time.Millisecond }
-
-	if at(0, 40) != 0 || at(1, 40) != 0 {
-		t.Error("a hop under two pixels has nothing to animate")
-	}
-	if got := at(20, 40); got != 350*time.Millisecond {
-		t.Errorf("20 px to a 40 px button takes %v, want the 350 ms floor", got)
-	}
-	if got, want := at(400, 40), ms(1.1*(150+120*math.Log2(11))); !near(got, want) || got < 615*time.Millisecond || got > 625*time.Millisecond {
-		t.Errorf("400 px to a 40 px button takes %v, want %v (about 620 ms)", got, want)
-	}
-	if got, want := at(1000, 40), ms(1.1*(150+120*math.Log2(1000.0/40+1))); !near(got, want) {
-		t.Errorf("1000 px to a 40 px button takes %v, want %v (about 782 ms)", got, want)
-	}
-	if got := at(1500, 0); !near(got, at(1500, cursorTargetDefault)) {
-		t.Errorf("no target size uses a 24 px box: %v", got)
-	}
-	if got := at(1500, 1); !near(got, at(1500, cursorTargetMin)) {
-		t.Errorf("a 1 px target counts as 4 px: %v", got)
-	}
-	if cursorTravelMax != 880*time.Millisecond {
-		t.Errorf("the longest travel is %v, want 880 ms", cursorTravelMax)
-	}
-	if got := at(100000, 4); got != cursorTravelMax {
-		t.Errorf("a huge hop takes %v, want the 880 ms cap", got)
-	}
-	prev := time.Duration(0)
-	for d := 2.0; d < 50000; d *= 1.3 {
-		got := at(d, 24)
-		if got < prev || got < cursorTravelFloor || got > cursorTravelMax {
-			t.Fatalf("duration %v at %v px: must be monotonic and within [%v, %v]", got, d, cursorTravelFloor, cursorTravelMax)
-		}
-		prev = got
-	}
-	// Logical pixels: on a 200 % monitor the same hop to the same button
-	// is the same distance in widths, so it takes as long.
-	if hi, lo := cursorTravelDuration(o, fpoint{2100, 100}, 48, 2, false), at(1000, 24); !near(hi, lo) {
-		t.Errorf("at scale 2 the hop takes %v, at scale 1 %v", hi, lo)
-	}
-	if got := cursorTravelDuration(o, fpoint{2100, 100}, 48, 1, true); got != cursorReducedTravel {
-		t.Errorf("with animations off a travel takes %v, want %v", got, cursorReducedTravel)
 	}
 }
 
 func TestABatchGlideIsTheFullOneInHalfTheTime(t *testing.T) {
-	o := fpoint{100, 100}
-	for d := 2.0; d < 50000; d *= 1.3 {
-		for _, side := range []float64{0, 4, 24, 40, 200} {
-			full := cursorTravelDuration(o, fpoint{100 + d, 100}, side, 1, false)
-			if got := cursorGlideDuration(o, fpoint{100 + d, 100}, side, 1, false, GlideFull); got != full {
-				t.Fatalf("GlideFull at %v px takes %v, want the full %v", d, got, full)
-			}
-			got := cursorGlideDuration(o, fpoint{100 + d, 100}, side, 1, false, GlideBatch)
-			if want := max(full/2, cursorBatchGlideFloor); got != want {
-				t.Fatalf("GlideBatch at %v px to %v takes %v, want %v", d, side, got, want)
-			}
-			if got < 200*time.Millisecond || got > 440*time.Millisecond {
-				t.Fatalf("GlideBatch at %v px takes %v, want 200–440 ms", d, got)
-			}
+	slow := cursorPaces["deliberate"]
+	for d := 2.0; d < 1e5; d *= 1.3 {
+		full := travelTime(d, 1, slow)
+		if got := glideTime(full, GlideFull); got != full {
+			t.Fatalf("GlideFull at %v px takes %v, want the full %v", d, got, full)
+		}
+		if got, want := glideTime(full, GlideBatch), max(full/2, min(cursorBatchGlideFloor, full)); got != want {
+			t.Fatalf("GlideBatch at %v px takes %v, want %v", d, got, want)
 		}
 	}
-	if got := cursorGlideDuration(o, fpoint{101, 100}, 40, 1, false, GlideBatch); got != 0 {
-		t.Errorf("a hop under two pixels glides %v in a Batch, want nothing", got)
+	if got := glideTime(0, GlideBatch); got != 0 {
+		t.Errorf("nothing to glide takes %v in a Batch", got)
 	}
-	if got := cursorGlideDuration(o, fpoint{2100, 100}, 40, 1, true, GlideBatch); got != cursorReducedTravel {
-		t.Errorf("with animations off a Batch glide takes %v, want %v", got, cursorReducedTravel)
-	}
-}
-
-// TestABatchGlideKeepsThePath: a GlideBatch is the same arc, follow-through
-// and lean played faster: the tip is at the same place at the same
-// fraction of the travel, arrives at the same fraction, leans mid-way and
-// is upright at its arrival.
-func TestABatchGlideKeepsThePath(t *testing.T) {
-	from, to := fpoint{200, 700}, fpoint{1400, 300}
-	full := newCursorGlide(from, to, Rect{}, 1, false, GlideFull)
-	fast := newCursorGlide(from, to, Rect{}, 1, false, GlideBatch)
-	if fast.dur != full.dur/2 {
-		t.Fatalf("the Batch glide takes %v, the full one %v: want half", fast.dur, full.dur)
+	from, to := fpoint{X: 200, Y: 700}, fpoint{X: 1400, Y: 300}
+	full := newCursorPath(from, to, 1, false, false, GlideFull, slow)
+	fast := newCursorPath(from, to, 1, false, false, GlideBatch, slow)
+	if fast.dur != glideTime(full.dur, GlideBatch) || fast.dur >= full.dur {
+		t.Fatalf("the Batch glide takes %v, the full one %v", fast.dur, full.dur)
 	}
 	for i := 0; i <= 100; i++ {
-		u := float64(i) / 100
-		if a, b := full.at(u), fast.at(u); a.dist(b) > 1e-9 {
+		if a, b := full.at(float64(i)/100), fast.at(float64(i)/100); a.dist(b) > 1e-9 {
 			t.Fatalf("at %d %% the full glide is at %+v, the Batch glide at %+v", i, a, b)
 		}
-	}
-	ff, fb := full.progress(full.arrive), fast.progress(fast.arrive)
-	if math.Abs(ff-fb) > 2*float64(time.Millisecond)/float64(fast.dur) || fast.arrive >= fast.dur {
-		t.Errorf("arrivals at %.3f and %.3f of the travel, want the same", ff, fb)
-	}
-	if fast.turn == 0 || math.Abs(fast.tipAngle(fast.arrive/2)) < 5*math.Pi/180 {
-		t.Errorf("mid-way the Batch glide leans %v, want a visible lean", fast.tipAngle(fast.arrive/2))
-	}
-	if fast.tipAngle(fast.arrive) != 0 {
-		t.Error("the Batch glide is upright at its arrival")
 	}
 }
 
@@ -246,6 +179,8 @@ func TestABatchGlideKeepsThePath(t *testing.T) {
 // GlideBatch with its own duration, releases the waiter at its arrival, and
 // bounds the wait by twice the Batch glide.
 func TestGlideAsReleasesAtTheShorterArrival(t *testing.T) {
+	defer func(p cursorPace) { presence.pace = p }(presence.pace)
+	presence.pace = cursorPaces["deliberate"]
 	view := &fakeCursorView{}
 	clock := &fakeClock{t: t0}
 	c := newAgentCursor(inlineDo, view, clock.now)
@@ -253,15 +188,14 @@ func TestGlideAsReleasesAtTheShorterArrival(t *testing.T) {
 	origin := Rect{Right: 1920, Bottom: 1040}
 	target := Rect{Left: 1700, Top: 50, Right: 1800, Bottom: 90}
 	full, fast := c.travelBound(origin, target, GlideFull), c.travelBound(origin, target, GlideBatch)
-	if fast >= full || fast < 2*cursorBatchGlideFloor {
+	if fast >= full || fast <= 0 {
 		t.Errorf("the Batch glide's bound is %v, the full one's %v", fast, full)
 	}
 	done := make(chan struct{})
 	c.postWait(func() { c.ui.glide(0, origin, target, "", GlideBatch, done) }, time.Second)
 	var p cursorPath
 	c.postWait(func() { p = c.ui.model.path }, time.Second)
-	want := cursorGlideDuration(rectCentre(origin), rectCentre(target), targetSide(target), 1, false, GlideBatch)
-	if p.dur != want {
+	if want := newCursorPath(rectCentre(origin), rectCentre(target), 1, false, false, GlideBatch, presence.pace).dur; p.dur != want {
 		t.Fatalf("the controller glides %v, want the Batch glide's %v", p.dur, want)
 	}
 	clock.set(t0.Add(p.arrive - time.Millisecond))
@@ -280,184 +214,146 @@ func TestGlideAsReleasesAtTheShorterArrival(t *testing.T) {
 	}
 }
 
-// TestTipTurnsAlongThePathAndLandsUpright (cursor-look 04, cursor-turn):
-// the arrow leans toward where it is going, at most 30°, eases in and out,
-// and is exactly upright at the arrival and after it; short hops and
-// reduced motion never turn.
-func TestTipTurnsAlongThePathAndLandsUpright(t *testing.T) {
-	right := newCursorPath(fpoint{0, 500}, fpoint{900, 500}, Rect{}, 1, false)
-	// Rightward, the heading turn of the dart's tip (whose axis, body to
-	// tip, points up-left) is some 136° clockwise; lean caps it near 30°.
-	if want := -cursorTipAxis; math.Abs(right.turn-want) > 1e-9 || want < 130*math.Pi/180 || want > 140*math.Pi/180 {
-		t.Errorf("a rightward travel turns %.1f°, want %.1f°", right.turn*180/math.Pi, want*180/math.Pi)
-	}
-	if right.tipAngle(0) != 0 || right.tipAngle(right.arrive) != 0 || right.tipAngle(right.dur) != 0 {
-		t.Error("the arrow is upright at the start, at the arrival and after it")
-	}
-	peak := 0.0
-	prev := 0.0
-	for el := time.Duration(0); el <= right.arrive; el += time.Millisecond {
-		a := right.tipAngle(el)
-		if math.Abs(a-prev) > 0.03 {
-			t.Fatalf("the angle jumps by %.3f rad at %v", a-prev, el)
+func TestAHopStretchesIntoANeedleAndLandsAsADot(t *testing.T) {
+	for _, scale := range []float64{1, 2} {
+		from, to := fpoint{X: 100 * scale, Y: 900 * scale}, fpoint{X: 700 * scale, Y: 100 * scale}
+		m := shownAt(Rect{Left: int32(from.X), Top: int32(from.Y), Right: int32(from.X), Bottom: int32(from.Y)})
+		m.startGlide(t0, Rect{}, Rect{Left: int32(to.X), Top: int32(to.Y), Right: int32(to.X), Bottom: int32(to.Y)}, scale, false, GlideFull)
+		dur := m.path.dur
+		if f := m.advance(t0.Add(time.Millisecond)); f.Needle > 0.1 || f.Round > 0 || f.Size >= 1 {
+			t.Errorf("scale %v: 1 ms in it is the arrow, a little smaller: %+v", scale, f)
 		}
-		peak = math.Max(peak, a)
-		prev = a
-	}
-	if peak < 28*math.Pi/180 || peak > cursorLeanMax+1e-9 {
-		t.Errorf("a long rightward travel leans at most %.1f°, want near lean's 30°", peak*180/math.Pi)
-	}
-	// Straight down, the heading turn is near half a turn: the lean never
-	// wraps mid-travel.
-	down := newCursorPath(fpoint{500, 0}, fpoint{500, 900}, Rect{}, 1, false)
-	prev = 0
-	for el := time.Duration(0); el <= down.arrive; el += time.Millisecond {
-		a := down.tipAngle(el)
-		if math.Abs(a-prev) > 0.05 {
-			t.Fatalf("going down the angle jumps from %.2f to %.2f at %v", prev, a, el)
+		mid := m.advance(t0.Add(dur / 2))
+		heading := fpoint{X: 0.6, Y: -0.8}
+		if mid.Needle != 1 || mid.Heading.dist(heading) > 1e-9 {
+			t.Errorf("scale %v: mid-hop it is the needle along the hop: %+v", scale, mid)
 		}
-		prev = a
+		if l := mid.NeedleLen / scale; l > cursorNeedleMax || l < min(6.5*cursorNeedleRest, cursorNeedleMax) {
+			t.Errorf("scale %v: the needle is %.1f px long, want 6.5–8 times the arrow within %v", scale, l, cursorNeedleMax)
+		}
+		if w := mid.NeedleWidth / scale / cursorNeedleRest; w < 0.4 || w > 0.55 {
+			t.Errorf("scale %v: the needle is %.2f of the arrow wide, want about half", scale, w)
+		}
+		for el := time.Duration(0); el < dur; el += time.Millisecond {
+			f := m.advance(t0.Add(el))
+			if come := f.Tip.dist(from) + cursorNeedleRest/2*scale; f.NeedleLen > come+1e-9 {
+				t.Fatalf("scale %v, %v in: the needle is %.1f px long, behind the start (%.1f come)", scale, el, f.NeedleLen, come)
+			}
+		}
+		if f := m.advance(t0.Add(dur)); f.Needle != 0 || f.Round != 1 || f.Tip != to {
+			t.Errorf("scale %v: it comes down as the dot on the target: %+v", scale, f)
+		}
+		if f := m.advance(t0.Add(dur + 100*time.Millisecond)); f.Round != 1 {
+			t.Errorf("scale %v: the dot holds at least 100 ms: %+v", scale, f)
+		}
+		most := 0.0
+		for el := dur + 100*time.Millisecond; el < dur+900*time.Millisecond; el += time.Millisecond {
+			most = math.Max(most, m.advance(t0.Add(el)).Size)
+		}
+		if most < 1.08 || most > 1.16 {
+			t.Errorf("scale %v: the arrow springs back to %.3f of its size, want about 12 %% past it", scale, most)
+		}
+		end := t0.Add(dur + 900*time.Millisecond)
+		if f := m.advance(end); f.Size != 1 || f.Round != 0 || m.animating(end) {
+			t.Errorf("scale %v: after the landing the arrow rests whole: %+v", scale, f)
+		}
 	}
-	if short := newCursorPath(fpoint{0, 0}, fpoint{30, 0}, Rect{}, 1, false); short.turn != 0 || short.tipAngle(short.dur/2) != 0 {
-		t.Error("a hop under 40 px never turns")
+	short := shownAt(Rect{Left: 500, Top: 500, Right: 500, Bottom: 500})
+	short.startGlide(t0, Rect{}, Rect{Left: 530, Top: 520, Right: 530, Bottom: 520}, 1, false, GlideFull)
+	for el := time.Duration(0); el < short.path.dur; el += time.Millisecond {
+		if f := short.advance(t0.Add(el)); f.NeedleLen > f.Tip.dist(fpoint{X: 500, Y: 500})+cursorNeedleRest/2+1e-9 {
+			t.Fatalf("a short hop's needle is %.1f px long at %v", f.NeedleLen, el)
+		}
 	}
-	if hi := newCursorPath(fpoint{0, 0}, fpoint{70, 0}, Rect{}, 2, false); hi.turn != 0 {
-		t.Error("the 40 px is logical: 70 physical px at 200 % is a short hop")
-	}
-	if wrapAngle(3*math.Pi/2) != -math.Pi/2 || wrapAngle(-3*math.Pi/2) != math.Pi/2 || wrapAngle(0.5) != 0.5 {
-		t.Error("wrapAngle wraps into (−π, π]")
+	plain := shownAt(Rect{Left: 100, Top: 900, Right: 100, Bottom: 900})
+	plain.startGlide(t0, Rect{}, Rect{Left: 1590, Top: 190, Right: 1610, Bottom: 210}, 1, true, GlideFull)
+	for el := time.Duration(0); el <= plain.path.dur+time.Second; el += time.Millisecond {
+		if f := plain.advance(t0.Add(el)); f.Needle != 0 || f.Round != 0 || f.Size != 1 {
+			t.Fatalf("with animations off, at %v the cursor changes shape: %+v", el, f)
+		}
 	}
 }
 
-// TestPressSqueezesAndSettles (cursor-look 05): 1 → 0.93 → 1.03 → 1
-// over 667 ms, at 35 % and 60 % of it.
-func TestPressSqueezesAndSettles(t *testing.T) {
-	at := func(f float64) float64 {
-		return pressScale(time.Duration(f * float64(cursorPressDuration)))
+func TestADragIsTheDotTheWholeWay(t *testing.T) {
+	m := shownAt(Rect{Left: 100, Top: 500, Right: 100, Bottom: 500})
+	m.startDrag(t0, Rect{Left: 900, Top: 500, Right: 900, Bottom: 500}, 1, false)
+	dur := m.path.dur
+	if f := m.advance(t0.Add(time.Millisecond)); f.Round != 1 {
+		t.Errorf("the drag starts as the dot: %+v", f)
 	}
-	if pressScale(0) != 1 || pressScale(cursorPressDuration) != 1 || pressScale(-time.Second) != 1 {
-		t.Error("the press starts and ends at 1")
+	if f := m.advance(t0.Add(dur / 2)); f.Round != 1 || f.Needle != 1 || f.Heading != (fpoint{X: 1}) {
+		t.Errorf("mid-drag the dot is a needle along the drag: %+v", f)
 	}
-	if math.Abs(at(0.35)-0.93) > 1e-6 || math.Abs(at(0.6)-1.03) > 1e-6 {
-		t.Errorf("the press is %v at 35 %% and %v at 60 %%, want 0.93 and 1.03", at(0.35), at(0.6))
+	if f := m.advance(t0.Add(dur + cursorLandHold/2)); f.Round != 1 || f.Needle != 0 || f.Tip != (fpoint{X: 900, Y: 500}) {
+		t.Errorf("at the drop the dot holds on the target: %+v", f)
 	}
-	lo, hi := 2.0, 0.0
-	for el := time.Duration(0); el <= cursorPressDuration; el += time.Millisecond {
-		v := pressScale(el)
-		lo, hi = math.Min(lo, v), math.Max(hi, v)
+	if f := m.advance(t0.Add(dur + cursorLandHold + cursorRegrow)); f.Round != 0 || f.Size != 1 {
+		t.Errorf("after the drop the arrow is back: %+v", f)
 	}
-	if math.Abs(lo-0.93) > 1e-6 || math.Abs(hi-cursorPressMax) > 1e-6 {
-		t.Errorf("the press ranges %v–%v, want 0.93–1.03", lo, hi)
+	r := shownAt(Rect{Left: 100, Top: 500, Right: 100, Bottom: 500})
+	r.startDrag(t0, Rect{Left: 1500, Top: 500, Right: 1500, Bottom: 500}, 1, true)
+	if f := r.advance(t0.Add(r.path.dur / 2)); f.Needle != 0 || f.Round != 0 {
+		t.Errorf("with animations off a drag is a plain move: %+v", f)
 	}
 }
 
-// TestFloatIsZeroForEveryAction (cursor-look 06): the resting cursor
-// sways and bobs on a 4 s loop, but never while travelling or acting, for
-// half a second after, and not at all with reduced motion.
-func TestFloatIsZeroForEveryAction(t *testing.T) {
-	if floatOffset(time.Second, 0, 1) != (fpoint{}) {
-		t.Error("at amplitude 0 the float is exactly zero")
-	}
-	o := floatOffset(0, 1, 2) // phase 0: sin 0, cos 1
-	if math.Abs(o.X) > 1e-9 || math.Abs(o.Y-(cursorFloatBob-cursorFloatSway)*2) > 1e-9 {
-		t.Errorf("the float at phase 0 = %+v", o)
-	}
-	o = floatOffset(cursorFloatPeriod/4, 1, 1)
-	if math.Abs(o.X-cursorFloatSway) > 1e-9 || math.Abs(o.Y+cursorFloatSway) > 1e-9 {
-		t.Errorf("a quarter loop in the float = %+v, want the full sway", o)
-	}
-
-	m := cursorModel{float: true}
-	target := Rect{Left: 400, Top: 300, Right: 440, Bottom: 330}
-	m.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
-	centre := rectCentre(target)
-	for el := time.Duration(0); el < m.path.dur; el += 4 * time.Millisecond {
-		m.advance(t0.Add(el))
-	}
-	end := t0.Add(m.path.dur)
-	if f := m.advance(end); f.Tip != centre {
-		t.Errorf("the travel lands exactly on the target: %+v", f.Tip)
-	}
-	if f := m.advance(end.Add(cursorFloatHold - 10*time.Millisecond)); f.Tip != centre {
-		t.Errorf("the float holds zero for %v after the travel: %+v", cursorFloatHold, f.Tip)
-	}
-	settled := end.Add(cursorFloatHold + cursorFloatIn + time.Second)
-	if f := m.advance(settled); f.Tip == centre {
-		t.Error("a resting cursor floats")
-	}
-	if d, ok := m.nextWake(settled); !ok || d != cursorFloatInterval {
-		t.Errorf("a floating cursor wakes every %v, got %v", cursorFloatInterval, d)
-	}
-	// A click while floating: it eases out, then rests exactly on the target.
-	m.startClick(settled, target, 1, false)
-	if f := m.advance(settled.Add(cursorFloatOut)); f.Tip != centre {
-		t.Errorf("after the float's ease-out the click rests exactly on the target: %+v", f.Tip)
-	}
-	for el := cursorFloatOut; el < cursorOutlineDuration; el += 4 * time.Millisecond {
-		if f := m.advance(settled.Add(el)); f.Tip != centre {
-			t.Fatalf("%v into the click the tip moved: %+v", el, f.Tip)
+func TestAClickSendsARingOut(t *testing.T) {
+	at := Rect{Left: 400, Top: 300, Right: 440, Bottom: 320}
+	for _, scale := range []float64{1, 1.5} {
+		m := shownAt(at)
+		m.scale = scale
+		m.startClick(t0, at, scale, false)
+		if f := m.advance(t0.Add(time.Millisecond)); f.Round != 1 {
+			t.Errorf("scale %v: the click is the dot: %+v", scale, f)
+		}
+		prevR, prevOp := 0.0, 2.0
+		for el := time.Millisecond; el < cursorRingSpan; el += 10 * time.Millisecond {
+			f := m.advance(t0.Add(el))
+			if !f.Ring || f.RingAt != rectCentre(at) || f.RingRadius <= prevR || f.RingOp >= prevOp {
+				t.Fatalf("scale %v, %v in: the ring %+v must grow and fade at the click", scale, el, f)
+			}
+			prevR, prevOp = f.RingRadius, f.RingOp
+		}
+		if prevR > cursorRingTo*scale || prevR < 0.9*cursorRingTo*scale {
+			t.Errorf("scale %v: the ring ends at %.1f px, want about %v", scale, prevR, cursorRingTo*scale)
+		}
+		if f := m.advance(t0.Add(cursorRingSpan)); f.Ring {
+			t.Errorf("scale %v: the ring is gone after %v", scale, cursorRingSpan)
 		}
 	}
-	// A travel from a floating cursor sets off from where it shows.
-	n := cursorModel{float: true}
-	n.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
-	n.advance(t0.Add(n.path.dur))
-	later := t0.Add(n.path.dur + 3*time.Second)
-	shown := n.advance(later).Tip
-	n.startTravel(later, Rect{}, Rect{Left: 10, Top: 10, Right: 20, Bottom: 20}, 1, false)
-	if f := n.advance(later); f.Tip != shown {
-		t.Errorf("the travel sets off from the floated spot %+v, got %+v", shown, f.Tip)
-	}
-	// Reduced motion: no float, no press, and the rest of the wake is idle.
-	var r cursorModel
-	r.startClick(t0, target, 1, true)
-	if f := r.advance(t0.Add(100 * time.Millisecond)); f.Press != 1 {
-		t.Errorf("with animations off the click does not press: %v", f.Press)
-	}
-	r.advance(t0.Add(cursorOutlineDuration))
-	if f := r.advance(t0.Add(5 * time.Second)); f.Tip != centre {
-		t.Errorf("with animations off the cursor does not float: %+v", f.Tip)
-	}
-	if d, _ := r.nextWake(t0.Add(5 * time.Second)); d != cursorIdleDelay-5*time.Second {
-		t.Errorf("with animations off the resting cursor sleeps until the idle fade, got %v", d)
-	}
-	var still cursorModel
-	still.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
-	still.advance(t0.Add(still.path.dur))
-	if f := still.advance(t0.Add(still.path.dur + cursorFloatHold + cursorFloatIn + time.Second)); f.Tip != centre {
-		t.Errorf("without the opt-in the cursor does not float: %+v", f.Tip)
+	r := shownAt(at)
+	r.startClick(t0, at, 1, true)
+	if f := r.advance(t0.Add(50 * time.Millisecond)); f.Ring || f.Size != 1 || f.Round != 0 {
+		t.Errorf("with animations off a click neither rings nor lands: %+v", f)
 	}
 }
 
-// TestTrailFollowsBehindTheTip (cursor-look 06): the last 0.18 s of path,
-// cut 16 px short of the tip.
-func TestTrailFollowsBehindTheTip(t *testing.T) {
-	p := newCursorPath(fpoint{0, 500}, fpoint{1200, 500}, Rect{}, 1, false)
-	el := p.dur / 2
-	pts := trailPoints(p, el, 1)
-	if len(pts) < 2 {
-		t.Fatal("mid-travel the trail has points")
+func TestTheViewShowsTheEffects(t *testing.T) {
+	view := &fakeCursorView{}
+	clock := &fakeClock{t: t0}
+	c := newAgentCursor(inlineDo, view, clock.now)
+	defer c.Close()
+	tickAt := func(d time.Duration) fakeViewState {
+		clock.set(t0.Add(d))
+		c.postWait(func() { c.ui.tick() }, time.Second)
+		return view.state()
 	}
-	tip := p.at(p.progress(el))
-	if d := pts[len(pts)-1].dist(tip); math.Abs(d-cursorTrailBehind) > 0.5 {
-		t.Errorf("the trail's head is %.2f px from the tip, want %v", d, cursorTrailBehind)
+	target := Rect{Left: 300, Top: 300, Right: 340, Bottom: 320}
+	c.postWait(func() { c.ui.click(0, target) }, time.Second)
+	if s := tickAt(50 * time.Millisecond); !s.effects || !s.ring || s.needle != 0 || s.tagOnly {
+		t.Errorf("50 ms after a click the ring shows beside the dot: %+v", s)
 	}
-	if tail := p.at(p.progress(el - cursorTrailSpan)); pts[0] != tail {
-		t.Errorf("the trail's tail = %+v, want the tip of %v ago %+v", pts[0], cursorTrailSpan, tail)
+	if s := tickAt(time.Second); s.effects {
+		t.Errorf("a second after the click no effect shows: %+v", s)
 	}
-	if trailPoints(p, 0, 1) != nil || trailPoints(p, p.dur+time.Second, 1) != nil {
-		t.Error("a still cursor has no trail")
+	c.postWait(func() { c.ui.drag(0, Rect{Left: 1500, Top: 310, Right: 1500, Bottom: 310}) }, time.Second)
+	var dur time.Duration
+	c.postWait(func() { dur = c.ui.model.path.dur }, time.Second)
+	if s := tickAt(time.Second + dur/2); s.needle != 1 || !s.tagOnly || s.round != 1 {
+		t.Errorf("mid-drag the effects window draws the needle and the arrow window its tag alone: %+v", s)
 	}
-	var m cursorModel
-	m.trail = true
-	m.startTravel(t0, Rect{}, Rect{Left: 1190, Top: 490, Right: 1210, Bottom: 510}, 1, false)
-	if f := m.advance(t0.Add(m.path.dur / 2)); len(f.Trail) < 2 {
-		t.Error("with the trail on the frame carries it")
-	}
-	var off cursorModel
-	off.startTravel(t0, Rect{}, Rect{Left: 1190, Top: 490, Right: 1210, Bottom: 510}, 1, false)
-	if f := off.advance(t0.Add(off.path.dur / 2)); f.Trail != nil {
-		t.Error("the trail is off by default")
+	if s := tickAt(3 * time.Second); s.effects || s.tagOnly || s.round != 0 {
+		t.Errorf("after the drop the arrow shows alone: %+v", s)
 	}
 }
 
@@ -538,14 +434,8 @@ func TestPillSizeCapsAndScales(t *testing.T) {
 	}
 }
 
-// TestArrowShapeAndBounds (cursor-look 11): Mural's dart, tip at the
-// hotspot, wings at (19, 6.5) and (6.5, 18), the back curving in toward
-// the tip by about cursorArrowNotch, its corners rounded; the bounds hold
-// it turned any way, pressed, with its rim and shadow.
 func TestArrowShapeAndBounds(t *testing.T) {
-	if cursorArrowNotch != 3.5 {
-		t.Errorf("the back's notch is %v px, want the user's 3.5", cursorArrowNotch)
-	}
+	a, b := cursorArrowWingTop, cursorArrowWingBottom
 	for _, scale := range []float64{1, 1.5, 2} {
 		pts := arrowPoints(scale)
 		minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
@@ -553,19 +443,14 @@ func TestArrowShapeAndBounds(t *testing.T) {
 			minX, minY = math.Min(minX, p.X), math.Min(minY, p.Y)
 			maxX, maxY = math.Max(maxX, p.X), math.Max(maxY, p.Y)
 		}
-		// The rounded tip sits just inside the hotspot; the rounded wings
-		// just inside 19 and 18.
-		if minX < 0 || minY < 0 || minX > 0.5*scale || minY > 0.5*scale {
+		if minX < 0 || minY < 0 || minX > 0.8*scale || minY > 0.8*scale {
 			t.Errorf("scale %v: the outline starts at (%.2f, %.2f), want just inside the tip", scale, minX, minY)
 		}
-		if w, h := maxX/scale, maxY/scale; w < 17.5 || w > 19 || h < 16.5 || h > 18 {
-			t.Errorf("scale %v: the dart spans %.1f×%.1f logical px, want about 18×17", scale, w, h)
+		if w, h := maxX/scale, maxY/scale; w > a.X || w < a.X-2 || h > b.Y || h < b.Y-2 {
+			t.Errorf("scale %v: the arrow spans %.1f×%.1f logical px, want just inside its wings", scale, w, h)
 		}
-		// The back curves in: its middle lies about the notch closer to the
-		// tip than the line between the wings (a little more, as the
-		// rounded wings pull its ends in too).
-		mid := fpoint{X: (19 + 6.5) / 2 * scale, Y: (6.5 + 18) / 2 * scale}
-		if d := polygonSD(pts, mid.X, mid.Y) / scale; d < cursorArrowNotch || d > cursorArrowNotch+1 {
+		mid := fpoint{X: (a.X + b.X) / 2 * scale, Y: (a.Y + b.Y) / 2 * scale}
+		if d := polygonSD(pts, mid.X, mid.Y) / scale; d < cursorArrowNotch || d > cursorArrowNotch+1.5 {
 			t.Errorf("scale %v: the back's middle is %.2f px in, want about %v", scale, d, cursorArrowNotch)
 		}
 		r := float64(arrowReach(scale))
@@ -573,17 +458,14 @@ func TestArrowShapeAndBounds(t *testing.T) {
 		if float64(-bd.Left) != r || float64(bd.Right) != r+1 || bd.Width() != bd.Height() {
 			t.Errorf("scale %v: bounds %+v, want a square of reach %v about the tip", scale, bd, r)
 		}
-		for _, p := range pts {
-			if (math.Hypot(p.X, p.Y)+arrowOutset(scale))*cursorPressMax > r {
-				t.Fatalf("scale %v: %+v with its rim and shadow leaves the reach %v", scale, p, r)
+		for el := time.Duration(0); el <= time.Second; el += time.Millisecond {
+			size, _, _ := landing(el)
+			for _, p := range pts {
+				if math.Hypot(p.X, p.Y)*size+arrowOutset(scale) > r {
+					t.Fatalf("scale %v: %+v grown to %.3f with its rim and shadow leaves the reach %v", scale, p, size, r)
+				}
 			}
 		}
-		if r > 28*scale {
-			t.Errorf("scale %v: the reach %v is far more than the dart needs", scale, r)
-		}
-	}
-	if a := cursorTipAxis * 180 / math.Pi; a < -137 || a > -134 {
-		t.Errorf("the arrow's axis is %.1f°, want about −135° (the diagonal back to the tip)", a)
 	}
 }
 
@@ -723,32 +605,6 @@ func TestLayoutCursorWindowHoldsDartAndPill(t *testing.T) {
 	}
 }
 
-func TestOutlineWindowRectClipsToTheScreen(t *testing.T) {
-	screen := Rect{Left: -1920, Top: 0, Right: 1920, Bottom: 1080}
-	target := Rect{Left: 100, Top: 100, Right: 300, Bottom: 140}
-	// The window holds the highlight at its largest pop: the padded box
-	// grown 8 % about the centre, and the grown glow.
-	grow := func(half float64) int32 {
-		return int32(math.Ceil((half+cursorHighlightPad)*1.08-half+outlineGlowReach(1)*1.08)) + 2
-	}
-	gx, gy := grow(100), grow(20)
-	got := outlineWindowRect(target, screen, 1)
-	if want := (Rect{Left: 100 - gx, Top: 100 - gy, Right: 300 + gx, Bottom: 140 + gy}); got != want {
-		t.Errorf("outline window = %+v, want %+v", got, want)
-	}
-	box, _, _ := outlineShape(Rect{Left: target.Left - got.Left, Top: target.Top - got.Top,
-		Right: target.Right - got.Left, Bottom: target.Bottom - got.Top}, 1, cursorHighlightPopMax, cursorAccent)
-	if !rectWithin(Rect{Right: got.Width(), Bottom: got.Height()}, box) {
-		t.Errorf("the largest pop's box %+v leaves the window %+v", box, got)
-	}
-	if got := outlineWindowRect(Rect{Left: -5000, Top: -100, Right: 5000, Bottom: 5000}, screen, 1); got != screen {
-		t.Errorf("a huge element's outline = %+v, want clipped to the screen %+v", got, screen)
-	}
-	if got := outlineWindowRect(Rect{Left: 5000, Top: 0, Right: 5100, Bottom: 10}, screen, 1); got != (Rect{}) {
-		t.Errorf("an off-screen element's outline = %+v, want none", got)
-	}
-}
-
 // --- Pixels ---
 
 func TestPremultiply(t *testing.T) {
@@ -857,7 +713,7 @@ func TestDrawPillBodyAndShadow(t *testing.T) {
 		if !validPremultiplied(p) {
 			t.Fatalf("pixel %d = %#08x is not premultiplied", i, p)
 		}
-		if x, y := i%w, i/w; p != 0 && !inRect(pillShadowBounds(pill, 1), x, y) {
+		if x, y := i%w, i/w; p != 0 && !rectWithin(pillShadowBounds(pill, 1), Rect{Left: int32(x), Top: int32(y), Right: int32(x) + 1, Bottom: int32(y) + 1}) {
 			t.Fatalf("pixel (%d,%d) = %#08x lies outside the tag's bounds", x, y, p)
 		}
 	}
@@ -919,120 +775,124 @@ func validPremultiplied(p uint32) bool {
 
 func TestArrowPixels(t *testing.T) {
 	for _, scale := range []float64{1, 1.5, 2} {
-		m := newArrowMaster(scale, cursorAccent)
 		r := arrowReach(scale)
 		n := int(2*r) + 1
-		draw := func(angle, press float64) *surface {
+		c := float64(r)
+		draw := func(size, round float64) *surface {
 			s := &surface{w: n, h: n, pix: make([]uint32, n*n)}
-			s.drawArrowSprite(&m, fpoint{X: float64(r), Y: float64(r)}, angle, press, Rect{Right: int32(n), Bottom: int32(n)})
+			s.drawCursorShape(newCursorShape(scale, size, round), fpoint{X: c, Y: c}, scale, 1, Rect{Right: int32(n), Bottom: int32(n)})
 			return s
 		}
-		s := draw(0, 1)
+		s := draw(1, 0)
 		pts := arrowPoints(scale)
-		c := float64(r)
 		for i := range pts {
 			pts[i].X += c
 			pts[i].Y += c
 		}
 		rim := cursorArrowRim * scale
-		var fills, rims, outside int
+		var fills, rims int
 		for y := 0; y < n; y++ {
 			for x := 0; x < n; x++ {
 				p := s.pix[y*n+x]
 				if !validPremultiplied(p) {
 					t.Fatalf("scale %v: pixel (%d,%d) = %#08x is not premultiplied", scale, x, y, p)
 				}
-				cx, cy := float64(x)+0.5, float64(y)+0.5
-				sd := polygonSD(pts, cx, cy)
+				sd := polygonSD(pts, float64(x)+0.5, float64(y)+0.5)
 				switch {
-				case sd < -1: // the fill
+				case sd < -1:
 					fills++
-					if d := colourDist(p, cursorAccent); p>>24 != 0xFF || d > 3 {
-						t.Fatalf("scale %v: fill pixel (%d,%d) = %#08x, want the accent", scale, x, y, p)
+					if d := colourDist(p, cursorArrowFill); p>>24 != 0xFF || d > 3 {
+						t.Fatalf("scale %v: fill pixel (%d,%d) = %#08x, want the ink %v", scale, x, y, p, cursorArrowFill)
 					}
-				case sd > 0.75 && sd < rim-0.75: // the rim, white (only wide enough above 1×)
+				case sd > 0.75 && sd < rim-0.75:
 					rims++
 					if p>>24 != 0xFF || p&0xFF < 0xE8 || p>>8&0xFF < 0xE8 || p>>16&0xFF < 0xE8 {
 						t.Fatalf("scale %v: rim pixel (%d,%d) = %#08x, want white", scale, x, y, p)
 					}
-				case sd > rim+1 && p != 0:
-					outside++
-					if float64(p>>24) > (cursorArrowHaloOp+cursorArrowShadowOp)*255+1 {
-						t.Fatalf("scale %v: pixel (%d,%d) outside the rim = %#08x, want faint", scale, x, y, p)
-					}
+				case sd > rim+1 && float64(p>>24) > cursorArrowShadowOp*255+1:
+					t.Fatalf("scale %v: pixel (%d,%d) outside the rim = %#08x, stronger than the shadow", scale, x, y, p)
 				}
 			}
 		}
-		if fills == 0 || outside == 0 || (scale >= 2 && rims == 0) {
-			t.Errorf("scale %v: %d fill, %d rim, %d halo and shadow pixels; want some of each", scale, fills, rims, outside)
-		}
-		above := s.pix[int(c-(rim+1.5*scale))*n+int(c+3*scale)]
-		if want := mixColor(cursorAccent, cursorRimColor, cursorArrowHaloLift); above == 0 || colourDist(above, want) > 16 {
-			t.Errorf("scale %v: the halo above the tip = %#08x, want %v", scale, above, want)
-		}
-		// The rim is white just outside the outline, along the back too.
-		// Walk in from the wings' midpoint toward the tip to the back's
-		// edge, then half the rim out again.
-		mid, l := fpoint{X: c + 12.75*scale, Y: c + 12.25*scale}, math.Hypot(12.75, 12.25)
-		ux, uy := -12.75/l, -12.25/l
-		k := 0.0
-		for polygonSD(pts, mid.X+ux*k, mid.Y+uy*k) > 0 {
-			k += 0.01
-		}
-		back := fpoint{X: mid.X + ux*(k-rim/2), Y: mid.Y + uy*(k-rim/2)}
-		if p := s.pix[int(back.Y)*n+int(back.X)]; p>>24 < 0xC0 || p&0xFF < 0xB0 {
-			t.Errorf("scale %v: just outside the back = %#08x, want the white rim", scale, p)
+		if fills == 0 || (scale >= 2 && rims == 0) {
+			t.Errorf("scale %v: %d fill and %d rim pixels; want some of each", scale, fills, rims)
 		}
 		if p := s.pix[0]; p != 0 {
 			t.Errorf("scale %v: the box's corner = %#08x, want transparent", scale, p)
 		}
-		var up, down float64
-		for x := 0; x < n; x++ {
-			for y := 0; y < n; y++ {
-				p := s.pix[y*n+x]
-				if p == 0 || polygonSD(pts, float64(x)+0.5, float64(y)+0.5) <= rim+1 {
+		var below, mirror float64
+		for y := 0; y < n; y++ {
+			for x := 0; x < y; x++ {
+				if polygonSD(pts, float64(x)+0.5, float64(y)+0.5) <= rim+0.5 {
 					continue
 				}
-				dark := darkness(p)
-				if y > int(r)+int(10*scale) {
-					down += dark
-				} else if y < int(r) {
-					up += dark
-				}
+				below += darkness(s.pix[y*n+x])
+				mirror += darkness(s.pix[x*n+y])
 			}
 		}
-		if down <= up {
-			t.Errorf("scale %v: the shadow weighs %v above the tip, %v below the body", scale, up, down)
+		if below <= mirror {
+			t.Errorf("scale %v: the shadow weighs %v below the diagonal, %v above it", scale, below, mirror)
 		}
-		// Turned a quarter clockwise about the tip, each pixel is the
-		// upright one at (x, y) moved to (−y, x): only the edges' sampling
-		// differs (and the shadow, which turns with it).
-		turned := draw(math.Pi/2, 1)
-		body := func(s *surface, x, y int) uint32 { return s.pix[(int(r)+y)*n+int(r)+x] >> 24 }
-		var off, all float64
-		for y := -int(r) + 1; y < int(r); y++ {
-			for x := -int(r) + 1; x < int(r); x++ {
-				a, b := float64(body(s, x, y)), float64(body(turned, -y-1, x))
-				off += math.Abs(a - b)
-				all += a
+		weight := func(s *surface) (w float64) {
+			for _, p := range s.pix {
+				w += float64(p >> 24)
+			}
+			return w
+		}
+		if weight(draw(0.93, 0)) >= weight(s) {
+			t.Errorf("scale %v: sized to 93 %% the arrow shrinks toward its tip", scale)
+		}
+		dot := newCursorShape(scale, 1, 1)
+		d := draw(1, 1)
+		at := func(p fpoint) uint32 { return d.pix[int(c+p.Y)*n+int(c+p.X)] }
+		if p := at(fpoint{X: 0.5, Y: 0.5}); p>>24 != 0xFF || colourDist(p, cursorArrowFill) > 3 {
+			t.Errorf("scale %v: the dot on the tip = %#08x, want the ink", scale, p)
+		}
+		if p := at(fpoint{X: 8 * scale, Y: 8 * scale}); p>>24 > 0x60 {
+			t.Errorf("scale %v: the rounded cursor still shows in the arrow's body: %#08x", scale, p)
+		}
+		ink := 0.0
+		for _, p := range d.pix {
+			if p>>24 == 0xFF && colourDist(p, cursorArrowFill) < 40 {
+				ink++
 			}
 		}
-		if off > 0.03*all {
-			t.Errorf("scale %v: turned a quarter, %.1f %% of the arrow's weight moved elsewhere", scale, 100*off/all)
-		}
-		d := int(7 * scale)
-		if body(s, d, d) != 0xFF || body(draw(math.Pi/2, 1), -d-1, d) != 0xFF {
-			t.Errorf("scale %v: turned 90° clockwise the body below-right of the tip swings below-left", scale)
-		}
-		far := int(13 * scale)
-		if body(draw(0, 0.93), far, far) >= body(s, far, far) && body(s, far, far) > 0 {
-			t.Errorf("scale %v: pressed to 93 %% the arrow shrinks toward its tip", scale)
+		if want := math.Pi * dot.r * dot.r; math.Abs(ink-want) > 0.25*want {
+			t.Errorf("scale %v: the dot's ink covers %.0f px, want about %.0f", scale, ink, want)
 		}
 	}
 }
 
-// colourDist is how far premultiplied p, unpremultiplied, is from c, per
-// channel at most.
+func TestDrawRingAndNeedle(t *testing.T) {
+	const w, h = 120, 120
+	s := &surface{w: w, h: h, pix: make([]uint32, w*h)}
+	s.drawRing(fpoint{X: 60, Y: 60}, 30.5, 1.5, 0.8, cursorAccent)
+	if p := s.pix[60*w+90]; p>>24 < 178 || colourDist(p, cursorAccent) > 3 {
+		t.Errorf("on the ring = %#08x, want the colour at about 0.8", p)
+	}
+	if s.pix[60*w+60] != 0 || s.pix[60*w+70] != 0 || s.pix[60*w+95] != 0 {
+		t.Error("inside and outside the ring stay clear")
+	}
+
+	const tw, th = 260, 60
+	tail := &surface{w: tw, h: th, pix: make([]uint32, tw*th)}
+	needle := cursorFrame{Opacity: 1, Size: 0.8, Needle: 1, NeedleLen: 180, NeedleWidth: 10, Heading: fpoint{X: 1}}
+	tail.drawFlight(needle, fpoint{X: 230, Y: 30}, 1, Rect{Right: tw, Bottom: th})
+	ink := func(x, y int) bool {
+		p := tail.pix[y*tw+x]
+		return p>>24 == 0xFF && colourDist(p, cursorArrowFill) < 40
+	}
+	if !ink(225, 30) || !ink(225, 33) || !ink(100, 30) || ink(100, 33) {
+		t.Error("the needle is ink along its middle, thick at the head and thin toward its tail")
+	}
+	if p := tail.pix[30*tw+30]; p>>24 == 0xFF {
+		t.Errorf("past the tail's end = %#08x, want it gone", p)
+	}
+	if p := tail.pix[25*tw+188]; p>>24 != 0xFF || p&0xFF < 0xE0 {
+		t.Errorf("the needle's edge = %#08x, want the white rim", p)
+	}
+}
+
 func colourDist(p uint32, c color.RGBA) float64 {
 	a := float64(p >> 24)
 	if a == 0 {
@@ -1042,239 +902,23 @@ func colourDist(p uint32, c color.RGBA) float64 {
 	return max(ch(p>>16&0xFF, c.R), ch(p>>8&0xFF, c.G), ch(p&0xFF, c.B))
 }
 
-func TestDrawOutlineSkipIsExactAndItsLook(t *testing.T) {
-	const w, h = 260, 160
-	target := Rect{Left: 30, Top: 30, Right: 230, Bottom: 130}
-	fast := &surface{w: w, h: h, pix: make([]uint32, w*h)}
-	fast.drawOutline(target, 1, 1, cursorAccent)
-	slow := &surface{w: w, h: h, pix: make([]uint32, w*h)}
-	box, skip, px := outlineShape(target, 1, 1, cursorAccent)
-	if skip.Width() <= 0 || skip.Height() <= 0 {
-		t.Fatal("a 200×100 element has an interior to skip")
-	}
-	for y := max(int(box.Top), 0); y < min(int(box.Bottom), h); y++ {
-		for x := max(int(box.Left), 0); x < min(int(box.Right), w); x++ {
-			slow.pix[y*w+x] = px(float64(x)+0.5, float64(y)+0.5)
-		}
-	}
-	for i := range fast.pix {
-		if fast.pix[i] != slow.pix[i] {
-			t.Fatalf("pixel (%d,%d): filling the interior directly changed it (%#08x vs %#08x)",
-				i%w, i/w, fast.pix[i], slow.pix[i])
-		}
-	}
-	at := func(x, y int) uint32 { return fast.pix[y*w+x] }
-	// The element is washed with a faint tint of the accent.
-	tint := premultiply(cursorAccent, cursorHighlightTint)
-	if p := at(130, 80); p != tint {
-		t.Errorf("the element's interior = %#08x, want the %v tint %#08x", p, cursorHighlightTint, tint)
-	}
-	// The border is padded outside the element, opaque at its centre line:
-	// x = 30 − 5 + 1.25 at the middle of the left edge.
-	if p := at(26, 80); p>>24 != 0xFF {
-		t.Errorf("the left border = %#08x, want the opaque accent", p)
-	}
-	if p := at(130, 26); p>>24 != 0xFF {
-		t.Errorf("the top border = %#08x, want the opaque accent", p)
-	}
-	// Inside the element's edge only the tint and a little glow land.
-	if p := at(32, 80); p>>24 == 0 || p>>24 > 0x60 {
-		t.Errorf("inside the element's edge = %#08x, want faint", p)
-	}
-	// Outside the border a faint glow fades out.
-	near, far := at(22, 80)>>24, at(14, 80)>>24
-	if near == 0 || near > 0x40 || far >= near {
-		t.Errorf("the glow outside the border: alpha %d near, %d farther; want faint and fading", near, far)
-	}
-	if p := at(2, 80); p != 0 {
-		t.Errorf("beyond the glow = %#08x, want transparent", p)
-	}
-	// The corners are rounded: the outer corner of the padded box is
-	// outside the border.
-	if p := at(25, 25); p>>24 == 0xFF {
-		t.Errorf("the padded box's corner = %#08x, want the border rounded off it", p)
-	}
-	for i, p := range fast.pix {
-		if !validPremultiplied(p) {
-			t.Fatalf("pixel %d = %#08x is not premultiplied", i, p)
-		}
-	}
-}
-
-func TestOutlinePopRedrawsOnlyWhatMoves(t *testing.T) {
-	const w, h = 320, 220
-	target := Rect{Left: 60, Top: 60, Right: 260, Bottom: 160}
-	draw := func(pop float64) *surface {
-		s := &surface{w: w, h: h, pix: make([]uint32, w*h)}
-		s.drawOutline(target, 1, pop, cursorAccent)
-		return s
-	}
-	// Stepping through the pop frame by frame lands on exactly the pixels
-	// a fresh draw at each scale makes.
-	s := draw(1.08)
-	prev := 1.08
-	for _, pop := range []float64{1.07, 1.05, 1.02, 0.995, 0.99, 0.993, 1} {
-		s.popOutline(target, 1, prev, pop, cursorAccent)
-		want := draw(pop)
-		for i := range s.pix {
-			if s.pix[i] != want.pix[i] {
-				t.Fatalf("pop %v→%v: pixel (%d,%d) = %#08x, a fresh draw gives %#08x",
-					prev, pop, i%w, i/w, s.pix[i], want.pix[i])
-			}
-		}
-		prev = pop
-	}
-	// At 1.08 the border sits 8 % farther from the centre: the left
-	// border's centre line moves from x = 56.25 to 160 − 105·1.08 + 1.35.
-	big := draw(1.08)
-	if p := big.pix[110*w+47]; p>>24 != 0xFF { // 160 − 105·1.08 + 1.35 = 47.95
-		t.Errorf("the popped left border = %#08x, want the opaque accent", p)
-	}
-	if p := big.pix[110*w+56]; p>>24 == 0xFF {
-		t.Errorf("the unpopped border's place = %#08x, want it moved away", p)
-	}
-}
-
-func TestDrawTrailWidensAndFadesToItsTail(t *testing.T) {
-	var pts []fpoint
-	for i := 0; i <= cursorTrailSegments; i++ {
-		pts = append(pts, fpoint{X: 20 + 10*float64(i), Y: 30})
-	}
-	r := trailWindowRect(pts, 1)
-	if r.Left > 20-6 || r.Right < 280+6 || r.Top > 30-6 || r.Bottom < 30+6 {
-		t.Errorf("the trail's window %+v must hold its widest stroke", r)
-	}
-	const w, h = 300, 60
-	s := &surface{w: w, h: h, pix: make([]uint32, w*h)}
-	s.drawTrail(pts, 1, cursorAccent, nil)
-	at := func(x, y int) uint32 { return s.pix[y*w+x] >> 24 }
-	if at(270, 30) <= at(60, 30) || at(270, 30) > uint32(math.Ceil(cursorTrailAlpha*255)) {
-		t.Errorf("the head (%d) is stronger than the tail (%d), at most %v", at(270, 30), at(60, 30), cursorTrailAlpha)
-	}
-	if at(270, 34) == 0 || at(60, 34) != 0 {
-		t.Error("the head is wide, the tail thin")
-	}
-	// No beads: along the centre line the strength never dips and rises.
-	prev := uint32(0)
-	for x := 30; x < 280; x++ {
-		if a := at(x, 30); a+1 < prev {
-			t.Fatalf("the trail dims at x=%d (%d after %d)", x, a, prev)
-		} else {
-			prev = a
-		}
-	}
-	if c := mixColor(cursorAccent, cursorRimColor, cursorEffectLift); colourDist(s.pix[30*w+270], c) > 3 {
-		t.Errorf("the trail = %#08x, want the accent lifted toward white %v", s.pix[30*w+270], c)
-	}
-	if trailWindowRect(nil, 1) != (Rect{}) {
-		t.Error("no trail, no window")
-	}
-}
-
 // --- Timeline ---
 
 var t0 = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 
-func TestClickTimelinePressAndOutline(t *testing.T) {
+func TestAClickLandsAsTheDotAtTheTarget(t *testing.T) {
 	var m cursorModel
+	window := Rect{Right: 1000, Bottom: 800}
 	target := Rect{Left: 100, Top: 100, Right: 200, Bottom: 140}
-	m.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
+	m.startGlide(t0, window, target, 1, false, GlideFull)
 	end := t0.Add(m.path.dur)
 	m.advance(end)
 	m.startClick(end, target, 1, false)
-
-	f := m.advance(end.Add(100 * time.Millisecond))
-	if f.Press != pressScale(100*time.Millisecond) || f.Press >= 1 || f.Tip != rectCentre(target) {
-		t.Fatalf("100 ms after the click the arrow is squeezing at the target: %+v", f)
+	if f := m.advance(end.Add(100 * time.Millisecond)); f.Round != 1 || f.Tip != rectCentre(target) {
+		t.Fatalf("100 ms after the click the dot holds at the target: %+v", f)
 	}
-	if !f.Outline || f.OutlineOp <= 0.5 || f.OutlineOp >= 1 || f.OutlineRect != target {
-		t.Errorf("100 ms in, the outline is almost done fading in: %+v", f)
-	}
-	if f.OutlinePop <= 1 || f.OutlinePop >= 1.08 {
-		t.Errorf("100 ms in, the outline is shrinking from its pop: %+v", f)
-	}
-	f = m.advance(end.Add(320 * time.Millisecond))
-	if !f.Outline || f.OutlineOp != 1 || f.OutlinePop != 1 {
-		t.Errorf("320 ms in, the outline is held, its pop over: %+v", f)
-	}
-	f = m.advance(end.Add(700 * time.Millisecond))
-	if !f.Outline || f.OutlineOp <= 0 || f.OutlineOp >= 1 {
-		t.Errorf("700 ms in, between the hold and the end, the outline is fading: %+v", f)
-	}
-	if f.Press != 1 {
-		t.Errorf("the press ends after %v: %v", cursorPressDuration, f.Press)
-	}
-	f = m.advance(end.Add(cursorOutlineDuration))
-	if f.Outline {
-		t.Errorf("the outline is gone after %v", cursorOutlineDuration)
-	}
-	if !f.Cursor || f.Opacity != 1 {
-		t.Error("the cursor stays after the click")
-	}
-	// The opacity rises, then holds, then falls; it never jumps.
-	prev, peaked := 0.0, false
-	for el := time.Duration(0); el <= cursorOutlineDuration; el += 5 * time.Millisecond {
-		op := outlineOpacity(el)
-		if op < 0 || op > 1 || math.Abs(op-prev) > 0.25 {
-			t.Fatalf("outline opacity %v at %v (after %v): must stay within [0, 1] without jumps", op, el, prev)
-		}
-		if peaked && op > prev {
-			t.Fatalf("outline opacity rises again at %v", el)
-		}
-		if op == 1 {
-			peaked = true
-		}
-		prev = op
-	}
-	if outlineOpacity(0) != 0 || !peaked {
-		t.Error("the outline fades in from nothing to full strength")
-	}
-}
-
-func TestPopCurvesMatchAgentDesktop(t *testing.T) {
-	// CoreAnimation's ease-in-out is symmetric about its middle.
-	if math.Abs(caEaseInOut(0.5)-0.5) > 1e-9 || math.Abs(caEaseInOut(0.3)+caEaseInOut(0.7)-1) > 1e-9 {
-		t.Errorf("caEaseInOut is not symmetric: %v, %v, %v", caEaseInOut(0.3), caEaseInOut(0.5), caEaseInOut(0.7))
-	}
-	// keyframe interpolates linearly between its keys.
-	times, values := []float64{0, 0.12, 0.22, 1}, []float64{1.08, 0.99, 1, 1}
-	if math.Abs(keyframe(times, values, 0.06)-(1.08+0.99)/2) > 1e-12 || keyframe(times, values, 0.5) != 1 || keyframe(times, values, -1) != 1.08 {
-		t.Error("keyframe must interpolate linearly through the keys")
-	}
-	// The highlight pops from 1.08, dips to 0.99 at eased 0.12 and settles
-	// at 1 by eased 0.22 — about 280 ms on the 900 ms clock.
-	if outlinePop(0) != 1.08 {
-		t.Errorf("the highlight starts at %v, want 1.08", outlinePop(0))
-	}
-	minPop, minAt := 2.0, time.Duration(0)
-	for el := time.Duration(0); el <= cursorOutlineDuration; el += time.Millisecond {
-		if p := outlinePop(el); p < minPop {
-			minPop, minAt = p, el
-		}
-	}
-	if math.Abs(minPop-0.99) > 1e-3 || minAt < 180*time.Millisecond || minAt > 240*time.Millisecond {
-		t.Errorf("the dip = %v at %v, want 0.99 about 210 ms in", minPop, minAt)
-	}
-	if outlinePop(260*time.Millisecond) == 1 || outlinePop(300*time.Millisecond) != 1 {
-		t.Errorf("the pop settles about 280 ms in: %v at 260 ms, %v at 300 ms",
-			outlinePop(260*time.Millisecond), outlinePop(300*time.Millisecond))
-	}
-	// Its opacity keyframes: full by eased 0.04 (about 125 ms in), held
-	// to eased 0.55 (about 490 ms), gone at 900 ms.
-	if cursorOutlineDuration != 900*time.Millisecond {
-		t.Errorf("the highlight lives %v, want agent-desktop's 900 ms hold", cursorOutlineDuration)
-	}
-	for _, tc := range []struct {
-		at     time.Duration
-		lo, hi float64
-	}{
-		{0, 0, 0}, {100 * time.Millisecond, 0.01, 0.99}, {140 * time.Millisecond, 1, 1},
-		{450 * time.Millisecond, 1, 1}, {520 * time.Millisecond, 0.01, 0.99},
-		{900 * time.Millisecond, 0, 0},
-	} {
-		if op := outlineOpacity(tc.at); op < tc.lo || op > tc.hi {
-			t.Errorf("highlight opacity at %v = %v, want within [%v, %v]", tc.at, op, tc.lo, tc.hi)
-		}
+	if f := m.advance(end.Add(cursorLandHold + cursorRegrow)); f.Size != 1 || f.Round != 0 || !f.Cursor || f.Opacity != 1 || f.Tip != rectCentre(target) {
+		t.Errorf("after the landing the arrow stays on the target at full size: %+v", f)
 	}
 }
 
@@ -1303,26 +947,26 @@ func TestClickWithoutTravelAppearsAtTarget(t *testing.T) {
 	target := Rect{Left: 10, Top: 10, Right: 30, Bottom: 50}
 	m.startClick(t0, target, 1, false)
 	f := m.advance(t0.Add(time.Millisecond))
-	if !f.Cursor || f.Tip != rectCentre(target) || f.Press >= 1 || !f.Outline {
-		t.Errorf("a click on a hidden cursor shows it at the target, pressing: %+v", f)
+	if !f.Cursor || f.Tip != rectCentre(target) || f.Round != 1 {
+		t.Errorf("a click on a hidden cursor shows it at the target as the dot: %+v", f)
 	}
 }
 
 func TestTravelStartsAtOriginWhenHiddenElseFromTheCursor(t *testing.T) {
-	var m cursorModel
+	const idle = 6 * time.Second
+	m := cursorModel{idle: idle}
 	window := Rect{Left: 0, Top: 0, Right: 1000, Bottom: 800}
 	a := Rect{Left: 100, Top: 100, Right: 120, Bottom: 120}
 	b := Rect{Left: 700, Top: 600, Right: 720, Bottom: 620}
 
-	m.startTravel(t0, window, a, 1, false)
+	m.startGlide(t0, window, a, 1, false, GlideFull)
 	if f := m.advance(t0); f.Tip != rectCentre(window) || !f.Travelling {
 		t.Fatalf("a hidden cursor starts at the Window's centre: %+v", f)
 	}
 	mid := t0.Add(m.path.dur / 2)
 	midTip := m.advance(mid).Tip
 
-	// A visible cursor sets off from where it is (mid-travel included).
-	m.startTravel(mid, window, b, 1, false)
+	m.startGlide(mid, window, b, 1, false, GlideFull)
 	if f := m.advance(mid); f.Tip != midTip {
 		t.Errorf("a visible cursor sets off from its spot %+v, got %+v", midTip, f.Tip)
 	}
@@ -1331,43 +975,38 @@ func TestTravelStartsAtOriginWhenHiddenElseFromTheCursor(t *testing.T) {
 		t.Errorf("the travel ends exactly at the target's centre: %+v", f)
 	}
 
-	// After the idle fade, the next travel starts at the origin again.
-	m.advance(end.Add(cursorIdleDelay + cursorFadeDuration + time.Millisecond))
+	m.advance(end.Add(idle + cursorFadeDuration + time.Millisecond))
 	later := end.Add(time.Minute)
-	m.startTravel(later, window, a, 1, false)
+	m.startGlide(later, window, a, 1, false, GlideFull)
 	if f := m.advance(later); f.Tip != rectCentre(window) {
 		t.Errorf("after fading out the cursor starts at the origin's centre again: %+v", f)
 	}
 }
 
 func TestIdleFadeDecision(t *testing.T) {
-	m := cursorModel{float: true}
+	const idle = 6 * time.Second
+	m := cursorModel{idle: idle}
+	window := Rect{Right: 1000, Bottom: 800}
 	target := Rect{Left: 100, Top: 100, Right: 120, Bottom: 120}
-	m.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
+	m.startGlide(t0, window, target, 1, false, GlideFull)
 	m.advance(t0.Add(m.path.dur))
-	if m.animating() {
-		t.Fatal("the travel has finished")
+	settled := t0.Add(m.path.dur + cursorLandHold + cursorRegrow)
+	m.advance(settled)
+	if m.animating(settled) {
+		t.Fatal("the travel and its landing have finished")
 	}
-	// Resting: the timer waits for the float, then wakes at its slower
-	// rate — never at the frame rate.
-	if d, ok := m.nextWake(t0.Add(m.path.dur)); !ok || d != cursorFloatHold {
-		t.Errorf("just landed, nextWake = %v, %v; want the float's hold %v", d, ok, cursorFloatHold)
+	if d, ok := m.nextWake(settled); !ok || d != t0.Add(idle).Sub(settled) {
+		t.Errorf("resting, nextWake = %v, %v; want the idle fade's deadline %v", d, ok, t0.Add(idle).Sub(settled))
 	}
-	if d, ok := m.nextWake(t0.Add(5 * time.Second)); !ok || d != cursorFloatInterval {
-		t.Errorf("resting nextWake = %v, %v; want the float's %v", d, ok, cursorFloatInterval)
+	if f := m.advance(t0.Add(idle - time.Millisecond)); !f.Cursor || f.Opacity != 1 {
+		t.Errorf("just before %v idle the cursor is fully shown: %+v", idle, f)
 	}
-	if d, ok := m.nextWake(t0.Add(cursorIdleDelay - 10*time.Millisecond)); !ok || d != 10*time.Millisecond {
-		t.Errorf("just before the idle fade nextWake = %v, %v; want its deadline", d, ok)
+	if m.idleDue(t0.Add(idle - time.Millisecond)) {
+		t.Errorf("idle is not due before %v", idle)
 	}
-	if f := m.advance(t0.Add(cursorIdleDelay - time.Millisecond)); !f.Cursor || f.Opacity != 1 {
-		t.Errorf("just before 6 s idle the cursor is fully shown: %+v", f)
-	}
-	if m.idleDue(t0.Add(cursorIdleDelay - time.Millisecond)) {
-		t.Error("idle is not due before 6 s")
-	}
-	fadeAt := t0.Add(cursorIdleDelay)
+	fadeAt := t0.Add(idle)
 	if !m.idleDue(fadeAt) {
-		t.Fatal("idle is due after 6 s without Travel or Click")
+		t.Fatalf("idle is due after %v without Travel or Click", idle)
 	}
 	if f := m.advance(fadeAt.Add(cursorFadeDuration / 2)); !f.Cursor || math.Abs(f.Opacity-0.5) > 1e-9 {
 		t.Errorf("halfway through the fade the cursor is half transparent: %+v", f)
@@ -1382,17 +1021,16 @@ func TestIdleFadeDecision(t *testing.T) {
 		t.Error("a hidden cursor needs no timer")
 	}
 
-	// A click resets the idle clock; an animation in flight postpones it.
-	var n cursorModel
-	n.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
+	n := cursorModel{idle: idle}
+	n.startGlide(t0, window, target, 1, false, GlideFull)
 	n.advance(t0.Add(time.Second))
 	n.startClick(t0.Add(5*time.Second), target, 1, false)
-	n.advance(t0.Add(5*time.Second + cursorOutlineDuration)) // ripple and outline done
-	if n.idleDue(t0.Add(5*time.Second + cursorIdleDelay - time.Second)) {
+	n.advance(t0.Add(5*time.Second + cursorLandHold + cursorRegrow))
+	if n.idleDue(t0.Add(5*time.Second + idle - time.Second)) {
 		t.Error("a Click restarts the idle wait")
 	}
-	if !n.idleDue(t0.Add(5*time.Second + cursorIdleDelay)) {
-		t.Errorf("%v after the Click the idle fade is due", cursorIdleDelay)
+	if !n.idleDue(t0.Add(5*time.Second + idle)) {
+		t.Errorf("%v after the Click the idle fade is due", idle)
 	}
 }
 
@@ -1406,25 +1044,27 @@ type fakeCursorView struct {
 
 // fakeViewState is a snapshot of the fake view.
 type fakeViewState struct {
-	cursor     bool
-	tip        fpoint
-	opacity    float64
-	look       cursorLook
-	angle      float64
-	press      float64
-	trail      bool
-	reduced    bool // what reducedMotion answers
-	outline    bool
-	outlinePop float64
-	caret      bool
-	caretBar   Rect
-	caretOp    float64
-	composes   int
-	armed      bool
-	period     time.Duration
-	destroyed  bool
-	anchors    []uint64 // every raise's anchor, in order
-	layers     []cursorLayer
+	cursor       bool
+	tip          fpoint
+	opacity      float64
+	look         cursorLook
+	size         float64
+	round        float64
+	tagOnly      bool
+	effects      bool
+	ring         bool
+	needle       float64
+	reduced      bool
+	caret        bool
+	caretBar     Rect
+	caretOp      float64
+	composes     int
+	armed        bool
+	period       time.Duration
+	destroyed    bool
+	raisedAbove  []uint64
+	anchorWindow Rect
+	offDesktop   bool
 }
 
 func (v *fakeCursorView) with(f func(s *fakeViewState)) {
@@ -1439,26 +1079,24 @@ func (v *fakeCursorView) monitorAt(fpoint) (Rect, uint32) {
 func (v *fakeCursorView) measureLabel(s string, px, scale float64) int32 {
 	return int32(7 * px / cursorPillFontPx * scale * float64(len([]rune(s))))
 }
-func (v *fakeCursorView) showCursor(tip fpoint, op, angle, press float64, look cursorLook) {
+func (v *fakeCursorView) showCursor(tip fpoint, op, size, round float64, tagOnly bool, look cursorLook) {
 	v.with(func(s *fakeViewState) {
 		s.cursor, s.tip, s.opacity, s.look = true, tip, op, look
-		s.angle, s.press = angle, press
+		s.size, s.round, s.tagOnly = size, round, tagOnly
 	})
 }
 func (v *fakeCursorView) hideCursor() { v.with(func(s *fakeViewState) { s.cursor = false }) }
-func (v *fakeCursorView) showTrail([]fpoint, float64, float64) {
-	v.with(func(s *fakeViewState) { s.trail = true })
+func (v *fakeCursorView) showEffects(f cursorFrame, _ float64) {
+	v.with(func(s *fakeViewState) { s.effects, s.ring, s.needle = true, f.Ring, f.Needle })
 }
-func (v *fakeCursorView) hideTrail() { v.with(func(s *fakeViewState) { s.trail = false }) }
+func (v *fakeCursorView) hideEffects() {
+	v.with(func(s *fakeViewState) { s.effects, s.ring, s.needle = false, false, 0 })
+}
 func (v *fakeCursorView) reducedMotion() bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.s.reduced
 }
-func (v *fakeCursorView) showOutline(_ Rect, _, pop, _ float64) {
-	v.with(func(s *fakeViewState) { s.outline, s.outlinePop = true, pop })
-}
-func (v *fakeCursorView) hideOutline() { v.with(func(s *fakeViewState) { s.outline = false }) }
 func (v *fakeCursorView) showCaret(bar Rect, opacity float64) {
 	v.with(func(s *fakeViewState) { s.caret, s.caretBar, s.caretOp = true, bar, opacity })
 }
@@ -1470,8 +1108,16 @@ func darkness(p uint32) float64 {
 	return float64(p>>24) - float64(p>>16&0xFF+p>>8&0xFF+p&0xFF)/3
 }
 
-func (v *fakeCursorView) raise(anchor uint64, layer cursorLayer) {
-	v.with(func(s *fakeViewState) { s.anchors, s.layers = append(s.anchors, anchor), append(s.layers, layer) })
+func (v *fakeCursorView) raise(anchor uint64) {
+	v.with(func(s *fakeViewState) { s.raisedAbove = append(s.raisedAbove, anchor) })
+}
+func (v *fakeCursorView) anchorRect(anchor uint64) (Rect, bool) {
+	if anchor == 0 {
+		return Rect{}, true
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.s.anchorWindow, !v.s.offDesktop
 }
 func (v *fakeCursorView) schedule(d time.Duration) {
 	v.with(func(s *fakeViewState) { s.armed, s.period = true, d })
@@ -1534,14 +1180,14 @@ func TestTravelReturnsWhenTheTravelCompletes(t *testing.T) {
 	default:
 	}
 	st := view.state()
-	if st.tip != rectCentre(origin) || st.look.Name != "" || st.look.Pill != (Rect{}) || st.opacity != 1 {
-		t.Errorf("the default Agent's travel starts at the Window's centre, no tag: %+v", st)
+	if st.tip != rectCentre(origin) || st.look.Name != "" || st.look.Pill != (Rect{}) || st.opacity >= 1 {
+		t.Errorf("the default Agent's travel fades in at the Window's centre, no tag: %+v", st)
 	}
 	if !st.armed || st.period != cursorFrameInterval {
 		t.Errorf("a travel animates at the frame rate: armed %v period %v", st.armed, st.period)
 	}
 	// The UI thread's timer fires after the travel's end.
-	clock.set(t0.Add(cursorTravelMax))
+	clock.set(t0.Add(testPace.most))
 	c.post(func() { c.ui.tick() })
 	select {
 	case <-returned:
@@ -1557,16 +1203,12 @@ func TestTravelReturnsWhenTheTravelCompletes(t *testing.T) {
 	// A named Agent's tag shows from the travel's first frame, with the
 	// cursor, whatever the Action (cursor-look 11).
 	other := Rect{Left: 100, Top: 600, Right: 200, Bottom: 640}
-	c.postWait(func() { c.ui.travel(0, origin, other, "claude", make(chan struct{})) }, time.Second)
+	c.postWait(func() { c.ui.glide(0, origin, other, "claude", GlideFull, make(chan struct{})) }, time.Second)
 	if st := view.state(); !st.cursor || st.look.Name != "claude" || st.look.Pill.Width() == 0 {
 		t.Errorf("a named Agent's travel shows its tag at once: %+v", st.look)
 	}
 }
 
-// TestTravelReturnsAtTheArrival (cursor-look 01): Travel's waiter is
-// released when the tip is within a pixel of the target — the Action is
-// delivered then — while the follow-through still settles on screen; and
-// with Windows' animations off the move is the short straight one.
 func TestTravelReturnsAtTheArrival(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		view := &fakeCursorView{}
@@ -1576,7 +1218,7 @@ func TestTravelReturnsAtTheArrival(t *testing.T) {
 		origin := Rect{Right: 1920, Bottom: 1040}
 		target := Rect{Left: 1700, Top: 50, Right: 1800, Bottom: 90}
 		done := make(chan struct{})
-		c.postWait(func() { c.ui.travel(0, origin, target, "", done) }, time.Second)
+		c.postWait(func() { c.ui.glide(0, origin, target, "", GlideFull, done) }, time.Second)
 		var p cursorPath
 		c.postWait(func() { p = c.ui.model.path }, time.Second)
 		if reduced != (p.dur == cursorReducedTravel) {
@@ -1597,20 +1239,19 @@ func TestTravelReturnsAtTheArrival(t *testing.T) {
 			t.Errorf("reduced %v: not released at the arrival %v", reduced, p.arrive)
 		}
 		st := view.state()
-		if st.tip.dist(rectCentre(target)) > cursorArrivalSlack || st.angle != 0 {
-			t.Errorf("reduced %v: at the arrival the tip is on the target and upright: %+v", reduced, st)
+		if st.tip.dist(rectCentre(target)) > cursorArrivalSlack || reduced != (st.round == 0) {
+			t.Errorf("reduced %v: at the arrival the tip is on the target as the dot (the arrow with animations off): %+v", reduced, st)
 		}
 		if !reduced && (!st.armed || st.period != cursorFrameInterval) {
-			t.Error("the follow-through keeps animating after the arrival")
+			t.Error("the landing keeps animating after the arrival")
 		}
-		// Mid-travel a long move turns its tip (unless animations are off).
 		c.postWait(func() {
-			c.ui.travel(0, origin, Rect{Left: 10, Top: 500, Right: 30, Bottom: 520}, "", make(chan struct{}))
+			c.ui.glide(0, origin, Rect{Left: 10, Top: 500, Right: 30, Bottom: 520}, "", GlideFull, make(chan struct{}))
 		}, time.Second)
-		clock.set(t0.Add(p.arrive + 250*time.Millisecond))
+		clock.set(t0.Add(p.arrive + 45*time.Millisecond))
 		c.postWait(func() { c.ui.tick() }, time.Second)
-		if st := view.state(); reduced != (st.angle == 0) {
-			t.Errorf("reduced %v: mid-travel the arrow is turned %v", reduced, st.angle)
+		if st := view.state(); reduced != (st.needle == 0) {
+			t.Errorf("reduced %v: mid-flight the cursor is %v of the way into the needle", reduced, st.needle)
 		}
 		c.Close()
 	}
@@ -1625,7 +1266,7 @@ func TestTravelIsBoundedWhenTheUIThreadNeverRuns(t *testing.T) {
 	origin := Rect{Right: 1920, Bottom: 1040}
 	target := Rect{Left: 10, Top: 10, Right: 20, Bottom: 20}
 	bound := c.travelBound(origin, target, GlideFull)
-	if want := 2*cursorTravelDuration(rectCentre(origin), rectCentre(target), 10, 1, false) + cursorTravelSlack; bound != want {
+	if want := 2*travelTime(2*rectCentre(origin).dist(rectCentre(target)), 1, testPace) + cursorTravelSlack; bound != want {
 		t.Fatalf("bound = %v, want about twice the travel time (%v)", bound, want)
 	}
 	for i := 0; i < 2; i++ { // the second call queues behind the first
@@ -1660,11 +1301,11 @@ func TestTravelSupersededReleasesTheEarlierWait(t *testing.T) {
 	defer c.Close()
 	first := make(chan struct{})
 	c.post(func() {
-		c.ui.travel(0, Rect{Right: 1000, Bottom: 800}, Rect{Left: 10, Top: 10, Right: 20, Bottom: 20}, "", first)
+		c.ui.glide(0, Rect{Right: 1000, Bottom: 800}, Rect{Left: 10, Top: 10, Right: 20, Bottom: 20}, "", GlideFull, first)
 	})
 	second := make(chan struct{})
 	c.post(func() {
-		c.ui.travel(0, Rect{Right: 1000, Bottom: 800}, Rect{Left: 900, Top: 700, Right: 920, Bottom: 720}, "", second)
+		c.ui.glide(0, Rect{Right: 1000, Bottom: 800}, Rect{Left: 900, Top: 700, Right: 920, Bottom: 720}, "", GlideFull, second)
 	})
 	select {
 	case <-first:
@@ -1685,14 +1326,14 @@ func TestHideWhileHidesFirstAndRestoresAfterPanic(t *testing.T) {
 	defer c.Close()
 
 	target := Rect{Left: 100, Top: 100, Right: 140, Bottom: 120}
-	c.Click(target) // shows the cursor, pressing, and the outline
-	waitFor(t, "the click to show", func() bool { s := view.state(); return s.cursor && s.outline })
+	c.Click(target)
+	waitFor(t, "the click to show", func() bool { return view.state().cursor })
 
 	func() {
 		defer func() { _ = recover() }()
 		c.HideWhile(func() {
 			s := view.state()
-			if s.cursor || s.trail || s.outline {
+			if s.cursor || s.effects {
 				t.Errorf("f ran before the cursor was hidden: %+v", s)
 			}
 			if s.composes != 1 {

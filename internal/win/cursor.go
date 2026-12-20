@@ -1,11 +1,5 @@
 package win
 
-// The Agent Cursor (headless spec, ADR 0010, ticket 03): a
-// presentation-only second cursor that glides to the Element a Headless
-// Action targets, its Agent's name in a tag beside it, and presses on the
-// click — so headless work is never invisible, without taking the user's
-// pointer, keyboard or foreground.
-//
 // The API takes screen rectangles (physical pixels) and text only,
 // never UI Automation types, so any driver (the CDP browser tool winuse
 // will merge with) can show the same cursor. Everything is best effort:
@@ -38,7 +32,7 @@ import (
 )
 
 // AgentCursorClassName is the class of the Agent Cursor's layered windows
-// (the arrow with its name tag, the trail, the outline, the caret). The
+// (the arrow with its name tag, its effects, the caret). The
 // e2e tests find the cursor on the desktop by it.
 const AgentCursorClassName = "winuse.cursor"
 
@@ -82,13 +76,6 @@ func CursorRecordable() bool { return cursorRecordable }
 // cursorExcluded reports whether a new cursor window is kept out of other
 // software's captures: by default, unless the process opted in.
 func cursorExcluded() bool { return cursorExcludeFromCapture && !cursorRecordable }
-
-// cursorTrailOn reads WINUSE_CURSOR_TRAIL from the helper's environment:
-// "1" draws cua's comet trail behind a travelling cursor. Off by default,
-// as in cua ("the default style is plain").
-func cursorTrailOn() bool { return os.Getenv("WINUSE_CURSOR_TRAIL") == "1" }
-
-func cursorFloatOn() bool { return os.Getenv("WINUSE_CURSOR_FLOAT") == "1" }
 
 // cursorFrameTraceOn reads WINUSE_CURSOR_TRACE (the helper's cursor
 // trace, browser-ux 03): "1" also logs each animation's frame count, rate
@@ -180,8 +167,6 @@ func newAgentCursor(do func(func()) error, view cursorView, now func() time.Time
 		quit:  make(chan struct{}),
 	}
 	c.ui = &cursorUI{view: view, now: now, snap: &c.snap, trace: cursorFrameTraceOn()}
-	c.ui.model.trail = cursorTrailOn()
-	c.ui.model.float = cursorFloatOn()
 	go c.dispatch()
 	return c
 }
@@ -299,17 +284,14 @@ func (c *AgentCursor) GlideAs(anchor uint64, origin, target Rect, name, label st
 	}
 }
 
-// travelBound is Travel's longest wait: twice the travel time estimated
-// from the last published position, plus the trip to the UI thread. The
-// estimate uses scale 1, an upper bound for any monitor at 96 DPI or
-// more (the duration shrinks with the scale).
 func (c *AgentCursor) travelBound(origin, target Rect, glide Glide) time.Duration {
 	visible, tip := c.snap.load()
 	from := rectCentre(origin)
 	if visible {
 		from = tip
 	}
-	return 2*cursorGlideDuration(from, rectCentre(target), targetSide(target), 1, false, glide) + cursorTravelSlack
+	farthest := 2 * from.dist(rectCentre(target))
+	return 2*glideTime(travelTime(farthest, 1, presence.pace), glide) + cursorTravelSlack
 }
 
 // Click is ClickAbove with no anchor.
@@ -317,13 +299,23 @@ func (c *AgentCursor) Click(target Rect) {
 	c.ClickAbove(0, target)
 }
 
-// ClickAbove presses the arrow and briefly outlines target's bounds,
-// the windows just above anchor. Non-blocking.
+// ClickAbove lands the cursor as the dot and sends a ring out from where
+// it points, the windows just above anchor. Non-blocking.
 func (c *AgentCursor) ClickAbove(anchor uint64, target Rect) {
 	if c == nil {
 		return
 	}
 	c.post(func() { c.ui.click(anchor, target) })
+}
+
+// DragAbove drags the cursor from where it is to target's centre, the
+// windows just above anchor: the dot the whole way, the arrow again after
+// the drop. Non-blocking.
+func (c *AgentCursor) DragAbove(anchor uint64, target Rect) {
+	if c == nil {
+		return
+	}
+	c.post(func() { c.ui.drag(anchor, target) })
 }
 
 // HideWhile runs f with the cursor hidden — the hide is applied (and
@@ -361,27 +353,20 @@ type cursorView interface {
 	// measureLabel is text's width in pixels in the tag's face at px
 	// logical pixels at scale.
 	measureLabel(text string, px, scale float64) int32
-	// showCursor shows the arrow at tip, turned by angle and scaled by
-	// press about its tip, with the look's name tag, the whole at opacity
-	// (the idle fade).
-	showCursor(tip fpoint, opacity, angle, press float64, look cursorLook)
+	showCursor(tip fpoint, opacity, size, round float64, tagOnly bool, look cursorLook)
 	hideCursor()
-	// showTrail shows the comet trail pts (screen pixels) at opacity.
-	showTrail(pts []fpoint, opacity, scale float64)
-	hideTrail()
+	showEffects(f cursorFrame, scale float64)
+	hideEffects()
 	// reducedMotion reports whether Windows' animation effects are off.
 	reducedMotion() bool
-	// showOutline shows the highlight around target at opacity, scaled by
-	// pop about the element's centre.
-	showOutline(target Rect, opacity, pop, scale float64)
-	hideOutline()
 	// showCaret shows the insertion caret's bar (screen pixels) at
 	// opacity; hideCaret hides it.
 	showCaret(bar Rect, opacity float64)
 	hideCaret()
 	// composed waits until hidden windows are off the screen (DwmFlush).
 	composed()
-	raise(anchor uint64, layer cursorLayer)
+	raise(anchor uint64)
+	anchorRect(anchor uint64) (r Rect, onDesktop bool)
 	// schedule (re)arms the controller's tick after d; cancel disarms it.
 	schedule(d time.Duration)
 	cancel()
@@ -397,14 +382,12 @@ type cursorUI struct {
 	snap   *cursorSnapshot
 	model  cursorModel
 	look   cursorLook
-	fx     float64       // the scale of the last click's outline
 	paused int           // HideWhile depth
 	done   chan struct{} // the in-flight travel's arrival; nil when none
 	closed bool
 
 	anchor   uint64
-	topmost  bool
-	lastBusy time.Time
+	anchorAt Rect
 
 	// The frame trace (WINUSE_CURSOR_TRACE=1): frames and drawing time of
 	// the animation running since animStart.
@@ -414,30 +397,51 @@ type cursorUI struct {
 	drawing   time.Duration
 }
 
-// travel starts a Travel (see AgentCursor.TravelAs); done is closed
-// when it completes, is superseded, or cannot run. It is the full glide.
-func (u *cursorUI) travel(anchor uint64, origin, target Rect, name string, done chan struct{}) {
-	u.glide(anchor, origin, target, name, GlideFull, done)
-}
-
-// glide is travel timed for glide (see AgentCursor.GlideAs).
 func (u *cursorUI) glide(anchor uint64, origin, target Rect, name string, glide Glide, done chan struct{}) {
 	if u.closed {
 		close(done)
 		return
 	}
 	now := u.now()
+	u.finishTravel()
+	if !u.attach(anchor) {
+		close(done)
+		u.render(now)
+		return
+	}
 	to := rectCentre(target)
 	work, dpi := u.view.monitorAt(to)
 	scale := cursorScale(dpi)
-	// The tag shows whenever the cursor does, fading with it (Mural,
-	// Figma): the name does not change from one Action to the next.
 	u.look = u.lookFor(to, name, work, scale)
-	u.finishTravel() // a travel still in flight is superseded
 	u.done = done
 	u.model.startGlide(now, origin, target, scale, u.view.reducedMotion(), glide)
-	u.raiseTop(anchor, now)
+	u.view.raise(anchor)
 	u.render(now)
+}
+
+func (u *cursorUI) attach(anchor uint64) bool {
+	if anchor == u.anchor && u.follow() {
+		return true
+	}
+	r, ok := u.view.anchorRect(anchor)
+	u.anchor, u.anchorAt = anchor, r
+	if !ok {
+		u.model.hide()
+	}
+	return ok
+}
+
+func (u *cursorUI) follow() bool {
+	r, ok := u.view.anchorRect(u.anchor)
+	if !ok {
+		u.model.hide()
+		return false
+	}
+	if d := (fpoint{X: float64(r.Left - u.anchorAt.Left), Y: float64(r.Top - u.anchorAt.Top)}); d != (fpoint{}) && u.anchor != 0 {
+		u.model.shift(d)
+	}
+	u.anchorAt = r
+	return true
 }
 
 // lookFor computes the cursor window's look for a travel to tip: the
@@ -462,19 +466,38 @@ func (u *cursorUI) lookFor(tip fpoint, name string, work Rect, scale float64) cu
 	return look
 }
 
-// click starts a Click's press and outline (see AgentCursor.ClickAbove).
 func (u *cursorUI) click(anchor uint64, target Rect) {
 	if u.closed {
 		return
 	}
 	now := u.now()
-	_, dpi := u.view.monitorAt(rectCentre(target))
-	u.fx = cursorScale(dpi)
-	if !u.model.visibleForTravel() {
-		u.look = cursorLook{Scale: u.fx} // appearing without a travel: no tag
+	if !u.attach(anchor) {
+		u.render(now)
+		return
 	}
-	u.model.startClick(now, target, u.fx, u.view.reducedMotion())
-	u.raiseTop(anchor, now)
+	_, dpi := u.view.monitorAt(rectCentre(target))
+	scale := cursorScale(dpi)
+	if !u.model.visibleForTravel() {
+		u.look = cursorLook{Scale: scale}
+	}
+	u.model.startClick(now, target, scale, u.view.reducedMotion())
+	u.view.raise(anchor)
+	u.render(now)
+}
+
+func (u *cursorUI) drag(anchor uint64, target Rect) {
+	if u.closed {
+		return
+	}
+	now := u.now()
+	u.finishTravel()
+	if !u.attach(anchor) {
+		u.render(now)
+		return
+	}
+	_, dpi := u.view.monitorAt(rectCentre(target))
+	u.model.startDrag(now, target, cursorScale(dpi), u.view.reducedMotion())
+	u.view.raise(anchor)
 	u.render(now)
 }
 
@@ -488,8 +511,10 @@ func (u *cursorUI) tick() {
 // render advances the model to now, shows its frame (unless paused),
 // releases an arrived travel's waiter and re-arms the timer.
 func (u *cursorUI) render(now time.Time) {
-	animating := u.model.animating()
-	wasBusy := u.model.busy()
+	if u.model.shown {
+		u.follow()
+	}
+	animating := u.model.animating(now)
 	f := u.model.advance(now)
 	u.snap.store(u.model.visibleForTravel(), u.model.tip)
 	if !f.Travelling {
@@ -506,27 +531,11 @@ func (u *cursorUI) render(now time.Time) {
 		}
 	}
 	d, ok := u.model.nextWake(now)
-	if u.topmost {
-		if wasBusy || u.model.busy() {
-			u.lastBusy = now
-		}
-		if left := cursorTopDwell - now.Sub(u.lastBusy); !ok || left <= 0 {
-			u.topmost = false
-			u.view.raise(u.anchor, aboveAnchor)
-		} else {
-			d = min(d, left)
-		}
-	}
 	if ok {
 		u.view.schedule(d)
 	} else {
 		u.view.cancel()
 	}
-}
-
-func (u *cursorUI) raiseTop(anchor uint64, now time.Time) {
-	u.anchor, u.topmost, u.lastBusy = anchor, true, now
-	u.view.raise(anchor, topmost)
 }
 
 // traceFrame counts one frame of an animation and, when the animation
@@ -537,7 +546,7 @@ func (u *cursorUI) traceFrame(now, began time.Time, animating bool) {
 	}
 	u.frames++
 	u.drawing += time.Since(began)
-	if u.model.animating() {
+	if u.model.animating(now) {
 		return
 	}
 	if el := now.Sub(u.animStart); animating && u.frames > 1 && el > 0 {
@@ -551,19 +560,14 @@ func (u *cursorUI) traceFrame(now, began time.Time, animating bool) {
 // show hands one frame to the view.
 func (u *cursorUI) show(f cursorFrame) {
 	if f.Cursor {
-		u.view.showCursor(f.Tip, f.Opacity, f.Angle, f.Press, u.look)
+		u.view.showCursor(f.Tip, f.Opacity, f.Size, f.Round, f.Needle > 0, u.look)
 	} else {
 		u.view.hideCursor()
 	}
-	if f.Cursor && len(f.Trail) >= 2 {
-		u.view.showTrail(f.Trail, f.Opacity, u.look.Scale)
+	if f.Cursor && (f.Ring || f.Needle > 0) {
+		u.view.showEffects(f, u.look.Scale)
 	} else {
-		u.view.hideTrail()
-	}
-	if f.Outline {
-		u.view.showOutline(f.OutlineRect, f.OutlineOp, f.OutlinePop, u.fx)
-	} else {
-		u.view.hideOutline()
+		u.view.hideEffects()
 	}
 	if f.Caret {
 		u.view.showCaret(f.CaretBar, f.CaretOp)
@@ -585,8 +589,7 @@ func (u *cursorUI) pause() {
 	u.paused++
 	if u.paused == 1 && !u.closed {
 		u.view.hideCursor()
-		u.view.hideTrail()
-		u.view.hideOutline()
+		u.view.hideEffects()
 		u.view.hideCaret()
 		u.view.composed()
 	}

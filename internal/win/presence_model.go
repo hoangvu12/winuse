@@ -2,6 +2,7 @@ package win
 
 import (
 	"image/color"
+	"strings"
 	"time"
 )
 
@@ -12,19 +13,19 @@ type presenceModel struct {
 }
 
 type presenceAgent struct {
-	label  string
-	accent color.RGBA
-	last   time.Time
+	label string
+	color color.RGBA
+	last  time.Time
 }
 
-func (m *presenceModel) touch(label string, accent color.RGBA, now time.Time) {
+func (m *presenceModel) touch(label string, c color.RGBA, now time.Time) {
 	for i := range m.agents {
 		if m.agents[i].label == label {
-			m.agents[i].accent, m.agents[i].last = accent, now
+			m.agents[i].color, m.agents[i].last = c, now
 			return
 		}
 	}
-	m.agents = append(m.agents, presenceAgent{label: label, accent: accent, last: now})
+	m.agents = append(m.agents, presenceAgent{label: label, color: c, last: now})
 }
 
 func (m *presenceModel) prune(now time.Time, linger time.Duration) []presenceAgent {
@@ -48,18 +49,25 @@ func (m *presenceModel) until(linger time.Duration) time.Time {
 	return t
 }
 
-func presenceLook(c presenceConfig, live []presenceAgent) (pillParts, color.RGBA) {
+type clusterParts struct {
+	status   string
+	dots     []color.RGBA
+	key, how string
+}
+
+func presenceLook(c presenceConfig, live []presenceAgent) clusterParts {
 	names := make([]string, 0, len(live))
+	var dots []color.RGBA
 	for _, a := range live {
 		if a.label == "" {
 			names = append(names, defaultAgentName)
 		} else {
 			names = append(names, capName(sanitizeLabel(a.label)))
 		}
+		if len(live) > 1 {
+			dots = append(dots, a.color)
+		}
 	}
-	accent := c.accent
-	if len(live) == 1 {
-		accent = live[0].accent
-	}
-	return pillParts{status: presenceStatus(c, names), hint: c.stopHint}, accent
+	key, how, _ := strings.Cut(c.stopHint, " ")
+	return clusterParts{status: presenceStatus(c, names), dots: dots, key: key, how: how}
 }

@@ -112,10 +112,16 @@ func dcEffectGroup(dev comRef) (comRef, error) {
 	return g, hrErr("CreateEffectGroup", r)
 }
 
-func dcRectangleClip(dev comRef) (comRef, error) {
-	var c comRef
-	r, _, _ := syscall.SyscallN(vslot(dev, 24), uintptr(dev), uintptr(unsafe.Pointer(&c)))
-	return c, hrErr("CreateRectangleClip", r)
+func dcScaleTransform(dev comRef) (comRef, error) {
+	var t comRef
+	r, _, _ := syscall.SyscallN(vslot(dev, 13), uintptr(dev), uintptr(unsafe.Pointer(&t)))
+	return t, hrErr("CreateScaleTransform", r)
+}
+
+func dcRotateTransform(dev comRef) (comRef, error) {
+	var t comRef
+	r, _, _ := syscall.SyscallN(vslot(dev, 14), uintptr(dev), uintptr(unsafe.Pointer(&t)))
+	return t, hrErr("CreateRotateTransform", r)
 }
 
 func dcAnimation(dev comRef) (comRef, error) {
@@ -136,15 +142,15 @@ func dcSetRoot(target, visual comRef) error {
 }
 
 const (
-	animSlotVisualOffsetX   = 3
-	animSlotVisualOffsetY   = 5
-	animSlotGroupOpacity    = 3
-	animSlotClipLeft        = 3
-	animSlotClipTop         = 5
-	animSlotClipRight       = 7
-	animSlotClipBottom      = 9
-	animSlotClipRadiusFirst = 11
-	animSlotClipRadiusLast  = 25
+	animSlotVisualOffsetY = 5
+	animSlotGroupOpacity  = 3
+	animSlotScaleX        = 3
+	animSlotScaleY        = 5
+	animSlotScaleCentreX  = 7
+	animSlotScaleCentreY  = 9
+	animSlotRotateAngle   = 3
+	animSlotRotateCentreX = 5
+	animSlotRotateCentreY = 7
 )
 
 func dcAnimate(o comRef, slot uintptr, anim comRef) error {
@@ -160,14 +166,14 @@ func dcTranslate(visual comRef, x, y float32) error {
 	return hrErr("SetTransform", r)
 }
 
+func dcSetTransform(visual, transform comRef) error {
+	r, _, _ := syscall.SyscallN(vslot(visual, 7), uintptr(visual), uintptr(transform))
+	return hrErr("SetTransform", r)
+}
+
 func dcSetEffect(visual, effect comRef) error {
 	r, _, _ := syscall.SyscallN(vslot(visual, 10), uintptr(visual), uintptr(effect))
 	return hrErr("SetEffect", r)
-}
-
-func dcSetClip(visual, clip comRef) error {
-	r, _, _ := syscall.SyscallN(vslot(visual, 13), uintptr(visual), uintptr(clip))
-	return hrErr("SetClip", r)
 }
 
 func dcSetContent(visual, content comRef) error {

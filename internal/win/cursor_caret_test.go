@@ -42,7 +42,7 @@ func TestTheCaretShowsThenEnds(t *testing.T) {
 	if f := m.advance(t0); f.Cursor {
 		t.Error("the caret alone must not show the dart")
 	}
-	if !m.animating() {
+	if !m.animating(t0) {
 		t.Error("a showing caret must keep frames coming")
 	}
 	if f := m.advance(t0.Add(cursorCaretDuration)); f.Caret {
@@ -70,8 +70,8 @@ func TestCaretAboveReachesTheView(t *testing.T) {
 		if s.caretBar.Top != 20 || s.caretBar.Bottom != 40 || s.caretBar.Width() <= 0 {
 			t.Errorf("caret bar = %+v", s.caretBar)
 		}
-		if len(s.anchors) == 0 || s.anchors[len(s.anchors)-1] != 4242 {
-			t.Errorf("anchors = %v, want 4242", s.anchors)
+		if len(s.raisedAbove) == 0 || s.raisedAbove[len(s.raisedAbove)-1] != 4242 {
+			t.Errorf("anchors = %v, want 4242", s.raisedAbove)
 		}
 	})
 	// A capture hides it too.

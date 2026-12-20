@@ -4,12 +4,7 @@ package win
 // (Apache-2.0; see third_party/agent-desktop/LICENSE),
 // crates/windows/src/system/cursor_overlay/text.rs, modified: bold,
 // measured and drawn in the same font, GDI drawing only the text — in the
-// embedded Figtree Bold (cursor_font.go), else Segoe UI Bold. We draw it
-// with ClearType white onto black and fold the subpixels into grayscale
-// coverage (cursor_raster.go putText), which reads smoother than GDI's
-// grayscale antialiasing; the outline's pop follows the macOS bridge's
-// ADHighlightShow
-// (crates/macos/src/system/cursor_overlay/cursor_overlay_chrome_bridge.m).
+// embedded Figtree Bold (cursor_font.go), else Segoe UI Bold.
 //
 // Every function here runs on the UI thread. The paint code is exercised
 // only by the opt-in visual demo; the offline tests cover the pure parts
@@ -78,14 +73,8 @@ const (
 	// wmCursorFrame is the frame clock's message to the arrow window
 	// (WM_APP + 1; the UI thread's own wake is WM_APP, a thread message).
 	wmCursorFrame = wmApp + 1
-	// cursorMaxOutlinePixels skips an outline that would need an absurd
-	// window (a multi-monitor wall of 8K screens and more).
-	cursorMaxOutlinePixels = 64 << 20
 
 	spiGetClientAreaAnimation = 0x1042
-	// cursorSpriteStep is the arrow sprites' angle step: a turned arrow is
-	// drawn at the nearest multiple of 3°, each made once and kept.
-	cursorSpriteStep = 3 * math.Pi / 180
 )
 
 // reducedMotion reports whether Windows' "Animation effects" are off
@@ -297,10 +286,10 @@ func (l *layeredWin) destroy() {
 
 // cursorWin is the Win32 cursorView.
 type cursorWin struct {
-	arrow, trail, outline *layeredWin
-	caret                 *layeredWin // the insertion caret (cursor_caret.go)
+	arrow, effects *layeredWin
+	caret          *layeredWin
 
-	accent color.RGBA // the arrow's fill, the outline and the caret: this Agent's colour
+	accent color.RGBA
 
 	look    cursorLook
 	lookOK  bool
@@ -309,31 +298,21 @@ type cursorWin struct {
 	shown   spriteKey // the arrow in the window's pixels
 	shownOK bool      // shown is valid
 
-	// The arrow's master image and its turned and pressed sprites
-	// (arrowReach-sized squares, the tip at their centre), kept per scale.
-	master      arrowMaster
-	masterScale float64
+	spriteScale float64
 	sprites     map[spriteKey][]uint32
 	spriteR     int32 // the sprites' reach: side 2·spriteR+1
 
-	trailAlpha []float64 // drawTrail's scratch
-	fast       bool      // this cursor holds the raised timer resolution
+	holdsFastTimer bool
 	// The frame clock: while the cursor animates, a goroutine posts
 	// wmCursorFrame every cursorFrameInterval; posted coalesces them, so a
 	// busy UI thread is never handed a backlog of frames.
 	clockStop chan struct{}
 	posted    atomic.Bool
 
-	outTarget        Rect
-	outScale         float64
-	outPop           float64 // the scale the outline's pixels are drawn at
-	outPos           Rect    // the outline window's screen rectangle; empty: none
-	fonts            map[int32]uintptr
-	face             string        // the tag's font face; "" until chosen
-	interval         time.Duration // the armed timer's period; 0: none
-	hidden           bool          // something was hidden since the last composed
-	topmost          bool
-	unhookForeground func()
+	fonts               map[int32]uintptr
+	face                string
+	interval            time.Duration
+	hiddenSinceComposed bool
 }
 
 // newCursorWin registers the class and creates the three hidden windows,
@@ -353,7 +332,7 @@ func newCursorWin(accent color.RGBA) (*cursorWin, error) {
 	}
 	w := &cursorWin{accent: accent, fonts: map[int32]uintptr{}}
 	var made []*layeredWin
-	for _, slot := range []**layeredWin{&w.outline, &w.trail, &w.caret, &w.arrow} {
+	for _, slot := range []**layeredWin{&w.effects, &w.caret, &w.arrow} {
 		l, err := newLayeredWin(hMod, cls)
 		if err != nil {
 			for _, m := range made {
@@ -364,16 +343,11 @@ func newCursorWin(accent color.RGBA) (*cursorWin, error) {
 		*slot = l
 		made = append(made, l)
 	}
-	w.unhookForeground = onForeground(func() {
-		if w.topmost {
-			placeTopmost(w.outline, w.trail, w.caret, w.arrow)
-		}
-	})
 	return w, nil
 }
 
 func (w *cursorWin) excludedFromCapture() bool {
-	return w.arrow.excludedFromCapture && w.trail.excludedFromCapture && w.outline.excludedFromCapture && w.caret.excludedFromCapture
+	return w.arrow.excludedFromCapture && w.effects.excludedFromCapture && w.caret.excludedFromCapture
 }
 
 // setTick installs the controller's timer callback.
@@ -486,7 +460,7 @@ func (w *cursorWin) measureLabel(text string, px, scale float64) int32 {
 	return sz.CX
 }
 
-func (w *cursorWin) showCursor(tip fpoint, opacity, angle, press float64, look cursorLook) {
+func (w *cursorWin) showCursor(tip fpoint, opacity, size, round float64, tagOnly bool, look cursorLook) {
 	if !w.lookOK || look != w.look {
 		w.lookOK = w.renderArrow(look)
 		w.look = look
@@ -495,7 +469,8 @@ func (w *cursorWin) showCursor(tip fpoint, opacity, angle, press float64, look c
 	if !w.lookOK {
 		return
 	}
-	k := spriteFor(angle, press)
+	k := spriteFor(size, round)
+	k.tagOnly = tagOnly
 	if !w.shownOK || k != w.shown {
 		w.composeArrow(k)
 		w.shown, w.shownOK = k, true
@@ -504,8 +479,6 @@ func (w *cursorWin) showCursor(tip fpoint, opacity, angle, press float64, look c
 	w.arrow.present(tx+w.layout.OriginX, ty+w.layout.OriginY, opacity)
 }
 
-// renderArrow renders look's tag (with its rim, shadow and name) into
-// the kept base, and readies the arrow's master image for its scale.
 func (w *cursorWin) renderArrow(look cursorLook) bool {
 	w.layout = layoutCursorWindow(look)
 	if !w.arrow.resize(w.layout.W, w.layout.H) {
@@ -518,52 +491,46 @@ func (w *cursorWin) renderArrow(look cursorLook) bool {
 		w.drawLine(look.Name, w.layout.Text, cursorPillFontPx, look.Scale, pillTextColor(w.accent), dtLeft)
 	}
 	w.base = append(w.base[:0], s.pix...)
-	w.readyMaster(look.Scale)
+	w.readySprites(look.Scale)
 	return true
 }
 
-// readyMaster draws the arrow's master image for scale, dropping the
-// sprites of another scale. It is the only exact rasterizing of the
-// arrow: once per Agent and monitor DPI.
-func (w *cursorWin) readyMaster(scale float64) {
-	if w.master.pix != nil && w.masterScale == scale {
+func (w *cursorWin) readySprites(scale float64) {
+	if w.sprites != nil && w.spriteScale == scale {
 		return
 	}
-	w.master = newArrowMaster(scale, w.accent)
-	w.masterScale = scale
+	w.spriteScale = scale
 	w.spriteR = arrowReach(scale)
 	w.sprites = map[spriteKey][]uint32{}
 }
 
-// spriteKey names one kept sprite: the arrow turned to step (multiples of
-// cursorSpriteStep) and pressed to 1 + press·cursorPressStep.
-type spriteKey struct{ step, press int }
+type spriteKey struct {
+	size, round int
+	tagOnly     bool
+}
 
-// cursorPressStep is the press sprites' scale step: the click's 0.93–1.03
-// squeeze is about twenty kept sprites, each made once.
-const cursorPressStep = 0.005
+const cursorSpriteCap = 256
 
-// sprite is the arrow for k, made on first use and kept: every frame of a
-// turning or pressed arrow copies one.
 func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	if sp, ok := w.sprites[k]; ok {
 		return sp
 	}
+	if len(w.sprites) >= cursorSpriteCap {
+		clear(w.sprites)
+	}
 	n := int(2*w.spriteR) + 1
 	s := surface{w: n, h: n, pix: make([]uint32, n*n)}
 	c := float64(w.spriteR)
-	s.drawArrowSprite(&w.master, fpoint{X: c, Y: c}, float64(k.step)*cursorSpriteStep,
-		1+float64(k.press)*cursorPressStep, Rect{Right: int32(n), Bottom: int32(n)})
+	sh := newCursorShape(w.spriteScale, 1+float64(k.size)*cursorSizeStep, float64(k.round)*cursorDotStep)
+	s.drawCursorShape(sh, fpoint{X: c, Y: c}, w.spriteScale, 1, Rect{Right: int32(n), Bottom: int32(n)})
 	w.sprites[k] = s.pix
 	return s.pix
 }
 
-// spriteFor is the sprite key of an arrow turned by angle and pressed by
-// press.
-func spriteFor(angle, press float64) spriteKey {
+func spriteFor(size, round float64) spriteKey {
 	return spriteKey{
-		step:  int(math.Round(angle / cursorSpriteStep)),
-		press: int(math.Round((press - 1) / cursorPressStep)),
+		size:  int(math.Round((size - 1) / cursorSizeStep)),
+		round: int(math.Round(clamp01(round) / cursorDotStep)),
 	}
 }
 
@@ -576,6 +543,9 @@ func (w *cursorWin) composeArrow(k spriteKey) {
 	}
 	copy(s.pix, w.base)
 	w.arrow.touch()
+	if k.tagOnly {
+		return
+	}
 	r := w.spriteR
 	tip := w.layout.Tip
 	ox, oy := int(tip.X)-int(r), int(tip.Y)-int(r)
@@ -626,105 +596,75 @@ func (w *cursorWin) drawLine(text string, r Rect, px, scale float64, c color.RGB
 
 func (w *cursorWin) hideCursor() {
 	if w.arrow.hide() {
-		w.hidden = true
+		w.hiddenSinceComposed = true
 	}
 }
 
-// showTrail draws the comet trail pts (screen pixels) into a window just
-// around them, at opacity.
-func (w *cursorWin) showTrail(pts []fpoint, opacity, scale float64) {
-	r := trailWindowRect(pts, scale)
-	if r.Width() <= 0 || r.Height() <= 0 || !w.trail.resize(r.Width(), r.Height()) {
-		w.hideTrail()
+func (w *cursorWin) showEffects(f cursorFrame, scale float64) {
+	r := effectsRect(f, scale)
+	if r.Width() <= 0 || r.Height() <= 0 || !w.effects.resize(r.Width(), r.Height()) {
+		w.hideEffects()
 		return
 	}
-	local := make([]fpoint, len(pts))
-	for i, p := range pts {
-		local[i] = fpoint{X: p.X - float64(r.Left), Y: p.Y - float64(r.Top)}
-	}
-	s := &w.trail.pix
+	s := &w.effects.pix
 	s.clear()
-	w.trailAlpha = s.drawTrail(local, scale, w.accent, w.trailAlpha)
-	w.trail.touch()
-	w.trail.present(r.Left, r.Top, opacity)
+	off := fpoint{X: float64(-r.Left), Y: float64(-r.Top)}
+	all := Rect{Right: r.Width(), Bottom: r.Height()}
+	if f.Ring {
+		s.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
+	}
+	if f.Needle > 0 {
+		s.drawFlight(f, f.Tip.add(off), scale, all)
+	}
+	w.effects.touch()
+	w.effects.present(r.Left, r.Top, 1)
 }
 
-func (w *cursorWin) hideTrail() {
-	if w.trail.hide() {
-		w.hidden = true
+func (w *cursorWin) hideEffects() {
+	if w.effects.hide() {
+		w.hiddenSinceComposed = true
 	}
 }
 
 // reducedMotion is the package's reducedMotion (cursorView).
 func (w *cursorWin) reducedMotion() bool { return reducedMotion() }
 
-// showOutline shows the highlight around target at opacity, scaled by pop.
-// The window is sized for the largest pop once per click; while the pop
-// runs, each frame redraws only the band the outline moved through
-// (popOutline), and once it settles the pixels stay.
-func (w *cursorWin) showOutline(target Rect, opacity, pop, scale float64) {
-	// The pop is redrawn in steps of 1/250 (a fraction of a pixel on any
-	// element), not every frame: at 120 frames per second a band redrawn
-	// each frame cost more than all the rest of the cursor.
-	pop = math.Round(pop*250) / 250
-	local := func() Rect {
-		return Rect{
-			Left: target.Left - w.outPos.Left, Top: target.Top - w.outPos.Top,
-			Right: target.Right - w.outPos.Left, Bottom: target.Bottom - w.outPos.Top,
-		}
-	}
-	if target != w.outTarget || scale != w.outScale {
-		w.outTarget, w.outScale = target, scale
-		w.outPos = outlineWindowRect(target, VirtualScreenRect(), scale)
-		if int64(w.outPos.Width())*int64(w.outPos.Height()) > cursorMaxOutlinePixels ||
-			!w.outline.resize(w.outPos.Width(), w.outPos.Height()) {
-			w.outPos = Rect{}
-		} else {
-			s := &w.outline.pix
-			s.clear()
-			s.drawOutline(local(), scale, pop, w.accent)
-			w.outline.touch()
-			w.outPop = pop
-		}
-	} else if w.outPos.Width() > 0 && pop != w.outPop {
-		w.outline.pix.popOutline(local(), scale, w.outPop, pop, w.accent)
-		w.outline.touch()
-		w.outPop = pop
-	}
-	if w.outPos.Width() <= 0 {
-		w.hideOutline()
-		return
-	}
-	w.outline.present(w.outPos.Left, w.outPos.Top, opacity)
-}
-
-func (w *cursorWin) hideOutline() {
-	if w.outline.hide() {
-		w.hidden = true
-	}
-}
-
 // composed waits for the desktop compositor's next frame after a hide,
 // so a capture taken right after HideWhile's hide cannot still see the
 // windows. Best effort: DwmFlush fails harmlessly when composition is
 // unavailable.
 func (w *cursorWin) composed() {
-	if !w.hidden {
+	if !w.hiddenSinceComposed {
 		return
 	}
-	w.hidden = false
+	w.hiddenSinceComposed = false
 	if procDwmFlush.Find() == nil {
 		procDwmFlush.Call()
 	}
 }
 
-func (w *cursorWin) raise(anchor uint64, layer cursorLayer) {
-	w.topmost = layer == topmost
-	if w.topmost {
-		placeTopmost(w.outline, w.trail, w.caret, w.arrow)
-		return
+func (w *cursorWin) raise(anchor uint64) {
+	placeAbove(uintptr(anchor), w.effects, w.caret, w.arrow)
+}
+
+func (w *cursorWin) anchorRect(anchor uint64) (r Rect, onDesktop bool) {
+	if anchor == 0 {
+		return Rect{}, true
 	}
-	placeAbove(uintptr(anchor), w.outline, w.trail, w.caret, w.arrow)
+	h := windows.HWND(anchor)
+	if isIconic(h) || !windows.IsWindowVisible(h) || isCloaked(h) {
+		return Rect{}, false
+	}
+	if ok, _, _ := procGetWindowRect.Call(uintptr(anchor), uintptr(unsafe.Pointer(&r))); ok == 0 {
+		return Rect{}, false
+	}
+	return r, true
+}
+
+func isCloaked(h windows.HWND) bool {
+	var cloaked uint32
+	err := windows.DwmGetWindowAttribute(h, windows.DWMWA_CLOAKED, unsafe.Pointer(&cloaked), uint32(unsafe.Sizeof(cloaked)))
+	return err == nil && cloaked != 0
 }
 
 // showCaret draws the caret's bar, a fully rounded rectangle in the
@@ -746,7 +686,7 @@ func (w *cursorWin) showCaret(bar Rect, opacity float64) {
 
 func (w *cursorWin) hideCaret() {
 	if w.caret.hide() {
-		w.hidden = true
+		w.hiddenSinceComposed = true
 	}
 }
 
@@ -759,7 +699,7 @@ func (w *cursorWin) hideCaret() {
 func (w *cursorWin) schedule(d time.Duration) {
 	d = max(d, cursorFrameInterval)
 	fast := d <= cursorFrameInterval
-	holdFastFrames(fast, &w.fast)
+	holdFastFrames(fast, &w.holdsFastTimer)
 	if fast {
 		w.killTimer()
 		w.startClock()
@@ -776,7 +716,7 @@ func (w *cursorWin) schedule(d time.Duration) {
 }
 
 func (w *cursorWin) cancel() {
-	holdFastFrames(false, &w.fast)
+	holdFastFrames(false, &w.holdsFastTimer)
 	w.stopClock()
 	w.killTimer()
 }
@@ -830,11 +770,8 @@ func (w *cursorWin) stopClock() {
 
 func (w *cursorWin) destroy() {
 	w.cancel()
-	if w.unhookForeground != nil {
-		w.unhookForeground()
-	}
 	cursorTicks.Delete(w.arrow.hwnd)
-	for _, l := range []*layeredWin{w.arrow, w.trail, w.outline, w.caret} {
+	for _, l := range []*layeredWin{w.arrow, w.effects, w.caret} {
 		l.destroy()
 	}
 	for h, f := range w.fonts {

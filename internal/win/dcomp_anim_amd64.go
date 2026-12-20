@@ -18,11 +18,6 @@ func animCubic(a comRef, at, c0, c1, c2, c3 float64) error {
 	return hrErr("AddCubic", r)
 }
 
-func animSine(a comRef, at, bias, amplitude, hz, phaseDeg float64) error {
-	r, _, _ := syscall.SyscallN(vslot(a, 6), uintptr(a), f64(at), f32(bias), f32(amplitude), f32(hz), f32(phaseDeg))
-	return hrErr("AddSinusoidal", r)
-}
-
 func animRepeat(a comRef, at, span float64) error {
 	r, _, _ := syscall.SyscallN(vslot(a, 7), uintptr(a), f64(at), f64(span))
 	return hrErr("AddRepeat", r)

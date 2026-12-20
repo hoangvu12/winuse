@@ -6,11 +6,13 @@ Accepted (2026-12-21, codex-parity visualization lane). It replaces the
 frame and banner of ADR 0006 Decisions 2 and 3, narrows ADR 0006 Decision 4
 to the screen region method, and amends ADR 0014 (the banner names the
 agent) and ADR 0018 (the cursor's stacking, clock, motion timings, rest
-float and halo). The target is behavioural parity with Codex's overlay as
-analysed in `analysis\C-native-helpers.md` §7 and
-`analysis\H-winuse-vs-codex.md` of the codex-parity work. Nothing of
-Codex's code, strings or assets is used; every value is our own and lives
-in `internal/win/presence_look.go`.
+float and halo). The target was first parity with Codex's overlay; the user
+then chose ChatGPT Skydive's look instead, as studied in the codex-parity
+work's `skydive\study.md` (the package's templates) and
+`video2\motion-study.md` (frames tracked from public videos). Nothing of
+either product's code, strings, shaders or assets is used; the shapes and
+code are our own, and every value lives in
+`internal/win/presence_look.go`.
 
 ## Context
 
@@ -18,29 +20,34 @@ The old indicator framed the target Window and showed a banner only while
 a Headed Action ran. Headless work, winuse's default, showed nothing but
 the Agent Cursor; the frame tracked one Window and lagged it; the banner
 blinked off between commands and around every capture; and the real
-pointer stayed visible while winuse drove it. Codex shows one calm
-indicator for the whole run: a glow around the screen's edges, a pill at
-the top centre, a cursor that is on top while it acts, and the real
-pointer hidden while it injects input.
+pointer stayed visible while winuse drove it. Skydive shows one calm
+indicator for the whole run: a small lobed orb at the top centre with a
+frosted label under it, no screen-edge effect, and a cursor that hops,
+stretches into a needle in flight and lands as a dot.
 
 ## Decision
 
-1. **Presence, not a frame.** `win.Overlay` draws a soft edge glow on the
-   monitor of the Window acted on and a pill at its top centre naming the
-   agents ("claude is using your computer · Esc to stop"). It is shown for
+1. **Presence, not a frame.** `win.Overlay` draws, at the top centre of
+   the work area of the monitor of the Window acted on, a turning lobed
+   orb and a frosted label under it naming the agents ("claude · working",
+   with an "Esc to stop" key-cap, a shimmer walking across the text, and
+   one dot per agent in its cursor colour when several work). There is no
+   edge glow. It is shown for
    Headless and Headed Actions alike: the helper touches it on every
    Action that shows an Agent Cursor (`Services.cursorFor`) as well as in
    the Headed bracket.
 2. **It lingers.** Each touch keeps it for `presenceLinger` (12 s,
    `lingerSeconds` in `%LOCALAPPDATA%\winuse\overlay.json`), so a run of
    CLI commands shows as one presence; it fades in and out rather than
-   blinking. One agent's presence takes that agent's cursor colour; several
-   take the configured accent. Esc dismisses it at once.
+   blinking: the orb springs in, the label pops in after it, and both
+   collapse to a dot when it ends. The label follows the Windows light or
+   dark setting. Esc dismisses it at once.
 3. **DirectComposition.** The window is layered, click-through, topmost
    and `WS_EX_NOREDIRECTIONBITMAP`; its content is a DirectComposition
-   visual tree driven by raw vtable calls. The fade, the glow's breathing
-   and the pill's sheen run as composition animations, so the helper draws
-   nothing per frame. Float arguments reach the API only on amd64; arm64
+   visual tree driven by raw vtable calls. The entrance, the orb's turn,
+   the shimmer and the collapse run as composition animations, so the
+   helper draws nothing per frame. The label is a tinted translucent fill,
+   not a real backdrop blur, which would need a window of its own. Float arguments reach the API only on amd64; arm64
    shows the same overlay without animations.
 4. **Excluded, not hidden.** `WDA_EXCLUDEFROMCAPTURE` is applied and read
    back. When the readback confirms it, `HideWhile` is a no-op; only the
@@ -54,11 +61,25 @@ pointer hidden while it injects input.
    happens. A marker file in `%LOCALAPPDATA%\winuse` names the watchdog
    while the pointer is hidden; a helper that starts and finds a marker
    whose watchdog is gone restores the cursors first.
-6. **The Agent Cursor** is topmost while it glides or presses and for a
-   short dwell after, then rests just above its Window; its frames are
-   paced by `DwmFlush`; travel is shorter (350–880 ms) and the resting
-   float is opt-in (`WINUSE_CURSOR_FLOAT=1`); the arrow gains a faint
-   halo in its own colour.
+6. **The Agent Cursor** is drawn just above the Window it acts in, never
+   topmost, so an App covering that Window covers the cursor too. It reads
+   the Window's live bounds on every Action and follows the Window when it
+   moves, and hides while the Window is minimized or cloaked. There is no
+   box around the target. Its frames are paced by `DwmFlush`.
+7. **The cursor's look and motion** follow Skydive's: a black rounded
+   arrowhead with a white rim and a soft shadow, no halo; a straight hop
+   in a fixed 90 ms eased in and out (`cursorSpeed` in `overlay.json`:
+   `deliberate` takes 250–400 ms by the log of the distance, `fastest`
+   50 ms); at speed a needle along the hop up to about 100 px; a dot on
+   landing held 160 ms, then the arrow springing back out of the tip about
+   12 % past its size; a thin ring in the agent's colour on a click; a
+   drag is the dot the whole way. The agent's name tag shows only while
+   several agents work. With Windows' animation effects off a hop is a
+   plain short move. `WINUSE_CURSOR_FLOAT` and `WINUSE_CURSOR_TRAIL`
+   are gone.
+8. **The in-page cursor** (`pagekit.js`) draws the same arrow, needle,
+   dot and ring inside a Page, with the same timings, and honours
+   `prefers-reduced-motion`.
 
 ## Consequences
 

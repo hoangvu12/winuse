@@ -69,18 +69,18 @@ func TestTravelAboveAndClickAbovePassTheAnchor(t *testing.T) {
 	go c.TravelAbove(4242, Rect{Right: 100, Bottom: 100}, Rect{Left: 10, Top: 10, Right: 20, Bottom: 20}, "click")
 	waitFor(t, "the travel's raise", func() bool {
 		var n int
-		view.with(func(s *fakeViewState) { n = len(s.anchors) })
+		view.with(func(s *fakeViewState) { n = len(s.raisedAbove) })
 		return n >= 1
 	})
 	c.ClickAbove(777, Rect{Left: 10, Top: 10, Right: 20, Bottom: 20})
 	waitFor(t, "the click's raise", func() bool {
 		var n int
-		view.with(func(s *fakeViewState) { n = len(s.anchors) })
+		view.with(func(s *fakeViewState) { n = len(s.raisedAbove) })
 		return n >= 2
 	})
 	view.with(func(s *fakeViewState) {
-		if s.anchors[0] != 4242 || s.anchors[1] != 777 {
-			t.Errorf("anchors = %v, want [4242 777]", s.anchors)
+		if s.raisedAbove[0] != 4242 || s.raisedAbove[1] != 777 {
+			t.Errorf("anchors = %v, want [4242 777]", s.raisedAbove)
 		}
 	})
 }
@@ -106,28 +106,82 @@ func TestParseCursorColor(t *testing.T) {
 	}
 }
 
-func TestTheCursorIsTopmostWhileItActsThenRestsAboveItsWindow(t *testing.T) {
+func TestTheCursorMovesWithItsWindow(t *testing.T) {
 	view := &fakeCursorView{}
+	view.s.anchorWindow = Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
 	clock := &fakeClock{t: t0}
 	c := newAgentCursor(inlineDo, view, clock.now)
 	defer c.Close()
-	go c.TravelAbove(4242, Rect{Right: 100, Bottom: 100}, Rect{Left: 900, Top: 500, Right: 920, Bottom: 520}, "click")
-	waitFor(t, "the travel's raise", func() bool { return len(view.state().layers) >= 1 })
-	if s := view.state(); s.layers[0] != topmost || s.anchors[0] != 4242 {
-		t.Fatalf("the travel raised %v %v, want topmost", s.anchors, s.layers)
-	}
-	end := t0.Add(cursorTravelMax)
 	tickAt := func(at time.Time) {
 		clock.set(at)
 		c.postWait(func() { c.ui.tick() }, time.Second)
 	}
-	tickAt(end)
-	tickAt(end.Add(cursorTopDwell - 10*time.Millisecond))
-	if s := view.state(); len(s.layers) != 1 {
-		t.Fatalf("within the dwell the cursor stays topmost: %v", s.layers)
+	move := func(dx, dy int32) {
+		view.with(func(s *fakeViewState) {
+			s.anchorWindow.Left, s.anchorWindow.Right = s.anchorWindow.Left+dx, s.anchorWindow.Right+dx
+			s.anchorWindow.Top, s.anchorWindow.Bottom = s.anchorWindow.Top+dy, s.anchorWindow.Bottom+dy
+		})
 	}
-	tickAt(end.Add(cursorTopDwell))
-	if s := view.state(); len(s.layers) != 2 || s.layers[1] != aboveAnchor || s.anchors[1] != 4242 {
-		t.Errorf("after the dwell the cursor went to %v %v, want just above window 4242", s.anchors, s.layers)
+	origin := Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
+	target := Rect{Left: 1100, Top: 300, Right: 1140, Bottom: 320}
+	c.postWait(func() { c.ui.glide(4242, origin, target, "", GlideFull, make(chan struct{})) }, time.Second)
+	var dur time.Duration
+	c.postWait(func() { dur = c.ui.model.path.dur }, time.Second)
+
+	tickAt(t0.Add(dur / 3))
+	move(150, 80)
+	tickAt(t0.Add(dur))
+	want := fpoint{X: rectCentre(target).X + 150, Y: rectCentre(target).Y + 80}
+	if st := view.state(); st.tip != want {
+		t.Errorf("the Window moved mid-travel: the cursor landed at %+v, want the moved target %+v", st.tip, want)
+	}
+	move(-400, 10)
+	tickAt(t0.Add(dur + 2*time.Second))
+	want = fpoint{X: want.X - 400, Y: want.Y + 10}
+	if st := view.state(); !st.cursor || st.tip != want {
+		t.Errorf("the Window moved under the resting cursor: it is at %+v, want %+v", st.tip, want)
+	}
+	c.postWait(func() { c.ui.click(4242, Rect{Left: 850, Top: 390, Right: 890, Bottom: 410}) }, time.Second)
+	tickAt(t0.Add(dur + 2*time.Second + 100*time.Millisecond))
+	if st := view.state(); st.tip != want || st.round != 1 {
+		t.Errorf("the click lands as the dot where the cursor rests on the moved Window: %+v", st)
+	}
+	if s := view.state(); len(s.raisedAbove) != 2 || s.raisedAbove[0] != 4242 || s.raisedAbove[1] != 4242 {
+		t.Errorf("raises = %v, want one just above window 4242 per Action", s.raisedAbove)
+	}
+}
+
+func TestNothingIsDrawnForAWindowOffTheDesktop(t *testing.T) {
+	view := &fakeCursorView{}
+	view.s.anchorWindow = Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
+	view.s.offDesktop = true
+	clock := &fakeClock{t: t0}
+	c := newAgentCursor(inlineDo, view, clock.now)
+	defer c.Close()
+	origin := Rect{Left: 300, Top: 200, Right: 1300, Bottom: 900}
+	target := Rect{Left: 1100, Top: 300, Right: 1140, Bottom: 320}
+
+	start := time.Now()
+	c.TravelAbove(4242, origin, target, "click")
+	if el := time.Since(start); el > 100*time.Millisecond {
+		t.Errorf("a travel into a minimized Window waited %v", el)
+	}
+	c.postWait(func() { c.ui.click(4242, target) }, time.Second)
+	if s := view.state(); s.cursor || s.effects || len(s.raisedAbove) != 0 {
+		t.Errorf("a minimized Window's Actions drew %+v", s)
+	}
+
+	view.with(func(s *fakeViewState) { s.offDesktop = false })
+	c.postWait(func() { c.ui.glide(4242, origin, target, "", GlideFull, make(chan struct{})) }, time.Second)
+	clock.set(t0.Add(testPace.most + time.Second))
+	c.postWait(func() { c.ui.tick() }, time.Second)
+	if !view.state().cursor {
+		t.Fatal("the cursor rests on its Window")
+	}
+	view.with(func(s *fakeViewState) { s.offDesktop = true })
+	clock.set(t0.Add(testPace.most + 2*time.Second))
+	c.postWait(func() { c.ui.tick() }, time.Second)
+	if s := view.state(); s.cursor || s.effects {
+		t.Errorf("the Window was minimized under the cursor: it still shows %+v", s)
 	}
 }

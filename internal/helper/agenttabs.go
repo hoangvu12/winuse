@@ -278,15 +278,18 @@ func (s Services) agentStyle(who agent.Identity) (string, string) {
 			name = n
 		}
 	}
-	c := win.DefaultCursorColor()
+	return name, hexColor(s.agentColor(who))
+}
+
+func (s Services) agentColor(who agent.Identity) color.RGBA {
 	if set, ok := s.Cursor.(*cursorSet); ok {
 		if got, ok := set.colorOf(who); ok {
-			c = got
+			return got
 		}
 	} else if got, ok := win.ParseCursorColor(who.Color); ok {
-		c = got
+		return got
 	}
-	return name, hexColor(c)
+	return win.DefaultCursorColor()
 }
 
 func hexColor(c color.RGBA) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }

@@ -1,7 +1,6 @@
 package win
 
 import (
-	"errors"
 	"testing"
 )
 
@@ -25,67 +24,53 @@ func TestPresenceSceneCallsReachDirectComposition(t *testing.T) {
 	if !dcDeviceValid(dev) {
 		t.Fatal("a new device reports itself invalid")
 	}
+	text := newLabelText()
+	if text == nil {
+		t.Skip("no memory DC for the label's text")
+	}
+	defer text.close()
 	s := &presenceScene{d3d: d3d, ctx: ctx, dev: dev}
-	for _, v := range []*comRef{&s.root, &s.glow, &s.pill, &s.sheenBox, &s.sheen} {
-		if *v, err = dcVisual(dev); err != nil {
-			t.Fatal(err)
+	defer func() {
+		s.dropSurfaces()
+		for i := len(s.owned) - 1; i >= 0; i-- {
+			comRelease(s.owned[i])
 		}
-		defer comRelease(*v)
+	}()
+	if err := s.build(); err != nil {
+		t.Fatalf("build: %v", err)
 	}
-	if err := errors.Join(
-		dcAddVisual(s.root, s.glow, true, nil),
-		dcAddVisual(s.root, s.pill, true, s.glow),
-		dcAddVisual(s.pill, s.sheenBox, true, nil),
-		dcAddVisual(s.sheenBox, s.sheen, true, nil),
-	); err != nil {
-		t.Fatal(err)
+	parts := presenceLook(defaultPresence, []presenceAgent{{label: "a", color: CursorPalette[0]}, {label: "b", color: CursorPalette[1]}})
+	if err := s.setCluster(renderCluster(text, parts, 1.5, labelLight, 900), 100, 20); err != nil {
+		t.Fatalf("setCluster: %v", err)
 	}
-	if s.rootFx, err = dcEffectGroup(dev); err != nil {
-		t.Fatal(err)
+	for name, step := range map[string]func() error{
+		"enter":    func() error { return s.enter(0, false, 1.5) },
+		"re-enter": func() error { return s.enter(0.4, false, 1.5) },
+		"reduced":  func() error { return s.enter(0, true, 1.5) },
+		"popLabel": s.popLabel,
+		"energize": func() error { return s.energize(0.3) },
+		"leave":    func() error { return s.leave(0.6) },
+		"commit":   s.commit,
+	} {
+		if err := step(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
-	defer comRelease(s.rootFx)
-	if s.glowFx, err = dcEffectGroup(dev); err != nil {
-		t.Fatal(err)
-	}
-	defer comRelease(s.glowFx)
-	if s.clip, err = dcRectangleClip(dev); err != nil {
-		t.Fatal(err)
-	}
-	defer comRelease(s.clip)
-	if err := errors.Join(dcSetEffect(s.root, s.rootFx), dcSetEffect(s.glow, s.glowFx), dcSetClip(s.sheenBox, s.clip)); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.setGlow(glowStrips(640, 360, 1.5, cursorAccent)); err != nil {
-		t.Fatalf("setGlow: %v", err)
-	}
-	art := pillArt{s: surface{w: 300, h: 60, pix: make([]uint32, 300*60)}, body: Rect{Left: 10, Top: 10, Right: 290, Bottom: 50}}
-	if err := s.setPill(art, 100, 20, 1.5); err != nil {
-		t.Fatalf("setPill: %v", err)
-	}
-	if err := s.enter(0, false, 1.5); err != nil {
-		t.Fatalf("enter: %v", err)
-	}
-	if err := s.leave(0.6); err != nil {
-		t.Fatalf("leave: %v", err)
-	}
-	if err := s.commit(); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
-	s.dropGlow()
-	comRelease(s.pillSurf)
-	comRelease(s.sheenSurf)
 
 	for _, c := range []struct {
 		name string
 		o    comRef
 		slot uintptr
 	}{
-		{"visual OffsetX", s.sheen, animSlotVisualOffsetX},
-		{"visual OffsetY", s.pill, animSlotVisualOffsetY},
+		{"visual OffsetY", s.cluster, animSlotVisualOffsetY},
 		{"effect group Opacity", s.rootFx, animSlotGroupOpacity},
-		{"clip Left", s.clip, animSlotClipLeft},
-		{"clip Bottom", s.clip, animSlotClipBottom},
-		{"clip last radius", s.clip, animSlotClipRadiusLast},
+		{"scale ScaleX", s.orb.scale, animSlotScaleX},
+		{"scale ScaleY", s.orb.scale, animSlotScaleY},
+		{"scale CenterX", s.label.scale, animSlotScaleCentreX},
+		{"scale CenterY", s.label.scale, animSlotScaleCentreY},
+		{"rotate Angle", s.orb.turn, animSlotRotateAngle},
+		{"rotate CenterX", s.orb.turn, animSlotRotateCentreX},
+		{"rotate CenterY", s.orb.turn, animSlotRotateCentreY},
 	} {
 		if err := dcAnimate(c.o, c.slot, nil); err == nil {
 			t.Errorf("%s: slot %d took no animation, so it is not the animation overload", c.name, c.slot)
@@ -93,5 +78,8 @@ func TestPresenceSceneCallsReachDirectComposition(t *testing.T) {
 		if err := setFloat(c.o, c.slot, 0); err != nil {
 			t.Errorf("%s: slot %d refused the value 0: %v", c.name, c.slot+1, err)
 		}
+	}
+	if err := dcSetTransform(s.label.visual, nil); err != nil {
+		t.Errorf("a visual takes no transform object: %v", err)
 	}
 }

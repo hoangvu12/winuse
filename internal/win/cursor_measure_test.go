@@ -88,7 +88,7 @@ func TestAgentCursorFrameRate(t *testing.T) {
 	phase("travel and click, three times, again", 3600*time.Millisecond, travels)
 	phase("resting, floating", 4*time.Second, func() {})
 	_ = th.do(func() {
-		c.ui.model.lastActive = time.Now().Add(-cursorIdleDelay) // fade now
+		c.ui.model.lastActive = time.Now().Add(-PresenceLinger())
 		c.ui.render(time.Now())
 	})
 	time.Sleep(400 * time.Millisecond)

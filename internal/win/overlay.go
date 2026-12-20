@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 const (
@@ -49,9 +50,9 @@ var (
 // OverlayClassName is the presence overlay window's class name.
 const OverlayClassName = "winuse.overlay"
 
-// OverlayAccent is the presence overlay's accent for the default Agent (or
-// several at once): the pill's fill and the glow's tint.
-var OverlayAccent = presence.accent
+// OverlayAccent is the presence orb's working colour, for checks that the
+// overlay stays out of captures.
+var OverlayAccent = orbActiveStops[3].c
 
 const overlayTextColor = 0x00FFFFFF
 
@@ -67,18 +68,20 @@ type Overlay struct {
 
 	model            presenceModel
 	agent            string
-	accents          map[string]color.RGBA
+	agentColor       color.RGBA
 	headed           bool
 	scene            *presenceScene
 	sceneOff         bool
-	text             *pillText
+	text             *labelText
 	shown            bool
 	leaving          bool
 	paused           bool
 	fade             presenceFade
+	energyFrom       float64
+	energyStart      time.Time
 	mon              Rect
-	glowKey          [6]int64
-	pillKey          string
+	clusterKey       string
+	labelWidth       int32
 	expiry           *time.Timer
 	unhookForeground func()
 }
@@ -98,6 +101,19 @@ func (f presenceFade) at(now time.Time) float64 {
 	return f.from + (f.to-f.from)*smoothstep(float64(now.Sub(f.start))/float64(f.dur))
 }
 
+func energyAt(from float64, el time.Duration) float64 {
+	rise := time.Duration(float64(orbEnergyRise) * (1 - from))
+	switch {
+	case el < rise:
+		return from + (1-from)*smoothstep(float64(el)/float64(rise))
+	case el < rise+orbEnergyHold:
+		return 1
+	case el < rise+orbEnergyHold+orbEnergyFall:
+		return 1 - smoothstep(float64(el-rise-orbEnergyHold)/float64(orbEnergyFall))
+	}
+	return 0
+}
+
 // NewOverlay starts the UI thread and creates the hidden overlay window on
 // it. It also restores the system cursors if a pointer guard died with the
 // pointer hidden.
@@ -106,7 +122,7 @@ func NewOverlay() (*Overlay, error) {
 		repairPointer()
 	}
 	hMod, _, _ := procGetModuleHandleW.Call(0)
-	o := &Overlay{accents: map[string]color.RGBA{}}
+	o := &Overlay{}
 	t, err := startUIThread(func() error {
 		if err := o.createWindow(hMod); err != nil {
 			return err
@@ -154,7 +170,7 @@ func (o *Overlay) Show(r Rect) error {
 	o.guard.hide()
 	return o.thread.do(func() {
 		o.headed = true
-		o.present(o.agent, o.accentOf(o.agent), r)
+		o.present(o.agent, o.agentColor, r)
 	})
 }
 
@@ -167,20 +183,19 @@ func (o *Overlay) Hide() error {
 			return
 		}
 		o.headed = false
-		o.model.touch(o.agent, o.accentOf(o.agent), time.Now())
+		o.model.touch(o.agent, o.agentColor, time.Now())
 		o.schedule()
 	})
 }
 
 // Touch shows the overlay for a Headless Action of the Agent label ("" the
-// default Agent) in its colour, on the monitor of near.
-func (o *Overlay) Touch(label string, accent color.RGBA, near Rect) {
+// default Agent) whose colour is c, on the monitor of near.
+func (o *Overlay) Touch(label string, c color.RGBA, near Rect) {
 	if LiveDesktopGuard() != nil {
 		return
 	}
 	_ = o.thread.do(func() {
-		o.accents[label] = accent
-		o.present(label, accent, near)
+		o.present(label, c, near)
 	})
 }
 
@@ -195,19 +210,15 @@ func (o *Overlay) Dismiss() {
 }
 
 // SetAgent names the Agent the next Headed bracket is for ("" the default
-// Agent); it is also the window's accessible name.
-func (o *Overlay) SetAgent(label string) error {
+// Agent) and gives its colour; the name is also the window's accessible
+// name.
+func (o *Overlay) SetAgent(label string, c color.RGBA) error {
 	return o.thread.do(func() {
-		o.agent = label
+		o.agent, o.agentColor = label, c
 		if title, err := windows.UTF16PtrFromString(OverlayBannerText(label)); err == nil {
 			procSetWindowTextW.Call(o.hwnd, uintptr(unsafe.Pointer(title)))
 		}
 	})
-}
-
-// SetAgentAccent records the colour the Agent label is shown in.
-func (o *Overlay) SetAgentAccent(label string, accent color.RGBA) error {
-	return o.thread.do(func() { o.accents[label] = accent })
 }
 
 // OverlayBannerText is the overlay's accessible name.
@@ -261,16 +272,9 @@ func (o *Overlay) resume() {
 	}
 }
 
-func (o *Overlay) accentOf(label string) color.RGBA {
-	if a, ok := o.accents[label]; ok {
-		return a
-	}
-	return presence.accent
-}
-
-func (o *Overlay) present(label string, accent color.RGBA, r Rect) {
+func (o *Overlay) present(label string, c color.RGBA, r Rect) {
 	now := time.Now()
-	o.model.touch(label, accent, now)
+	o.model.touch(label, c, now)
 	if o.ensureScene() {
 		mon, work, dpi := monitorOf(r)
 		if err := o.render(now, mon, work, dpi); err != nil {
@@ -291,7 +295,7 @@ func (o *Overlay) ensureScene() bool {
 		o.scene.release()
 	}
 	if o.text == nil {
-		o.text = newPillText()
+		o.text = newLabelText()
 	}
 	s, err := newPresenceScene(o.hwnd)
 	if err != nil || o.text == nil {
@@ -299,44 +303,54 @@ func (o *Overlay) ensureScene() bool {
 		o.scene, o.sceneOff = nil, true
 		return false
 	}
-	o.scene, o.glowKey, o.pillKey = s, [6]int64{}, ""
+	o.scene, o.clusterKey, o.labelWidth = s, "", 0
 	return true
 }
 
 func (o *Overlay) render(now time.Time, mon, work Rect, dpi uint32) error {
 	scale := cursorScale(dpi)
-	parts, accent := presenceLook(presence, o.model.prune(now, presence.linger))
+	parts := presenceLook(presence, o.model.prune(now, presence.linger))
 	if mon != o.mon {
 		o.mon = mon
 		o.place(mon.Left, mon.Top, mon.Width(), mon.Height(), 0)
 	}
-	w, h := mon.Width(), mon.Height()
-	if key := [6]int64{int64(w), int64(h), int64(dpi), int64(accent.R), int64(accent.G), int64(accent.B)}; key != o.glowKey {
-		if err := o.scene.setGlow(glowStrips(w, h, scale, accent)); err != nil {
-			return err
-		}
-		o.glowKey = key
-	}
-	maxW := int32(float64(work.Width()) * pillMaxWidth)
-	if key := fmt.Sprint(parts, accent, dpi, maxW, work, mon); key != o.pillKey {
-		art := renderPill(o.text, parts, scale, accent, maxW)
-		x := work.Left - mon.Left + (work.Width()-int32(art.s.w))/2
-		y := work.Top - mon.Top + scaled(pillTop, scale) - art.body.Top
-		if err := o.scene.setPill(art, x, y, scale); err != nil {
-			return err
-		}
-		o.pillKey = key
+	theme := labelDark
+	if appsUseLightTheme() {
+		theme = labelLight
 	}
 	var errs []error
+	maxW := int32(float64(work.Width()) * labelMaxWidth)
+	if key := fmt.Sprint(parts, theme, dpi, maxW, work, mon); key != o.clusterKey {
+		art := renderCluster(o.text, parts, scale, theme, maxW)
+		x := work.Left - mon.Left + (work.Width()-art.w)/2
+		y := work.Top - mon.Top + scaled(clusterTop, scale) - art.orbTop
+		if err := o.scene.setCluster(art, x, y); err != nil {
+			return err
+		}
+		o.clusterKey = key
+		if w := art.label.l.body.Width(); w != o.labelWidth {
+			if o.shown && !o.leaving && !reducedMotion() {
+				errs = append(errs, o.scene.popLabel())
+			}
+			o.labelWidth = w
+		}
+	}
 	if !o.shown || o.leaving {
 		from := o.fade.at(now)
 		o.fade = presenceFade{from: from, to: 1, start: now, dur: presenceFadeIn}
 		errs = append(errs, o.scene.enter(from, reducedMotion(), scale))
 		o.shown, o.leaving = true, false
+		o.energyStart = time.Time{}
 		if !o.paused {
 			o.place(0, 0, 0, 0, swpNoMove|swpNoSize)
 		}
 	}
+	from := 0.0
+	if !o.energyStart.IsZero() {
+		from = energyAt(o.energyFrom, now.Sub(o.energyStart))
+	}
+	o.energyFrom, o.energyStart = from, now
+	errs = append(errs, o.scene.energize(from))
 	return errors.Join(append(errs, o.scene.commit())...)
 }
 
@@ -379,7 +393,7 @@ func (o *Overlay) leave(now time.Time) {
 		return
 	}
 	from := o.fade.at(now)
-	o.fade = presenceFade{from: from, to: 0, start: now, dur: presenceFadeOut}
+	o.fade = presenceFade{from: from, to: 0, start: now.Add(presenceFadeHold), dur: presenceFadeOut - presenceFadeHold}
 	o.leaving = true
 	if err := errors.Join(o.scene.leave(from), o.scene.commit()); err != nil {
 		log.Printf("fading the presence overlay out: %v", err)
@@ -441,6 +455,16 @@ func (o *Overlay) createWindow(hMod uintptr) error {
 	procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
 	o.excludedFromCapture.Store(windowExcludedFromCapture(hwnd))
 	return nil
+}
+
+func appsUseLightTheme() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE)
+	if err != nil {
+		return true
+	}
+	defer k.Close()
+	v, _, err := k.GetIntegerValue("AppsUseLightTheme")
+	return err != nil || v != 0
 }
 
 func monitorOf(r Rect) (mon, work Rect, dpi uint32) {

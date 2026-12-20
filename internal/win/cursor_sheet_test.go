@@ -1,20 +1,5 @@
 package win
 
-// The Agent Cursor's contact sheet (cursor-look): the cursor is excluded
-// from screen capture, so its look is checked by rendering frames with
-// the view's own code — the arrow master and its sprites, the name tag
-// and GDI's text, the press, the model's path — into PNG files, with no
-// window created. Opt-in, never part of the default run:
-//
-//	WINUSE_CURSOR_SHEET=<dir> go test ./internal/win/ -run TestAgentCursorContactSheet -v -count=1
-//
-// It writes <dir>/cursor-sheet.png and <dir>/labels.png. With
-// WINUSE_CURSOR_SHEET_CALC set to the Calculator GIF the README once had
-// (.scratch/cursor-look/winuse-calculator-before.gif) it also writes
-// <dir>/winuse-calculator.gif: that recording's Calculator, its old cursor
-// removed, clicked 7 + 2 = by the new cursor of an Agent named "claude",
-// driven by the real model.
-
 import (
 	"fmt"
 	"image"
@@ -22,7 +7,6 @@ import (
 	"image/draw"
 	"image/gif"
 	"image/png"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -30,8 +14,6 @@ import (
 	"time"
 )
 
-// sheetWin is a cursorWin on a memory DC alone: renderArrow, the tag's
-// GDI text and the composition run as on screen, minus the window.
 func sheetWin(t *testing.T, accent color.RGBA) *cursorWin {
 	t.Helper()
 	dc, _, _ := procCreateCompatibleDC.Call(0)
@@ -52,15 +34,16 @@ func sheetWin(t *testing.T, accent color.RGBA) *cursorWin {
 	return w
 }
 
-// frame renders one frame of the cursor window: look with its tag, the
-// arrow turned by angle and pressed by press. It returns the window's
-// pixels and where the tip sits in them.
-func (w *cursorWin) frame(look cursorLook, angle, press float64) (*surface, fpoint) {
+func (w *cursorWin) frame(look cursorLook, size, round float64) (*surface, fpoint) {
+	return w.frameOf(look, spriteFor(size, round))
+}
+
+func (w *cursorWin) frameOf(look cursorLook, k spriteKey) (*surface, fpoint) {
 	if !w.lookOK || look != w.look {
 		w.lookOK = w.renderArrow(look)
 		w.look = look
 	}
-	w.composeArrow(spriteFor(angle, press))
+	w.composeArrow(k)
 	s := &surface{w: w.arrow.pix.w, h: w.arrow.pix.h, pix: append([]uint32(nil), w.arrow.pix.pix...)}
 	return s, w.layout.Tip
 }
@@ -68,6 +51,31 @@ func (w *cursorWin) frame(look cursorLook, angle, press float64) (*surface, fpoi
 // lookAt is the controller's look for a travel to tip (cursorUI.lookFor).
 func (w *cursorWin) lookAt(tip fpoint, name string, work Rect, scale float64) cursorLook {
 	return (&cursorUI{view: w}).lookFor(tip, name, work, scale)
+}
+
+func paintFrame(img *image.RGBA, w *cursorWin, look cursorLook, f cursorFrame) {
+	if !f.Cursor {
+		return
+	}
+	if r := effectsRect(f, look.Scale); r.Width() > 0 {
+		fx := &surface{w: int(r.Width()), h: int(r.Height()), pix: make([]uint32, r.Width()*r.Height())}
+		off := fpoint{X: float64(-r.Left), Y: float64(-r.Top)}
+		all := Rect{Right: r.Width(), Bottom: r.Height()}
+		if f.Ring {
+			fx.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*look.Scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
+		}
+		if f.Needle > 0 {
+			fx.drawFlight(f, f.Tip.add(off), look.Scale, all)
+		}
+		paste(img, fx, int(r.Left), int(r.Top))
+	}
+	k := spriteFor(f.Size, f.Round)
+	k.tagOnly = f.Needle > 0
+	s, at := w.frameOf(look, k)
+	for i := range s.pix {
+		s.pix[i] = dimPixel(s.pix[i], f.Opacity)
+	}
+	pasteCursor(img, s, at, f.Tip)
 }
 
 // paste composites the premultiplied s over img with s's (0, 0) at (x, y).
@@ -107,24 +115,30 @@ func caption(img *image.RGBA, cw *cursorWin, text string, r image.Rectangle, sca
 	cw.arrow.pix.clear()
 	cw.drawLine(text, Rect{Right: int32(r.Dx()), Bottom: int32(r.Dy())}, cursorPillFontPx, scale, cursorTextColor, dtCenter)
 	paste(img, &surface{w: cw.arrow.pix.w, h: cw.arrow.pix.h, pix: cw.arrow.pix.pix}, r.Min.X, r.Min.Y)
+	cw.lookOK = false
 }
 
 var (
 	sheetBg    = color.RGBA{R: 0x2A, G: 0x2D, B: 0x33, A: 0xFF}
 	sheetLight = color.RGBA{R: 0xF3, G: 0xF3, B: 0xF3, A: 0xFF}
 	sheetDark  = color.RGBA{R: 0x1B, G: 0x1D, B: 0x22, A: 0xFF}
-	sheetApp   = color.RGBA{R: 0x20, G: 0x20, B: 0x20, A: 0xFF}
+	sheetApp   = color.RGBA{R: 0x3A, G: 0x40, B: 0x4C, A: 0xFF}
 )
 
-func TestAgentCursorContactSheet(t *testing.T) {
+func sheetDir(t *testing.T) string {
 	dir := os.Getenv("WINUSE_CURSOR_SHEET")
 	if dir == "" {
-		t.Skip("contact sheet: set WINUSE_CURSOR_SHEET=<dir> to render the Agent Cursor to PNG")
+		t.Skip("contact sheets: set WINUSE_CURSOR_SHEET=<dir> to render the Agent Cursor to PNG, and WINUSE_CURSOR_SHEET_CALC=<the README's old Calculator GIF> to re-record it")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const W, H = 1600, 4200
+	return dir
+}
+
+func TestAgentCursorContactSheet(t *testing.T) {
+	dir := sheetDir(t)
+	const W, H = 1600, 2400
 	img := image.NewRGBA(image.Rect(0, 0, W, H))
 	fillRect(img, img.Rect, sheetBg)
 	cw := sheetWin(t, cursorAccent)
@@ -140,232 +154,164 @@ func TestAgentCursorContactSheet(t *testing.T) {
 		return r
 	}
 
-	// 1. The arrow at 100 % and 200 % on light, dark and the accent.
-	heading(fmt.Sprintf("Arrow: 100 %% and 200 %%, on light, dark and its own colour (no name, no tag); the back's notch %.1f px", cursorArrowNotch))
+	heading("Arrow: 100 % and 200 %, on light, dark and the accent (no name, no tag)")
 	x := 16
 	for _, bg := range []color.RGBA{sheetLight, sheetDark, cursorAccent} {
 		for _, scale := range []float64{1, 2} {
 			r := card(x, 150, 150, bg)
-			s, at := def.frame(cursorLook{Scale: scale}, 0, 1)
-			pasteCursor(img, s, at, fpoint{X: float64(r.Min.X) + 60, Y: float64(r.Min.Y) + 40})
+			s, at := def.frame(cursorLook{Scale: scale}, 1, 0)
+			pasteCursor(img, s, at, fpoint{X: float64(r.Min.X) + 55, Y: float64(r.Min.Y) + 45})
 			x += 160
 		}
 	}
 	y += 170
 
-	// 2. Every Agent's colour: the default, then the palette in order.
-	heading("Colours: the default Agent, then the palette in hand-out order (200 %), on dark and light")
-	colours := append([]color.RGBA{cursorAccent}, CursorPalette...)
-	for row, bg := range []color.RGBA{sheetDark, sheetLight} {
-		x = 16
-		for _, c := range colours {
-			r := card(x, 150, 120, bg)
-			s, at := sheetWin(t, c).frame(cursorLook{Scale: 2}, 0, 1)
-			pasteCursor(img, s, at, fpoint{X: float64(r.Min.X) + 55, Y: float64(r.Min.Y) + 22})
-			x += 155
-		}
-		y += 128
-		_ = row
-	}
-	y += 14
-
-	// 3. Turning: the sprites every 30°, and the turn of a rightward move.
-	heading("Turning (200 %): every 30°, then ±30° — lean's most, the whole of a move's turn (cua's cursor.rotate=lean)")
+	heading("Rounding into the dot (200 %): 0, ⅛ … 1")
 	x = 16
-	angles := []float64{0, 30, 60, 90, 120, 150, 180, -150, -120, -90, -60, -30, 30}
-	for _, deg := range angles {
-		r := card(x, 116, 130, sheetDark)
-		s, at := def.frame(cursorLook{Scale: 2}, deg*math.Pi/180, 1)
-		pasteCursor(img, s, at, fpoint{X: float64(r.Min.X) + 58, Y: float64(r.Min.Y) + 65})
+	for k := 0; k <= 8; k++ {
+		r := card(x, 116, 120, sheetLight)
+		s, at := def.frame(cursorLook{Scale: 2}, 1, float64(k)/8)
+		pasteCursor(img, s, at, fpoint{X: float64(r.Min.X) + 40, Y: float64(r.Min.Y) + 36})
 		x += 121
 	}
-	y += 148
+	y += 138
 
-	// 3b. The turn as it plays (cursor-turn): a 400 px rightward and a
-	// 400 px down-right move, a frame every 33 ms from the start to the
-	// arrival, with a tick from the tip along where it is going.
-	for _, mv := range []struct {
-		name string
-		d    fpoint
-	}{{"rightward", fpoint{X: 400}}, {"down-right", fpoint{X: 400 / math.Sqrt2, Y: 400 / math.Sqrt2}}, {"straight-down", fpoint{Y: 400}}} {
-		p := newCursorPath(fpoint{X: 100, Y: 100}, fpoint{X: 100 + mv.d.X, Y: 100 + mv.d.Y}, Rect{}, 1, false)
-		heading(fmt.Sprintf("Turning as it plays (150 %%): a 400 px %s move, every 33 ms to the arrival at %d ms; the yellow tick is where the tip is going", mv.name, p.arrive.Milliseconds()))
-		x = 16
-		for el := time.Duration(0); el <= p.arrive; el += time.Second / 30 {
-			r := card(x, 88, 96, sheetDark)
-			c := fpoint{X: float64(r.Min.X) + 44, Y: float64(r.Min.Y) + 48}
-			a := p.at(p.progress(el - 4*time.Millisecond))
-			b := p.at(p.progress(el + 4*time.Millisecond))
-			dir := unit(fpoint{X: b.X - a.X, Y: b.Y - a.Y}, p.dir)
-			for k := 6.0; k <= 40; k += 2 {
-				px, py := int(c.X+dir.X*k), int(c.Y+dir.Y*k)
-				fillRect(img, image.Rect(px-1, py-1, px+1, py+1), color.RGBA{R: 0xFF, G: 0xD0, B: 0x40, A: 0xFF})
-			}
-			s, at := def.frame(cursorLook{Scale: 1.5}, p.tipAngle(el), 1)
-			pasteCursor(img, s, at, c)
-			caption(img, cw, fmt.Sprintf("%d ms", el.Milliseconds()), image.Rect(r.Min.X, r.Max.Y-18, r.Max.X, r.Max.Y), 0.8)
-			x += 92
-		}
-		y += 110
-	}
-
-	// 4. The click's press, every 1/12 of its 667 ms.
-	heading("Click press (200 %): 1 → 0.93 → 1.03 → 1 over 667 ms, a frame every 56 ms, with the element outline")
+	heading("Click (200 %): the dot held, the arrow springing back out of the tip, and the ring, a frame every 60 ms")
 	x = 16
-	target := Rect{Left: 0, Top: 0, Right: 96, Bottom: 52}
 	for k := 0; k <= 12; k++ {
-		el := cursorPressDuration * time.Duration(k) / 12
 		r := card(x, 116, 150, sheetLight)
-		tgt := Rect{Left: int32(r.Min.X) + 10, Top: int32(r.Min.Y) + 20, Right: int32(r.Min.X) + 10 + target.Right, Bottom: int32(r.Min.Y) + 20 + target.Bottom}
-		if op := outlineOpacity(el); op > 0 {
-			o := outlineWindowRect(tgt, Rect{Right: W, Bottom: H}, 1)
-			ol := &surface{w: int(o.Width()), h: int(o.Height()), pix: make([]uint32, o.Width()*o.Height())}
-			ol.drawOutline(Rect{Left: tgt.Left - o.Left, Top: tgt.Top - o.Top, Right: tgt.Right - o.Left, Bottom: tgt.Bottom - o.Top}, 1, outlinePop(el), cursorAccent)
-			for i := range ol.pix {
-				ol.pix[i] = dimPixel(ol.pix[i], op)
-			}
-			paste(img, ol, int(o.Left), int(o.Top))
-		}
-		s, at := def.frame(cursorLook{Scale: 2}, 0, pressScale(el))
-		pasteCursor(img, s, at, rectCentre(tgt))
+		tip := fpoint{X: float64(r.Min.X) + 58, Y: float64(r.Min.Y) + 66}
+		var m cursorModel
+		m.startClick(t0.Add(-time.Second), Rect{Left: int32(tip.X), Top: int32(tip.Y), Right: int32(tip.X), Bottom: int32(tip.Y)}, 2, false)
+		m.appear = t0.Add(-time.Hour)
+		m.startClick(t0, Rect{}, 2, false)
+		f := m.advance(t0.Add(time.Duration(k) * 60 * time.Millisecond))
+		paintFrame(img, def, cursorLook{Scale: 2}, f)
 		x += 121
 	}
 	y += 168
 
-	// 5. The path: a 1000 px move to a button, sampled at 120 frames per
-	// second (dots), the arrow every 60 ms, a named Agent's tag at the
-	// arrival; then a down-left move and a short hop.
-	heading("Path (100 %): dots every frame at 120 fps, the arrow every 60 ms; the tag (which travels with it) drawn at the end only")
-	panel := card(16, W-32, 420, sheetApp)
-	moves := []struct {
-		from, to fpoint
-		box      Rect
-		name     string
-	}{
-		{fpoint{80, 330}, fpoint{1080, 330}, Rect{Left: 1040, Top: 312, Right: 1120, Bottom: 348}, "claude"},
-		{fpoint{1400, 60}, fpoint{1180, 360}, Rect{Left: 1150, Top: 345, Right: 1210, Bottom: 375}, ""},
-		{fpoint{300, 120}, fpoint{420, 90}, Rect{Left: 400, Top: 78, Right: 440, Bottom: 102}, ""},
-	}
-	inPanel := func(r Rect) Rect {
-		return Rect{Left: r.Left + int32(panel.Min.X), Top: r.Top + int32(panel.Min.Y), Right: r.Right + int32(panel.Min.X), Bottom: r.Bottom + int32(panel.Min.Y)}
-	}
-	for _, mv := range moves { // the targets first, under every frame
-		box := inPanel(mv.box)
-		fillRect(img, image.Rect(int(box.Left), int(box.Top), int(box.Right), int(box.Bottom)), color.RGBA{R: 0x3B, G: 0x3B, B: 0x3B, A: 0xFF})
-	}
-	for _, mv := range moves {
-		off := func(p fpoint) fpoint { return fpoint{X: p.X + float64(panel.Min.X), Y: p.Y + float64(panel.Min.Y)} }
-		box := inPanel(mv.box)
-		var m cursorModel
-		from := off(mv.from)
-		m.startTravel(t0, Rect{Left: int32(from.X), Top: int32(from.Y), Right: int32(from.X), Bottom: int32(from.Y)}, box, 1, false)
-		look := def.lookAt(rectCentre(box), mv.name, Rect{Right: W, Bottom: H}, 1)
-		var dots []fpoint
-		for el := time.Duration(0); el <= m.path.dur; el += cursorFrameInterval {
-			f := m.advance(t0.Add(el))
-			dots = append(dots, f.Tip)
-			if last := el+cursorFrameInterval > m.path.dur; last || el%(60*time.Millisecond) < cursorFrameInterval {
-				l := look
-				if !last {
-					l = cursorLook{Scale: 1} // the tag only once, as it stands at the end
-				}
-				s, at := def.frame(l, f.Angle, f.Press)
-				pasteCursor(img, s, at, f.Tip)
-			}
-		}
-		dot := &surface{w: 3, h: 3, pix: make([]uint32, 9)}
-		for i := range dot.pix {
-			dot.pix[i] = premultiply(color.RGBA{R: 0xFF, G: 0xD0, B: 0x40, A: 0xFF}, 0.9)
-		}
-		for _, d := range dots {
-			paste(img, dot, int(d.X)-1, int(d.Y)-1)
-		}
-		t.Logf("path %+v→%+v: %v, arrives at %v (%d frames at 120 fps)", mv.from, mv.to, m.path.dur, m.path.arrive, len(dots))
-	}
-	writePNG(t, filepath.Join(dir, "cursor-path.png"), img.SubImage(panel))
-	y += 438
-
-	// 6. Name tags in each Agent's colour, at 100 % and 200 %, on light
-	// and dark.
-	heading(`Name tags (Figtree Bold 12.5 px): flat in the Agent's colour, white rim, white or near-black text; no name, no tag; 100 % and 200 %`)
+	heading("Name tags, shown when several Agents run: flat in the Agent's colour, white rim; 100 % and 200 %")
 	labels := []struct {
 		c    color.RGBA
 		name string
 	}{
-		{cursorAccent, ""},
 		{CursorPalette[0], "reviewer"},
-		{CursorPalette[2], "release-notes-writer-for-the-quarterly-report"},
 		{CursorPalette[1], "claude"},
 		{CursorPalette[4], "codex"},
-		{CursorPalette[3], "Jane Doe"},
-		// Yellow, where white would fail: near-black text.
 		{CursorPalette[7], "tester"},
-		// A colour an Agent chose (WINUSE_CURSOR_COLOR), light: dark text.
-		{color.RGBA{R: 0x7F, G: 0xE0, B: 0xC8, A: 0xFF}, "ops"},
 	}
 	labelsTop := y - 38
 	for _, scale := range []float64{1, 2} {
-		perRow := 4
-		if scale == 2 {
-			perRow = 2
-		}
 		for _, bg := range []color.RGBA{sheetDark, sheetLight} {
 			h := int(56 * scale)
-			for row := 0; row < len(labels)/perRow; row++ {
-				x = 16
-				for _, l := range labels[row*perRow : (row+1)*perRow] {
-					w := int(386 * scale)
-					r := card(x, w, h, bg)
-					lw := sheetWin(t, l.c)
-					tip := fpoint{X: float64(r.Min.X) + 14*scale, Y: float64(r.Min.Y) + 10*scale}
-					look := lw.lookAt(tip, l.name, Rect{Left: int32(r.Min.X), Top: int32(r.Min.Y), Right: int32(r.Max.X), Bottom: H}, scale)
-					s, at := lw.frame(look, 0, 1)
-					pasteCursor(img, s, at, tip)
-					x += w + 8
-				}
-				y += h + 8
+			x = 16
+			for _, l := range labels {
+				w := int(180 * scale)
+				r := card(x, w, h, bg)
+				lw := sheetWin(t, l.c)
+				tip := fpoint{X: float64(r.Min.X) + 14*scale, Y: float64(r.Min.Y) + 10*scale}
+				look := lw.lookAt(tip, l.name, Rect{Left: int32(r.Min.X), Top: int32(r.Min.Y), Right: int32(r.Max.X), Bottom: H}, scale)
+				s, at := lw.frame(look, 1, 0)
+				pasteCursor(img, s, at, tip)
+				x += w + 8
 			}
-		}
-		if scale == 1 {
-			y = referencesStrip(t, img, cw, filepath.Join(dir, "refs"), y)
+			y += h + 8
 		}
 	}
 	writePNG(t, filepath.Join(dir, "labels.png"), img.SubImage(image.Rect(0, labelsTop, W, y)))
-	y += 8
+	writePNG(t, filepath.Join(dir, "cursor-sheet.png"), img.SubImage(image.Rect(0, 0, W, min(y+16, H))))
 
-	// 7. The opt-in trail, mid-travel.
-	heading("Opt-in trail (WINUSE_CURSOR_TRAIL=1), mid-travel at 100 %")
-	tp := card(16, 760, 180, sheetApp)
-	var m cursorModel
-	m.trail = true
-	start := fpoint{X: float64(tp.Min.X) + 40, Y: float64(tp.Min.Y) + 150}
-	dest := Rect{Left: int32(tp.Min.X) + 700, Top: int32(tp.Min.Y) + 120, Right: int32(tp.Min.X) + 740, Bottom: int32(tp.Min.Y) + 150}
-	m.startTravel(t0, Rect{Left: int32(start.X), Top: int32(start.Y), Right: int32(start.X), Bottom: int32(start.Y)}, dest, 1, false)
-	f := m.advance(t0.Add(m.path.dur * 45 / 100))
-	tr := trailWindowRect(f.Trail, 1)
-	ts := &surface{w: int(tr.Width()), h: int(tr.Height()), pix: make([]uint32, tr.Width()*tr.Height())}
-	local := make([]fpoint, len(f.Trail))
-	for i, p := range f.Trail {
-		local[i] = fpoint{X: p.X - float64(tr.Left), Y: p.Y - float64(tr.Top)}
-	}
-	ts.drawTrail(local, 1, cursorAccent, nil)
-	paste(img, ts, int(tr.Left), int(tr.Top))
-	s, at := def.frame(cursorLook{Scale: 1}, f.Angle, 1)
-	pasteCursor(img, s, at, f.Tip)
-	y += 196
-
-	out := img.SubImage(image.Rect(0, 0, W, min(y, H))).(*image.RGBA)
-	writePNG(t, filepath.Join(dir, "cursor-sheet.png"), out)
-	// The arrow alone, large.
-	big := image.NewRGBA(image.Rect(0, 0, 336, 336))
-	fillRect(big, big.Rect, sheetDark)
-	bs, bat := def.frame(cursorLook{Scale: 12}, 0, 1)
-	pasteCursor(big, bs, bat, fpoint{X: 48, Y: 48})
+	big := image.NewRGBA(image.Rect(0, 0, 400, 400))
+	fillRect(big, big.Rect, sheetLight)
+	bs, bat := def.frame(cursorLook{Scale: 12}, 1, 0)
+	pasteCursor(big, bs, bat, fpoint{X: 60, Y: 60})
 	writePNG(t, filepath.Join(dir, "cursor-arrow-large.png"), big)
 
 	if calc := os.Getenv("WINUSE_CURSOR_SHEET_CALC"); calc != "" {
 		renderCalculatorGIF(t, calc, filepath.Join(dir, "winuse-calculator.gif"))
 	}
+}
+
+func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Rect) {
+	const W, panelH, cardW, cardH, perRow = 1600, 520, 104, 128, 15
+	rows := (len(frames) + perRow - 1) / perRow
+	H := panelH + 48 + rows*(cardH+6)
+	img := image.NewRGBA(image.Rect(0, 0, W, H))
+	fillRect(img, img.Rect, sheetBg)
+	fillRect(img, image.Rect(0, 0, W, panelH), sheetApp)
+	fillRect(img, image.Rect(int(mark.Left), int(mark.Top), int(mark.Right), int(mark.Bottom)), color.RGBA{R: 0x56, G: 0x5E, B: 0x6E, A: 0xFF})
+	cw := sheetWin(t, cursorAccent)
+	def := sheetWin(t, cursorAccent)
+	for i, f := range frames {
+		if f.Travelling || i == len(frames)-1 {
+			paintFrame(img, def, cursorLook{Scale: 1}, f)
+		}
+	}
+	dot := &surface{w: 3, h: 3, pix: make([]uint32, 9)}
+	for i := range dot.pix {
+		dot.pix[i] = premultiply(color.RGBA{R: 0xFF, G: 0xD0, B: 0x40, A: 0xFF}, 0.9)
+	}
+	for _, f := range frames {
+		paste(img, dot, int(f.Tip.X)-1, int(f.Tip.Y)-1)
+	}
+	caption(img, cw, title, image.Rect(0, panelH-30, W, panelH-6), 1.1)
+	caption(img, cw, "Every 8 ms frame at 200 %: time, how round (0 the arrow, 1 the dot) and how far into the needle", image.Rect(0, panelH+10, W, panelH+40), 1.1)
+	for i, f := range frames {
+		x, y := 8+(i%perRow)*(cardW+2), panelH+48+(i/perRow)*(cardH+6)
+		cardImg := image.NewRGBA(image.Rect(0, 0, cardW, cardH))
+		fillRect(cardImg, cardImg.Rect, sheetLight)
+		c := fpoint{X: cardW * 0.55, Y: cardH * 0.36}
+		g := f
+		shift := func(p fpoint) fpoint { return fpoint{X: c.X + 2*(p.X-f.Tip.X), Y: c.Y + 2*(p.Y-f.Tip.Y)} }
+		g.Tip, g.RingAt = c, shift(f.RingAt)
+		g.NeedleLen, g.NeedleWidth, g.RingRadius = 2*f.NeedleLen, 2*f.NeedleWidth, 2*f.RingRadius
+		paintFrame(cardImg, def, cursorLook{Scale: 2}, g)
+		draw.Draw(img, image.Rect(x, y, x+cardW, y+cardH), cardImg, image.Point{}, draw.Src)
+		fillRect(img, image.Rect(x, y+cardH-30, x+cardW, y+cardH), sheetDark)
+		caption(img, cw, fmt.Sprintf("%d ms", (time.Duration(i)*cursorFrameInterval).Milliseconds()), image.Rect(x, y+cardH-30, x+cardW, y+cardH-15), 0.8)
+		caption(img, cw, fmt.Sprintf("round %.2f  needle %.2f", f.Round, f.Needle), image.Rect(x, y+cardH-16, x+cardW, y+cardH-1), 0.8)
+	}
+	writePNG(t, path, img)
+}
+
+func TestAgentCursorMorphStrip(t *testing.T) {
+	dir := sheetDir(t)
+	m := cursorModel{idle: time.Hour}
+	start := Rect{Left: 200, Top: 120, Right: 240, Bottom: 140}
+	target := Rect{Left: 1380, Top: 380, Right: 1460, Bottom: 412}
+	m.startClick(t0.Add(-time.Second), start, 1, true)
+	m.appear = t0.Add(-time.Hour)
+	m.startGlide(t0, start, target, 1, false, GlideFull)
+	click := m.path.arrive
+	end := m.path.dur + cursorLandHold + cursorRegrow + 40*time.Millisecond
+	var frames []cursorFrame
+	for el := time.Duration(0); el <= end; el += cursorFrameInterval {
+		if el >= click && el-cursorFrameInterval < click {
+			m.startClick(t0.Add(el), target, 1, false)
+		}
+		frames = append(frames, m.advance(t0.Add(el)))
+	}
+	renderStrip(t, filepath.Join(dir, "cursor-morph-strip.png"),
+		fmt.Sprintf("A %.0f px hop at 100 %%: the arrow, the needle, the dot; it lands at %d ms and clicks, the arrow springs back", m.path.from.dist(m.path.to), click.Milliseconds()),
+		frames, target)
+}
+
+func TestAgentCursorDragStrip(t *testing.T) {
+	dir := sheetDir(t)
+	m := cursorModel{idle: time.Hour}
+	from := Rect{Left: 160, Top: 380, Right: 200, Bottom: 400}
+	to := Rect{Left: 1300, Top: 160, Right: 1340, Bottom: 180}
+	m.startClick(t0.Add(-time.Second), from, 1, true)
+	m.appear = t0.Add(-time.Hour)
+	m.startDrag(t0, to, 1, false)
+	var frames []cursorFrame
+	for el := time.Duration(0); el <= m.path.dur+cursorLandHold+cursorRegrow+40*time.Millisecond; el += cursorFrameInterval {
+		frames = append(frames, m.advance(t0.Add(el)))
+	}
+	renderStrip(t, filepath.Join(dir, "cursor-drag-strip.png"),
+		fmt.Sprintf("A %.0f px drag at 100 %%: the dot the whole way, a needle at speed, the arrow again after the drop (%d ms)", m.path.from.dist(m.path.to), m.path.dur.Milliseconds()),
+		frames, to)
 }
 
 func writePNG(t *testing.T, path string, img image.Image) {
@@ -381,11 +327,6 @@ func writePNG(t *testing.T, path string, img image.Image) {
 	t.Logf("wrote %s", path)
 }
 
-// renderCalculatorGIF re-records the README's Calculator demo with the
-// new cursor: the original GIF's frames give the Calculator (the old
-// cursor removed by a per-pixel median of three frames where it stood in
-// different places) and its display after each click; the model drives
-// the cursor exactly as the helper's Travel and Click do.
 func renderCalculatorGIF(t *testing.T, src, dst string) {
 	f, err := os.Open(src)
 	if err != nil {
@@ -404,8 +345,6 @@ func renderCalculatorGIF(t *testing.T, src, dst string) {
 		frames[i] = image.NewRGBA(acc.Rect)
 		copy(frames[i].Pix, acc.Pix)
 	}
-	// The display (top) shows each state; below it, the buttons without
-	// a cursor.
 	const displayBottom = 185
 	buttons := image.NewRGBA(acc.Rect)
 	for i := 0; i < len(buttons.Pix); i += 4 {
@@ -425,56 +364,37 @@ func renderCalculatorGIF(t *testing.T, src, dst string) {
 	states := []*image.RGBA{backdrop(4), backdrop(12), backdrop(20), backdrop(24), backdrop(32)}
 
 	keys := []Rect{
-		{Left: 5, Top: 321, Right: 81, Bottom: 371},    // Seven
-		{Left: 242, Top: 426, Right: 318, Bottom: 476}, // Plus
-		{Left: 84, Top: 426, Right: 160, Bottom: 476},  // Two
-		{Left: 241, Top: 479, Right: 318, Bottom: 530}, // Equals
+		{Left: 5, Top: 321, Right: 81, Bottom: 371},
+		{Left: 242, Top: 426, Right: 318, Bottom: 476},
+		{Left: 84, Top: 426, Right: 160, Bottom: 476},
+		{Left: 241, Top: 479, Right: 318, Bottom: 530},
 	}
 	w := sheetWin(t, cursorAccent)
 	window := Rect{Right: int32(W), Bottom: int32(H)}
-	const step = 30 * time.Millisecond // about 33 frames per second
+	const step = 30 * time.Millisecond
 	var (
 		m     cursorModel
-		look  cursorLook
 		out   []*image.RGBA
 		state = 0
 		now   = t0
 	)
 	shoot := func(d time.Duration) {
 		for end := now.Add(d); now.Before(end); now = now.Add(step) {
-			fr := m.advance(now)
 			img := image.NewRGBA(acc.Rect)
 			copy(img.Pix, states[state].Pix)
-			if fr.Outline {
-				o := outlineWindowRect(fr.OutlineRect, window, 1)
-				ol := &surface{w: int(o.Width()), h: int(o.Height()), pix: make([]uint32, o.Width()*o.Height())}
-				ol.drawOutline(Rect{Left: fr.OutlineRect.Left - o.Left, Top: fr.OutlineRect.Top - o.Top,
-					Right: fr.OutlineRect.Right - o.Left, Bottom: fr.OutlineRect.Bottom - o.Top}, 1, fr.OutlinePop, cursorAccent)
-				for i := range ol.pix {
-					ol.pix[i] = dimPixel(ol.pix[i], fr.OutlineOp)
-				}
-				paste(img, ol, int(o.Left), int(o.Top))
-			}
-			if fr.Cursor {
-				s, at := w.frame(look, fr.Angle, fr.Press)
-				for i := range s.pix {
-					s.pix[i] = dimPixel(s.pix[i], fr.Opacity)
-				}
-				pasteCursor(img, s, at, fr.Tip)
-			}
+			paintFrame(img, w, cursorLook{Scale: 1}, m.advance(now))
 			out = append(out, img)
 		}
 	}
 	shoot(400 * time.Millisecond)
 	for i, k := range keys {
-		look = w.lookAt(rectCentre(k), "claude", window, 1)
-		m.startTravel(now, window, k, 1, false)
+		m.startGlide(now, window, k, 1, false, GlideFull)
 		shoot(m.path.arrive)
 		m.startClick(now, k, 1, false)
 		state = i + 1
 		shoot(450 * time.Millisecond)
 	}
-	shoot(1800 * time.Millisecond) // the float
+	shoot(1800 * time.Millisecond)
 	writeGIF(t, dst, out, step)
 }
 
@@ -540,26 +460,14 @@ func writeGIF(t *testing.T, path string, frames []*image.RGBA, step time.Duratio
 	t.Logf("wrote %s (%d frames)", path, len(frames))
 }
 
-// BenchmarkCursorFrame measures the UI thread's drawing per frame (no
-// UpdateLayeredWindow): a turning arrow with its name tag (sprites
-// cached), a pressed one, a new tag, and the first frames of a new look
-// (the master image).
 func BenchmarkCursorFrame(b *testing.B) {
 	t := &testing.T{}
 	w := sheetWin(t, cursorAccent)
 	look := w.lookAt(fpoint{X: 500, Y: 400}, "claude", Rect{Right: 1920, Bottom: 1080}, 1)
-	w.frame(look, 0, 1)
-	for k := -60; k <= 60; k++ {
-		w.sprite(spriteKey{step: k})
-	}
-	b.Run("turning", func(b *testing.B) {
+	w.frame(look, 1, 0)
+	b.Run("landing", func(b *testing.B) {
 		for i := range b.N {
-			w.composeArrow(spriteKey{step: i%60 - 30})
-		}
-	})
-	b.Run("pressed", func(b *testing.B) {
-		for i := range b.N {
-			w.composeArrow(spriteFor(0, 0.93+0.1*float64(i%100)/100))
+			w.composeArrow(spriteFor(0.45+0.65*float64(i%100)/100, 0))
 		}
 	})
 	b.Run("new tag", func(b *testing.B) {
@@ -568,76 +476,34 @@ func BenchmarkCursorFrame(b *testing.B) {
 			w.composeArrow(spriteKey{})
 		}
 	})
-	b.Run("new sprite", func(b *testing.B) {
+	b.Run("landing, no sprite kept", func(b *testing.B) {
+		var keys []spriteKey
+		m := cursorModel{idle: time.Hour}
+		m.startClick(t0.Add(-time.Second), Rect{Left: 100, Top: 900, Right: 100, Bottom: 900}, 1, true)
+		m.startClick(t0, Rect{}, 1, false)
+		for el := time.Duration(0); el <= cursorLandHold+cursorRegrow; el += cursorFrameInterval {
+			f := m.advance(t0.Add(el))
+			keys = append(keys, spriteFor(f.Size, f.Round))
+		}
+		b.ResetTimer()
 		for i := range b.N {
-			delete(w.sprites, spriteKey{step: 7})
-			_ = i
-			w.sprite(spriteKey{step: 7})
-		}
-	})
-	b.Run("master at 100 %", func(b *testing.B) {
-		for range b.N {
-			newArrowMaster(1, cursorAccent)
-		}
-	})
-	b.Run("outline pop band", func(b *testing.B) {
-		s := &surface{w: 220, h: 120, pix: make([]uint32, 220*120)}
-		tgt := Rect{Left: 60, Top: 40, Right: 160, Bottom: 80}
-		s.drawOutline(tgt, 1, 1.08, cursorAccent)
-		for i := range b.N {
-			from := 1 + 0.08*float64(i%50)/50
-			s.popOutline(tgt, 1, from, from-0.0016, cursorAccent)
-		}
-	})
-}
-
-// referencesStrip pastes the presence-cursor references kept in refsDir
-// (.scratch/cursor-look/refs, Mobbin crops that stay in .scratch) under a
-// heading at y, each scaled to one height, wrapped to the sheet's width,
-// and returns the y below them. Nothing when the folder is missing.
-func referencesStrip(t *testing.T, img *image.RGBA, cw *cursorWin, refsDir string, y int) int {
-	paths, _ := filepath.Glob(filepath.Join(refsDir, "*.png"))
-	if len(paths) == 0 {
-		return y
-	}
-	sort.Strings(paths)
-	caption(img, cw, "References, for comparison (Mural, the chosen look, with Figma, FigJam, Miro, Framer, Pitch and Canva presence tags, via Mobbin: refs/README.md; .scratch only)",
-		image.Rect(0, y, img.Rect.Dx(), y+30), 1.2)
-	y += 36
-	const h = 150
-	x := 16
-	for _, p := range paths {
-		f, err := os.Open(p)
-		if err != nil {
-			continue
-		}
-		src, err := png.Decode(f)
-		f.Close()
-		if err != nil {
-			t.Logf("reference %s: %v", p, err)
-			continue
-		}
-		b := src.Bounds()
-		w := b.Dx() * h / b.Dy()
-		if x+w > img.Rect.Dx()-16 {
-			x, y = 16, y+h+8
-		}
-		// Bilinear enough: average the source pixels under each target one.
-		for j := 0; j < h; j++ {
-			for i := 0; i < w; i++ {
-				sx0, sx1 := b.Min.X+i*b.Dx()/w, b.Min.X+(i+1)*b.Dx()/w
-				sy0, sy1 := b.Min.Y+j*b.Dy()/h, b.Min.Y+(j+1)*b.Dy()/h
-				var r, g, bl, n uint32
-				for sy := sy0; sy < max(sy1, sy0+1); sy++ {
-					for sx := sx0; sx < max(sx1, sx0+1); sx++ {
-						cr, cg, cb, _ := src.At(sx, sy).RGBA()
-						r, g, bl, n = r+cr>>8, g+cg>>8, bl+cb>>8, n+1
-					}
-				}
-				img.SetRGBA(x+i, y+j, color.RGBA{R: uint8(r / n), G: uint8(g / n), B: uint8(bl / n), A: 0xFF})
+			if i%len(keys) == 0 {
+				clear(w.sprites)
 			}
+			w.composeArrow(keys[i%len(keys)])
 		}
-		x += w + 8
-	}
-	return y + h + 12
+	})
+	b.Run("ring", func(b *testing.B) {
+		s := &surface{w: 80, h: 80, pix: make([]uint32, 80*80)}
+		for i := range b.N {
+			s.drawRing(fpoint{X: 40, Y: 40}, cursorRingFrom+float64(i%20), cursorRingWidth, 0.5, cursorAccent)
+		}
+	})
+	b.Run("needle", func(b *testing.B) {
+		s := &surface{w: 140, h: 60, pix: make([]uint32, 140*60)}
+		f := cursorFrame{Opacity: 1, Size: 0.8, Round: 0.5, Needle: 1, NeedleLen: 100, NeedleWidth: 7.6, Heading: fpoint{X: 1}}
+		for range b.N {
+			s.drawFlight(f, fpoint{X: 120, Y: 30}, 1, Rect{Right: 140, Bottom: 60})
+		}
+	})
 }

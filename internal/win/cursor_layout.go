@@ -5,59 +5,21 @@ package win
 // ellipsizing, and the rectangles of the layered windows. Pure functions
 // of physical pixels and a DPI scale (dpi/96), tested offline.
 //
-// The arrow and the tag are drawn after Mural's presence cursor
-// (cursor-look issue 11). The trail's widths are trycua/cua's at ecaf10b
-// (MIT; see third_party/cua/LICENSE; effects.rs).
-//
-// The rest is ported from vercel-labs/agent-desktop at HEAD 9eb9b29
-// (Apache-2.0; see third_party/agent-desktop/LICENSE), modified:
-//   - crates/windows/src/system/cursor_overlay/geometry.rs: the
-//     highlight's border, corner radius and padding, the label shadow's
-//     extent (label_shadow_rect);
+// The tag's placement is ported from vercel-labs/agent-desktop at HEAD
+// 9eb9b29 (Apache-2.0; see third_party/agent-desktop/LICENSE), modified:
+//   - crates/windows/src/system/cursor_overlay/geometry.rs: the label
+//     shadow's extent (label_shadow_rect);
 //   - crates/core/src/cursor_overlay/label_pill.rs: the pill's maximum
 //     width;
 //   - crates/core/src/cursor_overlay/layout.rs (place_label): the pill
 //     beside the tip, below and to the right, flipping left and up when it
-//     would leave the monitor's work area, then clamped into it;
-//   - crates/macos/src/system/cursor_overlay/cursor_overlay_chrome_bridge.m:
-//     the highlight's tint and glow, and the extent of its pop
-//     (ADHighlightShow, 1.08 at most).
-// Every length is in logical pixels, scaled by our dpi/96 (their style
-// size, 1 by default, is not carried over).
+//     would leave the monitor's work area, then clamped into it.
 
 import (
 	"math"
 	"strings"
+	"time"
 	"unicode"
-)
-
-// The arrow is Mural's presence cursor, measured off its board (screen
-// pixels ÷ 1.33; cursor-look issue 11, .scratch/cursor-look/refs/): a dart
-// with its tip up-left at the hotspot, two wings, and a back curving in
-// toward the tip, every corner rounded. Logical pixels off the tip.
-var (
-	cursorArrowWingTop    = fpoint{X: 19, Y: 6.5}
-	cursorArrowWingBottom = fpoint{X: 6.5, Y: 18}
-)
-
-// The arrow's look, logical pixels: a white rim outside the shape, a soft
-// black shadow below it, the body flat in the Agent's colour.
-const (
-	// cursorArrowNotch is how far the back curves in toward the tip at its
-	// middle (0 is a plain rounded triangle).
-	cursorArrowNotch       = 3.5
-	cursorArrowTipRadius   = 1.3
-	cursorArrowWingRadius  = 2.4
-	cursorArrowRim         = 1.0
-	cursorArrowShadowOp    = 0.16
-	cursorArrowShadowOff   = 1.0 // down
-	cursorArrowShadowBlur  = 1.6
-	cursorArrowHaloReach   = 5.0
-	cursorArrowHaloOp      = 0.30
-	cursorArrowHaloLift    = 0.35
-	cursorArrowCornerSteps = 6 // line pieces per rounded corner; the back takes twice
-	// cursorPressMax is the largest the click's press grows the arrow.
-	cursorPressMax = 1.03
 )
 
 // arrowPoints returns the arrow's outline at scale, relative to the tip,
@@ -92,18 +54,25 @@ func arrowPoints(scale float64) []fpoint {
 }
 
 func arrowOutset(scale float64) float64 {
-	return (cursorArrowRim + math.Max(cursorArrowShadowOff+cursorArrowShadowBlur, cursorArrowHaloReach)) * scale
+	return (cursorArrowRim + math.Hypot(cursorArrowShadowX, cursorArrowShadowY) + 2.5*cursorArrowShadowBlur) * scale
 }
 
-// arrowReach is the radius about the tip that the arrow's pixels can
-// touch at scale, turned any way and pressed to its largest: the farthest
-// point of the outline with its rim and shadow, plus a pixel.
+func arrowGrowMax() float64 {
+	most := 1.0
+	for el := time.Duration(0); el <= cursorLandHold+cursorRegrow; el += time.Millisecond {
+		size, _, _ := landing(el)
+		grow, _ := appearing(el)
+		most = math.Max(most, math.Max(size, grow))
+	}
+	return most
+}
+
 func arrowReach(scale float64) int32 {
 	far := 0.0
 	for _, p := range arrowPoints(scale) {
 		far = math.Max(far, math.Hypot(p.X, p.Y))
 	}
-	return int32(math.Ceil((far+arrowOutset(scale))*cursorPressMax)) + 1
+	return int32(math.Ceil((far+arrowOutset(scale))*arrowGrowMax())) + 1
 }
 
 // arrowBounds is the box (relative to the tip) the arrow's pixels can
@@ -131,7 +100,7 @@ const (
 	// The tag's shadow is the arrow's: black at this opacity, offset down
 	// and blurred, measured from the rim.
 	cursorPillShadowOpacity = cursorArrowShadowOp
-	cursorPillShadowOffset  = cursorArrowShadowOff
+	cursorPillShadowOffset  = cursorArrowShadowY
 	cursorPillShadowBlur    = cursorArrowShadowBlur
 	// The tag's top-left sits this far right of and below the tip, by the
 	// arrow's back, and the tag as far left of and above the tip when
@@ -142,17 +111,6 @@ const (
 	cursorPillOffsetY = 16.0
 
 	cursorLabelMaxRunes = 200 // names are cut before measuring
-)
-
-// The target's highlight, logical pixels (geometry.rs; the tint and the
-// glow from the macOS chrome bridge's ADHighlightShow).
-const (
-	cursorHighlightBorder   = 2.5  // HIGHLIGHT_BORDER_WIDTH
-	cursorHighlightRadius   = 8.0  // HIGHLIGHT_CORNER_RADIUS
-	cursorHighlightPad      = 5.0  // HIGHLIGHT_PADDING: the outline sits outside the element
-	cursorHighlightTint     = 0.10 // the accent washed over the element
-	cursorHighlightGlow     = 0.5  // the glow's opacity (shadowOpacity) …
-	cursorHighlightGlowBlur = 10.0 // … and its blur (shadowRadius)
 )
 
 // cursorScale converts a monitor DPI to the drawing scale (96 → 1).
@@ -328,25 +286,6 @@ func layoutCursorWindow(look cursorLook) cursorWindowLayout {
 	return l
 }
 
-// trailWindowRect is the trail window's screen rectangle for the trail
-// pts at scale: their bounds grown by half the widest stroke and a pixel.
-// Empty without a trail.
-func trailWindowRect(pts []fpoint, scale float64) Rect {
-	if len(pts) < 2 {
-		return Rect{}
-	}
-	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for _, p := range pts {
-		minX, minY = math.Min(minX, p.X), math.Min(minY, p.Y)
-		maxX, maxY = math.Max(maxX, p.X), math.Max(maxY, p.Y)
-	}
-	g := cursorTrailWidthMax/2*scale + 1
-	return Rect{
-		Left: int32(math.Floor(minX - g)), Top: int32(math.Floor(minY - g)),
-		Right: int32(math.Ceil(maxX + g)), Bottom: int32(math.Ceil(maxY + g)),
-	}
-}
-
 // cursorLabelFaces are the tag's fonts, best first, all bold: Figtree,
 // the closest free match to Mural's, embedded in winuse.exe and loaded
 // into the process only (cursor_font.go; third_party/figtree), then
@@ -366,43 +305,28 @@ func chooseLabelFace(faces []string, resolve func(face string) string) string {
 	return faces[len(faces)-1]
 }
 
-// scaleAbout scales the coordinate v by s about a.
-func scaleAbout(v, a, s float64) float64 { return a + (v-a)*s }
-
-// outlineGlowReach is how far the highlight's glow reaches beyond the
-// stroke's edge at scale: three standard deviations of its blur (a
-// CoreAnimation shadowRadius r is a Gaussian of σ ≈ r/2).
-func outlineGlowReach(scale float64) float64 {
-	return 3 * cursorHighlightGlowBlur / 2 * scale
-}
-
-// cursorHighlightPopMax is the largest the highlight grows in its pop.
-const cursorHighlightPopMax = 1.08
-
-// outlineReach is how far the highlight's pixels reach beyond target on
-// each side, horizontally and vertically, at its largest pop: the padded
-// box scaled about the element's centre, plus the scaled glow.
-func outlineReach(target Rect, scale float64) (gx, gy int32) {
-	pad := cursorHighlightPad * scale
-	grow := func(half float64) int32 {
-		return int32(math.Ceil((half+pad)*cursorHighlightPopMax-half+outlineGlowReach(scale)*cursorHighlightPopMax)) + 2
+func effectsRect(f cursorFrame, scale float64) Rect {
+	var r Rect
+	add := func(b Rect) {
+		if r.Width() <= 0 {
+			r = b
+			return
+		}
+		r = unionRect(r, b)
 	}
-	return grow(float64(target.Width()) / 2), grow(float64(target.Height()) / 2)
-}
-
-// outlineWindowRect is the outline window's screen rectangle for target:
-// the bounds grown by the padding, the glow and the pop, clipped to clip
-// (the virtual screen) so an element partly off-screen never makes a
-// window larger than the desktop. Empty when nothing of it is on screen.
-func outlineWindowRect(target, clip Rect, scale float64) Rect {
-	gx, gy := outlineReach(target, scale)
-	r := Rect{Left: target.Left - gx, Top: target.Top - gy, Right: target.Right + gx, Bottom: target.Bottom + gy}
-	r = Rect{
-		Left: max(r.Left, clip.Left), Top: max(r.Top, clip.Top),
-		Right: min(r.Right, clip.Right), Bottom: min(r.Bottom, clip.Bottom),
+	around := func(p fpoint, g float64) Rect {
+		return Rect{
+			Left: int32(math.Floor(p.X - g)), Top: int32(math.Floor(p.Y - g)),
+			Right: int32(math.Ceil(p.X + g)), Bottom: int32(math.Ceil(p.Y + g)),
+		}
 	}
-	if r.Width() <= 0 || r.Height() <= 0 {
-		return Rect{}
+	if f.Ring {
+		add(around(f.RingAt, f.RingRadius+cursorRingWidth*scale+2))
+	}
+	if f.Needle > 0 {
+		g := arrowOutset(scale) + 1
+		add(around(f.Tip, math.Max(float64(arrowReach(scale)), f.NeedleWidth/2+g)))
+		add(around(f.Tip.add(f.Heading.scaled(-f.NeedleLen)), cursorNeedleTail*scale+g))
 	}
 	return r
 }
