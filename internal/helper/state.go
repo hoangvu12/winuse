@@ -400,9 +400,9 @@ func CommandsWith(s Services) map[string]Command {
 	if s.Overlay != nil {
 		s.Overlay = newBracketOverlay(s.Overlay)
 	}
-	// The Start-apps listing is shared by list-apps and launch-app and
-	// cached for the helper's lifetime (it is a ~1 s PowerShell call).
-	store := &apps.StoreSource{Run: apps.GetStartApps}
+	// The installed-Apps catalog is shared by list-apps and launch-app,
+	// cached until its sources change (apps.StoreSource).
+	store := apps.NewStoreSource()
 	cmds := map[string]Command{
 		"list-windows":             listWindows(s),
 		"get-window":               getWindow(s),
