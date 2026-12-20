@@ -67,14 +67,11 @@ Agents apart. So:
   `Browser.downloadWillBegin` and `Browser.downloadProgress` (with
   `filePath`), but only for downloads that start within 10 s of an Agent
   acting. The new `downloads` permission is required for this.
-- **Loading the extension asks first.** `ext install --load` asks the user
-  in a Yes/No box, once per browser. A yes is remembered in
-  `extension-consent.json`.
 
 ## Consequences
 
 - Clear refusals: `ExtStopped`, `ExtTabOwned`, `ExtOtherDebugger`,
-  `ExtPolicyPage`, `ExtShotPolicy`, `ExtHandedOver` and `ExtDeclined`.
+  `ExtPolicyPage`, `ExtShotPolicy` and `ExtHandedOver`.
 - After a Cancel the extension cannot clear the badge without attaching
   again, which would bring the bar back. A cancelled Tab keeps its badge
   until it reloads.

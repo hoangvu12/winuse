@@ -2,9 +2,7 @@ package browser
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,10 +16,8 @@ import (
 // Desk is what `ext install --load` does on the desktop, in a browser
 // Window of its own and the folder picker it opens. The helper implements
 // it with its own UI Automation client and input; Read installs the
-// Elements that Click, Toggle and SetValue name by index. Ask puts a yes
-// or no question to the user before anything is loaded.
+// Elements that Click, Toggle and SetValue name by index.
 type Desk interface {
-	Ask(ctx context.Context, question string) (bool, error)
 	Windows() ([]win.WindowInfo, error)
 	Read(ctx context.Context, w win.WindowInfo) ([]wstate.Element, error)
 	Click(ctx context.Context, window uint64, index int) error
@@ -90,7 +86,7 @@ func (e *LoadError) Error() string {
 
 // ExtLoad answers `winuse browser ext install [browser|all] --load`: the
 // install, then, for each browser the extension is not connected to, the
-// user's yes (askToLoad), then the load the user would do: winuse opens a browser Window of its own, turns
+// load the user would do: winuse opens a browser Window of its own, turns
 // on Developer mode, clicks Load unpacked, picks the extension folder,
 // waits for the extension to connect and closes that Window. A browser
 // that already has the extension is left as it is (started when it is not
@@ -145,44 +141,7 @@ func (m *Manager) loadOne(ctx context.Context, b Browser, d Desk) (string, error
 		}
 		return started + fmt.Sprintf("ok the winuse extension is already loaded in %s; nothing was done in %s\n", b.Display(), b.Display()) + line, nil
 	}
-	if err := m.askToLoad(ctx, b, d); err != nil {
-		return "", err
-	}
 	return m.loadInBrowser(ctx, b, d)
-}
-
-func (m *Manager) askToLoad(ctx context.Context, b Browser, d Desk) error {
-	s := m.sys
-	given := s.loadConsent()
-	if given[b.Name] {
-		return nil
-	}
-	yes, err := d.Ask(ctx, fmt.Sprintf("An agent wants to load the winuse extension into %s, so it can work in your %s tabs with your logins.\n\n"+
-		"winuse will open a %s window of its own, turn on Developer mode and load the extension from\n%s\n\n"+
-		"While an agent works, %s shows that it is being debugged; Cancel there stops the agent. Load it?",
-		b.Display(), b.Display(), b.Display(), s.ExtensionDir(), b.Display()))
-	if err != nil {
-		return fmt.Errorf("asking the user whether to load the winuse extension: %w", err)
-	}
-	if !yes {
-		return &Problem{Kind: ExtDeclined, Browser: b.Name}
-	}
-	given[b.Name] = true
-	if err := os.MkdirAll(s.StateDir, 0o755); err != nil {
-		return err
-	}
-	data, _ := json.Marshal(given)
-	return os.WriteFile(s.consentFile(), data, 0o644)
-}
-
-func (s *System) consentFile() string { return filepath.Join(s.StateDir, "extension-consent.json") }
-
-func (s *System) loadConsent() map[string]bool {
-	given := map[string]bool{}
-	if b, err := os.ReadFile(s.consentFile()); err == nil {
-		json.Unmarshal(b, &given)
-	}
-	return given
 }
 
 func (m *Manager) awaitExt(ctx context.Context, name string) (string, error) {

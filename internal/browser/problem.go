@@ -62,7 +62,6 @@ const (
 	ExtPolicyPage    // a browser policy keeps extensions off the page
 	ExtShotPolicy    // a browser policy forbids screenshots
 	ExtHandedOver    // the tab is handed over to the user
-	ExtDeclined      // ext install --load: the user said no to loading the extension
 
 	kindEnd // one past the last kind (tests)
 )
@@ -214,8 +213,6 @@ func (p *Problem) Sentence() string {
 		return fmt.Sprintf("a policy on this computer forbids screenshots in %s (%s)", p.name(), p.Detail)
 	case ExtHandedOver:
 		return fmt.Sprintf("this %s tab is handed over to the user, who has not handed it back yet", p.name())
-	case ExtDeclined:
-		return fmt.Sprintf("the user said no to loading the winuse extension in %s", p.name())
 	case NoWindowEndpoint:
 		s := fmt.Sprintf("this %s window belongs to %s process %d, which has no debugging connection winuse can use", p.name(), p.name(), p.PID)
 		if r := p.Reachable(); r != "" {
@@ -332,8 +329,6 @@ func (p *Problem) Next() string {
 		return "tell the user their administrator's policy blocks it; winuse browser launch" + b + " opens a winuse profile, which the policy may still cover"
 	case ExtHandedOver:
 		return "wait until the user hands it back (winuse tab handover waits for that), or work in another Tab"
-	case ExtDeclined:
-		return "do not ask again unless the user asks you to; work without the extension: winuse browser launch" + b + " for a winuse profile, or winuse browser connect" + b + " for the running browser"
 	case NoWindowEndpoint:
 		s := "if it is the user's own " + p.name() + ", run winuse browser ext install" + b + " to reach it through the winuse extension; "
 		if r := p.Reachable(); r != "" {

@@ -153,9 +153,6 @@ var problemCases = []struct {
 	{"ext handed over", Problem{Kind: ExtHandedOver, Browser: "chrome", Detail: "claude"},
 		"this Chrome tab is handed over to the user, who has not handed it back yet",
 		"wait until the user hands it back (winuse tab handover waits for that), or work in another Tab"},
-	{"ext declined", Problem{Kind: ExtDeclined, Browser: "chrome"},
-		"the user said no to loading the winuse extension in Chrome",
-		"do not ask again unless the user asks you to; work without the extension: winuse browser launch chrome for a winuse profile, or winuse browser connect chrome for the running browser"},
 
 	// A Window's own browser process.
 	{"no endpoint for the window", Problem{Kind: NoWindowEndpoint, Browser: "chrome", PID: 5151},

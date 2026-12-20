@@ -29,7 +29,6 @@ type fakeBrowser struct {
 	omnibox bool
 
 	devLocked    bool
-	declines     bool
 	noLoadButton bool
 	noPicker     bool
 	ignoreReturn bool
@@ -44,7 +43,6 @@ type fakeBrowser struct {
 	page              map[uint64]string
 	keys              map[uint64][]string
 	picked            string
-	asked             []string
 	loaded            *bridgetest.Extension
 	visited           []string
 	closed            []uint64
@@ -80,13 +78,6 @@ func (fb *fakeBrowser) open(title string) uint64 {
 	fb.nextID++
 	fb.windows = append(fb.windows, win.WindowInfo{ID: fb.nextID, Title: title, Class: "Chrome_WidgetWin_1", PID: fb.pid, ExePath: fb.f.sys.Env.CandidatePaths()[fb.name][0], Visible: true})
 	return fb.nextID
-}
-
-func (fb *fakeBrowser) Ask(_ context.Context, question string) (bool, error) {
-	fb.mu.Lock()
-	defer fb.mu.Unlock()
-	fb.asked = append(fb.asked, question)
-	return !fb.declines, nil
 }
 
 func (fb *fakeBrowser) Windows() ([]win.WindowInfo, error) {
@@ -325,40 +316,6 @@ func TestExtLoadLoadsTheExtensionInAWindowOfItsOwn(t *testing.T) {
 				t.Errorf("closed %v, touched the user's Window: %v; want only winuse's Window 101 closed", fb.closed, fb.actedOnUserWindow)
 			}
 		})
-	}
-}
-
-func TestExtLoadAsksTheUserOnceBeforeLoading(t *testing.T) {
-	f := newExtFake(t)
-	fb := newFakeBrowser(f, "chrome", chromiumPage, true)
-	f.process("chrome", fb.pid)
-	fb.declines = true
-	_, err := NewManager(f.sys).ExtLoad(context.Background(), "chrome", fb)
-	var p *Problem
-	if !errors.As(err, &p) || p.Kind != ExtDeclined {
-		t.Fatalf("err = %v, want ExtDeclined", err)
-	}
-	if len(fb.visited) != 0 || len(f.startCalls()) != 0 {
-		t.Errorf("a declined load still acted: visited %q, starts %+v", fb.visited, f.startCalls())
-	}
-	if len(fb.asked) != 1 || !strings.Contains(fb.asked[0], f.sys.ExtensionDir()) {
-		t.Errorf("asked %q, want one question naming the folder", fb.asked)
-	}
-
-	fb.declines = false
-	if _, err := NewManager(f.sys).ExtLoad(context.Background(), "chrome", fb); err != nil {
-		t.Fatal(err)
-	}
-	if len(fb.asked) != 2 || len(fb.visited) != 1 {
-		t.Fatalf("after a yes: asked %d times, visited %q", len(fb.asked), fb.visited)
-	}
-
-	fb.loaded.Close()
-	if _, err := NewManager(f.sys).ExtLoad(context.Background(), "chrome", fb); err != nil {
-		t.Fatal(err)
-	}
-	if len(fb.asked) != 2 || len(fb.visited) != 2 {
-		t.Errorf("a load after the user's yes: asked %d times, visited %q; want no new question and a second load", len(fb.asked), fb.visited)
 	}
 }
 
