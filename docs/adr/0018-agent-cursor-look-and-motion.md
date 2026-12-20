@@ -2,6 +2,9 @@
 
 ## Status
 
+*Superseded in its look and motion by ADR 0025 Decisions 6–8* (the
+Skydive-style cursor); its rules on captures, Agents and Pages stand.
+
 Accepted (cursor-look spec, `.scratch/cursor-look/spec.md`, decided by the
 user on 2026-11-04 from the research in `.scratch/cursor-look/research.md`).
 It replaces the Agent Cursor's look and motion of headless ticket 03 (ported

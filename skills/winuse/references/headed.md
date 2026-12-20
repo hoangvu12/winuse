@@ -43,13 +43,14 @@ unless it left a menu or dialog open, which a `Note:` names. After a right
 click it waits up to 2.5 s for a late context menu (Explorer's) first.
 
 The user sees every Action, Headless or Headed, through the Agent Cursor, a
-second cursor that glides to the Element with a label such as
-`click "Save"` and presses on a click, and through a soft glow around the
-screen's edges with a pill at the top saying who is using the computer and
-that Esc stops it. The cursor is on top while it acts, then rests just
-above its Window; the glow and pill stay for a few seconds after the last
-Action, so a run of commands shows as one, and Esc dismisses them. None of
-it appears in your screenshots, and it needs nothing from you.
+second cursor that hops to the Element and lands as a dot on a click, and
+through a small orb at the top of the screen with a label saying which
+agent is working and that Esc stops it. The cursor sits just above the
+Window it acts in, follows that Window when it moves, and hides while the
+Window is minimized; it never draws over an App covering that Window. The
+orb and label stay for a few seconds after the last Action, so a run of
+commands shows as one, and Esc dismisses them. None of it appears in your
+screenshots, and it needs nothing from you.
 
 A Headless click uses the Element's first pattern among Invoke, Toggle,
 Select and Expand/Collapse, else its default action. Toggle, Select,
