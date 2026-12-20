@@ -301,10 +301,6 @@ func TestPageActionsRefuseABrowserPage(t *testing.T) {
 			t.Errorf("%s: %+v", cmd, e)
 		}
 	}
-	_, e := r.run(t, "wait", protocol.WaitArgs{Window: "311", For: "download"})
-	if e == nil || !strings.HasPrefix(e.Msg, "downloads through the winuse extension go to the browser's own download folder") {
-		t.Errorf("wait download: %+v", e)
-	}
 	if len(r.log()) != 0 {
 		t.Errorf("acted: %v", r.log())
 	}

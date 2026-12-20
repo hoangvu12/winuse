@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"golang.org/x/sys/windows"
+
 	"github.com/hoangvu12/winuse/internal/browser"
 	"github.com/hoangvu12/winuse/internal/protocol"
 	"github.com/hoangvu12/winuse/internal/win"
@@ -18,6 +20,34 @@ type extLoader interface {
 }
 
 type extDesk struct{ s Services }
+
+func (d extDesk) Ask(ctx context.Context, question string) (bool, error) {
+	if err := win.LiveDesktopGuard(); err != nil {
+		return false, err
+	}
+	answer := make(chan bool, 1)
+	go func() { answer <- askUser("winuse", question) }()
+	select {
+	case yes := <-answer:
+		return yes, nil
+	case <-ctx.Done():
+		return false, errors.New("the user did not answer in time")
+	}
+}
+
+func askUser(title, text string) bool {
+	const (
+		mbYesNo         = 0x00000004
+		mbIconQuestion  = 0x00000020
+		mbSetForeground = 0x00010000
+		mbTopmost       = 0x00040000
+		idYes           = 6
+	)
+	t, _ := windows.UTF16PtrFromString(text)
+	c, _ := windows.UTF16PtrFromString(title)
+	got, _ := windows.MessageBox(0, t, c, mbYesNo|mbIconQuestion|mbSetForeground|mbTopmost)
+	return got == idYes
+}
 
 func (d extDesk) Windows() ([]win.WindowInfo, error) { return d.s.Windows() }
 

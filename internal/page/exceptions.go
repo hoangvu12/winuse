@@ -108,7 +108,7 @@ func (l *TabLog) Capture(ctx context.Context, session string) bool {
 	// the Page domain on (the e2e test found the listener silent without
 	// it; the watch turns it on in the Reader's sessions, but not again
 	// after the extension's idle detach). A Page cannot detect it.
-	l.c.Send(session, "Page.enable", nil)
+	l.c.Send(ctx, session, "Page.enable", nil)
 	if prev != nil {
 		// The old scripts, gone with an idle detach or not: removing one
 		// that is gone fails harmlessly, and one left would run twice.
@@ -120,12 +120,12 @@ func (l *TabLog) Capture(ctx context.Context, session string) bool {
 		old := prev.scripts
 		l.mu.Unlock()
 		for _, id := range old {
-			l.c.Send(session, "Page.removeScriptToEvaluateOnNewDocument", map[string]any{"identifier": id})
+			l.c.Send(ctx, session, "Page.removeScriptToEvaluateOnNewDocument", map[string]any{"identifier": id})
 		}
 	}
-	world := l.c.Send(session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
+	world := l.c.Send(ctx, session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
 		"source": exceptionScript(exceptionsWorldJS, event), "worldName": exceptionWorld, "runImmediately": true})
-	main := l.c.Send(session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
+	main := l.c.Send(ctx, session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
 		"source": exceptionScript(exceptionsJS, event)})
 	go func() {
 		defer close(cs.done)
@@ -145,7 +145,7 @@ func (l *TabLog) Capture(ctx context.Context, session string) bool {
 		if len(ids) < 2 {
 			// Half an install catches nothing; take back what is there.
 			for _, id := range ids {
-				l.c.Send(session, "Page.removeScriptToEvaluateOnNewDocument", map[string]any{"identifier": id})
+				l.c.Send(ctx, session, "Page.removeScriptToEvaluateOnNewDocument", map[string]any{"identifier": id})
 			}
 			ids = nil
 		}

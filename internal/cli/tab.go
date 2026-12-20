@@ -24,13 +24,77 @@ import (
 const tabUsage = `usage: winuse tab list <window>
        winuse tab new <window> [url] [--block images,fonts,media|none]
        winuse tab close <window> <tab>
-       winuse tab switch <window> <tab>`
+       winuse tab switch <window> <tab>
+       winuse tab done <window> [--keep <tab>]...
+       winuse tab claim <window> <tab>
+       winuse tab handover <window> <tab> [--why "<what the user is to do>"]
+       winuse tab group <window> <name>`
+
+type tabWorkArgs struct {
+	Window string   `json:"window"`
+	Tab    string   `json:"tab,omitempty"`
+	Keep   []string `json:"keep,omitempty"`
+	Why    string   `json:"why,omitempty"`
+	Name   string   `json:"name,omitempty"`
+}
+
+var agentTabSubs = map[string]bool{"done": true, "claim": true, "handover": true, "group": true}
+
+func parseAgentTabArgs(sub string, rest []string) (string, tabWorkArgs, error) {
+	var a tabWorkArgs
+	var plain []string
+	for i := 0; i < len(rest); i++ {
+		switch flag := rest[i]; {
+		case (flag == "--keep" && sub == "done") || (flag == "--why" && sub == "handover"):
+			if i+1 >= len(rest) {
+				return "", a, fmt.Errorf("%s needs a value", flag)
+			}
+			i++
+			if flag == "--why" {
+				a.Why = rest[i]
+				continue
+			}
+			if err := checkTabRef(rest[i]); err != nil {
+				return "", a, err
+			}
+			a.Keep = append(a.Keep, rest[i])
+		case strings.HasPrefix(flag, "--"):
+			return "", a, fmt.Errorf("tab %s has no option %s", sub, flag)
+		default:
+			plain = append(plain, flag)
+		}
+	}
+	if len(plain) == 0 {
+		return "", a, fmt.Errorf("tab %s takes a window reference", sub)
+	}
+	a.Window = plain[0]
+	switch sub {
+	case "done":
+		if len(plain) != 1 {
+			return "", a, errors.New("tab done takes a window reference; name the Tabs to keep open with --keep <tab>")
+		}
+	case "claim", "handover":
+		if len(plain) != 2 {
+			return "", a, fmt.Errorf("tab %s takes a window reference and a tab id from winuse tab list", sub)
+		}
+		if err := checkTabRef(plain[1]); err != nil {
+			return "", a, err
+		}
+		a.Tab = plain[1]
+	case "group":
+		if len(plain) < 2 {
+			return "", a, errors.New("tab group takes a window reference and a name")
+		}
+		a.Name = strings.Join(plain[1:], " ")
+	}
+	return "tab-" + sub, a, nil
+}
 
 // parseTabArgs parses `tab <sub> <window> ...` into its wire command and
 // arguments.
 func parseTabArgs(args []string) (string, protocol.TabArgs, error) {
 	if len(args) == 0 {
-		return "", protocol.TabArgs{}, errors.New("tab needs a subcommand: list, new, close or switch")
+		return "", protocol.TabArgs{}, errors.New("tab needs a subcommand: list, new, close, switch, done, claim, handover or group")
 	}
 	sub, rest := args[0], args[1:]
 	block := ""
@@ -69,7 +133,7 @@ func parseTabArgs(args []string) (string, protocol.TabArgs, error) {
 		}
 		return "tab-" + sub, protocol.TabArgs{Window: rest[0], Tab: rest[1]}, nil
 	}
-	return "", protocol.TabArgs{}, fmt.Errorf("unknown tab subcommand %q; expected list, new, close or switch", sub)
+	return "", protocol.TabArgs{}, fmt.Errorf("unknown tab subcommand %q; expected list, new, close, switch, done, claim, handover or group", sub)
 }
 
 // checkTabRef refuses a tab id shorter than the helper accepts (4
@@ -92,6 +156,18 @@ func tabRequest(args []string, headed bool) (string, protocol.TabArgs, error) {
 // tabCmd implements `winuse tab list|new|close|switch <window> ...`;
 // headed is the global --headed flag.
 func tabCmd(args []string, headed bool) int {
+	if len(args) > 0 && agentTabSubs[args[0]] {
+		cmd, a, err := parseAgentTabArgs(args[0], args[1:])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "winuse: %v\n%s\n", err, tabUsage)
+			return 2
+		}
+		if err := runWithArgs(cmd, a); err != nil {
+			reportError(os.Stderr, err)
+			return ExitCode(err)
+		}
+		return 0
+	}
 	cmd, a, err := tabRequest(args, headed)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "winuse: %v\n%s\n", err, tabUsage)

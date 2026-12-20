@@ -67,12 +67,16 @@ const (
 
 // tabCommands are the tab commands' handlers, by wire name.
 func tabCommands(s Services) map[string]Command {
-	return map[string]Command{
+	cmds := map[string]Command{
 		"tab-list":   tabList(s),
 		"tab-new":    tabNew(s),
 		"tab-close":  tabClose(s),
 		"tab-switch": tabSwitch(s),
 	}
+	for name, cmd := range agentTabCommands(s) {
+		cmds[name] = cmd
+	}
+	return cmds
 }
 
 // tabUsageHint is a tab command's usage line.
@@ -177,19 +181,20 @@ func tabList(s Services) Command {
 		if e != nil {
 			return "", e
 		}
-		return renderTabs(tw.tabs), nil
+		who := AgentOf(ctx).ID
+		listedTabs.record(who, tw.tabs.Tabs)
+		return renderTabs(tw.tabs, who), nil
 	}
 }
 
-// renderTabs renders tab list's lines.
-func renderTabs(wt page.WindowTabs) string {
+func renderTabs(wt page.WindowTabs, agentID string) string {
 	var b strings.Builder
 	for _, t := range wt.Tabs {
 		mark := " "
 		if wt.IsActive(t) {
 			mark = "*"
 		}
-		fmt.Fprintf(&b, "%s %s %q %s\n", mark, page.TabID(t.TargetID), tabTitle(t.Title), t.URL)
+		fmt.Fprintf(&b, "%s %s %q %s%s\n", mark, page.TabID(t.TargetID), tabTitle(t.Title), t.URL, tabOwnerMark(t, agentID))
 	}
 	return b.String()
 }

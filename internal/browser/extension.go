@@ -362,7 +362,9 @@ func fallsThrough(err error) (*Problem, bool) {
 
 // AsProblem finds the Problem behind a Browser Connection error: a
 // *Problem, or an extension bridge's answer to a call it does not run
-// (ExtCannot) or cannot run now (ExtPaused). browser names the browser
+// (ExtCannot) or cannot run now (ExtPaused, and the tab refusals of ADR
+// 0025: a stop, another Agent's tab, another debugger, a policy, a tab
+// handed to the user). browser names the browser
 // for the next command ("" for none).
 func AsProblem(err error, browser string) (*Problem, bool) {
 	var p *Problem
@@ -376,6 +378,18 @@ func AsProblem(err error, browser string) (*Problem, bool) {
 			return &Problem{Kind: ExtCannot, Browser: browser, Detail: ce.Method}, true
 		case bridge.CodePaused:
 			return &Problem{Kind: ExtPaused, Browser: browser}, true
+		case bridge.CodeStopped:
+			return &Problem{Kind: ExtStopped, Browser: browser}, true
+		case bridge.CodeOwned:
+			return &Problem{Kind: ExtTabOwned, Browser: browser, Detail: ce.Data}, true
+		case bridge.CodeOtherDebugger:
+			return &Problem{Kind: ExtOtherDebugger, Browser: browser}, true
+		case bridge.CodePolicyPage:
+			return &Problem{Kind: ExtPolicyPage, Browser: browser, Detail: ce.Message}, true
+		case bridge.CodeShotPolicy:
+			return &Problem{Kind: ExtShotPolicy, Browser: browser, Detail: ce.Message}, true
+		case bridge.CodeHandedOver:
+			return &Problem{Kind: ExtHandedOver, Browser: browser, Detail: ce.Data}, true
 		}
 	}
 	return nil, false

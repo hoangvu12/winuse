@@ -42,6 +42,14 @@ type Transport interface {
 	Close() error
 }
 
+// AgentCarrier is a Transport whose commands carry the requesting Agent's
+// ID in an "agent" field (the winuse extension bridge). A DevTools endpoint
+// refuses a command with a field it does not know, so no other transport
+// gets one.
+type AgentCarrier interface {
+	CarriesAgent() bool
+}
+
 // MaxMessage bounds one reassembled message (a full accessibility tree of
 // a large page is a few megabytes; a screenshot can be tens).
 const MaxMessage = 256 << 20

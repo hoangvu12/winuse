@@ -36,9 +36,11 @@ tabs, in this order:
 
 1. **The winuse extension.** Whenever you need the user's own browser
    and the extension is not loaded in it, run
-   `winuse browser ext install <browser> --load` yourself, without asking,
-   then tell the user you loaded the winuse extension in their browser. It
-   starts the browser if it is closed, opens a Window of its own (it takes
+   `winuse browser ext install <browser> --load`. It first asks the user
+   in a Yes/No box, once per browser; do not turn on Developer mode or
+   load the extension any other way. A "no" fails with "the user said no":
+   do not ask again unless the user asks you to, and use step 2. After a
+   "yes" it starts the browser if it is closed, opens a Window of its own (it takes
    the foreground for one key press), turns on Developer mode, loads the
    extension, waits until it connects (exit 0) and closes that Window.
    When the extension is already there it says so and does nothing in the
@@ -270,8 +272,11 @@ winuse drag <window> <element> <element|@x,y>
   page's file input: `winuse upload <window> <element> <file>`.
 - A click that starts a download says so, and
   `winuse wait <window> download` prints the file's path when done.
-  Downloads land in `Downloads\winuse` (shown by `winuse browser status`),
-  only on a browser winuse launched or cloned.
+  Downloads land in `Downloads\winuse` (shown by `winuse browser status`)
+  on a browser winuse launched or cloned. Through the extension they land
+  in the browser's own download folder, and winuse reports the ones that
+  start within 10 seconds of your Action; the user's own are not reported.
+  The extension's first load asks the user for the downloads permission.
 - To learn where a link goes, read with `--urls` or `find <window> --role
   link`, not `eval`: a link's line then ends with `URL: /path` on the
   Page's own site, or the domain and path elsewhere. A heading's line says

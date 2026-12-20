@@ -65,6 +65,15 @@ const (
 	CodePaused     = -32011 // the user turned winuse off in this browser
 	CodeTooLarge   = -32012 // a command over MaxCommand
 	CodeForeground = -32013 // a method that would raise the browser window (Refusal)
+
+	// The extension's refusals on a tab (ADR 0025). data, when present,
+	// names the agent concerned.
+	CodeStopped       = -32014 // the user pressed Cancel on the debugging bar: the agent's browser work stopped
+	CodeOwned         = -32015 // another agent works in the tab; data is its name
+	CodeOtherDebugger = -32016 // DevTools or another debugger is attached to the tab
+	CodePolicyPage    = -32017 // a browser policy keeps extensions off the page
+	CodeShotPolicy    = -32018 // a browser policy forbids screenshots
+	CodeHandedOver    = -32019 // the tab is handed over to the user; data is the agent's name
 )
 
 // The bridge's own methods, browser-level (no sessionId):
@@ -96,6 +105,37 @@ const (
 //	                    held tab openerId opened, which the guard missed
 //	                    (winuse selected the user's tab again itself), joins
 //	                    the opener's group, or its popup window is minimized
+//
+// Agents (ADR 0025). Every command through the bridge carries the
+// requesting Agent's ID as "agent" (cdp.AgentCarrier); the extension keeps
+// each Agent to its own tabs. An input or navigation command on a tab no
+// Agent owns claims it for the sender until the tab goes idle; one on
+// another Agent's tab is refused with CodeOwned. After the user presses
+// Cancel on the debugging bar, the Agents that worked in the detached tabs
+// are stopped: their commands are refused with CodeStopped until they
+// claim a tab explicitly.
+//
+//	Winuse.agent        {name, color} -> {}: the Agent's cursor name and
+//	                    colour (#rrggbb), for its in-page cursor and badges
+//	Winuse.claimTab     {targetId, explicit} -> {created}: the Agent works
+//	                    in the tab; explicit (winuse tab claim) also ends
+//	                    its stop
+//	Winuse.done         {keep: [targetId]} -> {closed, released, kept}: the
+//	                    tabs the Agent opened close (a window's last tab is
+//	                    released instead), the tabs it claimed are
+//	                    released, and the kept ones stay open, marked kept
+//	Winuse.handover     {targetId, why} -> {}: the tab is selected in its
+//	                    window and shows the user a bar with a hand-back
+//	                    button; the tab is marked handover until the user
+//	                    clicks it or 30 minutes pass
+//	Winuse.nameGroup    {title} -> {}: renames the Agent's tab groups
+//
+// Target.getTargets adds owner, ownerName and mark (handover) to
+// the tabs Agents hold. Target.detachedFromTarget for a tab carries the
+// reason chrome.debugger gave (canceled_by_user, target_closed). Downloads
+// that start while an Agent acts reach every connection as the
+// browser-level Browser.downloadWillBegin and Browser.downloadProgress,
+// the latter with the file's path (filePath) once it completed.
 const (
 	MethodStatus      = "Winuse.status"
 	MethodReload      = "Winuse.reload"
@@ -105,6 +145,11 @@ const (
 	MethodHoldTab     = "Winuse.holdTab"
 	MethodReleaseTab  = "Winuse.releaseTab"
 	MethodAdoptTab    = "Winuse.adoptTab"
+	MethodClaimTab    = "Winuse.claimTab"
+	MethodDone        = "Winuse.done"
+	MethodHandover    = "Winuse.handover"
+	MethodAgent       = "Winuse.agent"
+	MethodNameGroup   = "Winuse.nameGroup"
 )
 
 // emulated are the browser-level Target methods the extension emulates on
@@ -149,6 +194,21 @@ func Refusal(method, sessionID string) (int, string) {
 		return CodeRefused, method + " needs a launched or cloned browser; the winuse extension cannot do it. Run winuse browser launch or winuse browser clone."
 	}
 	return 0, ""
+}
+
+var actingMethods = map[string]bool{
+	"Page.navigate":               true,
+	"Page.reload":                 true,
+	"Page.navigateToHistoryEntry": true,
+	"Page.handleJavaScriptDialog": true,
+	"DOM.setFileInputFiles":       true,
+}
+
+// Acting reports whether a tab method acts in the tab, which claims it for
+// the Agent that sends it and is refused in another Agent's tab (ADR
+// 0025). background.js's acting() is the same rule.
+func Acting(method string) bool {
+	return strings.HasPrefix(method, "Input.") || actingMethods[method]
 }
 
 // IsHostLaunch recognizes the browser starting winuse as a native

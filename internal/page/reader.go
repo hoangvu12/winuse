@@ -187,7 +187,7 @@ func windowTab(ctx context.Context, conn *browser.Connection, g Geometry) (Tab, 
 		ws := make([]*cdp.Pending, len(tabs))
 		for i := range tabs {
 			if TitleMatches(g.Title, tabs[i].Title, conn.Browser) {
-				ws[i] = conn.Client.Send("", "Browser.getWindowForTarget", map[string]any{"targetId": tabs[i].TargetID})
+				ws[i] = conn.Client.Send(ctx, "", "Browser.getWindowForTarget", map[string]any{"targetId": tabs[i].TargetID})
 			}
 		}
 		for i, p := range ws {
@@ -321,7 +321,7 @@ func (r *Reader) readTab(ctx context.Context, conn *browser.Connection, tab Tab)
 		ch := make(chan frameRead, 1)
 		own[id] = ch
 		go func(id, session string) {
-			owner := c.Send(ts.id, "DOM.getFrameOwner", map[string]any{"frameId": id})
+			owner := c.Send(rctx, ts.id, "DOM.getFrameOwner", map[string]any{"frameId": id})
 			doc, err := r.readDoc(rctx, c, ts, session, snap)
 			o, oerr := ownerOf(owner.Wait(rctx))
 			if err == nil {
@@ -421,19 +421,19 @@ func (r *Reader) readDoc(ctx context.Context, c *cdp.Client, ts *tabSession, ses
 	var ons []*cdp.Pending
 	if ts.turnOn(session) {
 		for _, m := range domains {
-			ons = append(ons, c.Send(session, m, nil))
+			ons = append(ons, c.Send(ctx, session, m, nil))
 		}
 	}
-	tree := c.Send(session, "Page.getFrameTree", nil)
-	ax := c.Send(session, "Accessibility.getFullAXTree", nil)
+	tree := c.Send(ctx, session, "Page.getFrameTree", nil)
+	ax := c.Send(ctx, session, "Accessibility.getFullAXTree", nil)
 	var shot, metrics *cdp.Pending
 	if snap {
-		shot = c.Send(session, "DOMSnapshot.captureSnapshot", snapshotParams)
+		shot = c.Send(ctx, session, "DOMSnapshot.captureSnapshot", snapshotParams)
 		if session == ts.id {
 			// The Tab's own document: where its viewport is, to tell which
 			// Elements are scrolled away (offscreenOf). An iframe's
 			// viewport is its own, with no place on the Page known here.
-			metrics = c.Send(session, "Page.getLayoutMetrics", nil)
+			metrics = c.Send(ctx, session, "Page.getLayoutMetrics", nil)
 		}
 	}
 	all := append(ons, tree, ax, shot, metrics)
@@ -525,8 +525,8 @@ func layoutViewport(ctx context.Context, p *cdp.Pending) (viewport, bool) {
 // marks are its document in the Tab's snapshot, else the clickables.js
 // pass in an isolated world of that frame.
 func (r *Reader) sameProcessFrame(ctx context.Context, c *cdp.Client, session, frameID string, main docResult) (Doc, int64, error) {
-	owner := c.Send(session, "DOM.getFrameOwner", map[string]any{"frameId": frameID})
-	ax := c.Send(session, "Accessibility.getFullAXTree", map[string]any{"frameId": frameID})
+	owner := c.Send(ctx, session, "DOM.getFrameOwner", map[string]any{"frameId": frameID})
+	ax := c.Send(ctx, session, "Accessibility.getFullAXTree", map[string]any{"frameId": frameID})
 	o, err := ownerOf(owner.Wait(ctx))
 	if err != nil || o == 0 {
 		giveUp(ax)

@@ -103,6 +103,23 @@ func EnableDownloads(ctx context.Context, c *cdp.Client, dir string) (*Downloads
 	return d, nil
 }
 
+// FollowDownloads follows the downloads the winuse extension reports on a
+// connection, once per connection. They go to the browser's own download
+// folder, so Dir is "" and nothing is renamed.
+func FollowDownloads(c *cdp.Client) *Downloads {
+	downloads.mu.Lock()
+	defer downloads.mu.Unlock()
+	if d := downloads.m[c]; d != nil {
+		return d
+	}
+	d := &Downloads{c: c, byGUID: map[string]*Download{}, changed: make(chan struct{})}
+	all := c.Subscribe("", "")
+	d.subs = []*cdp.Subscription{all}
+	go d.follow(all)
+	downloads.m[c] = d
+	return d
+}
+
 // DownloadsOf is the connection's tracker, nil when downloads were never
 // enabled on it.
 func DownloadsOf(c *cdp.Client) *Downloads {
@@ -133,6 +150,7 @@ func (d *Downloads) apply(ev cdp.Event) {
 		ReceivedBytes     float64 `json:"receivedBytes"`
 		TotalBytes        float64 `json:"totalBytes"`
 		State             string  `json:"state"`
+		FilePath          string  `json:"filePath"`
 	}
 	if json.Unmarshal(ev.Params, &p) != nil || p.GUID == "" {
 		return
@@ -157,7 +175,11 @@ func (d *Downloads) apply(ev cdp.Event) {
 		switch p.State {
 		case "completed":
 			it.State = "completed"
-			it.Path, it.Err = d.rename(it)
+			if p.FilePath != "" {
+				it.Path = p.FilePath
+			} else {
+				it.Path, it.Err = d.rename(it)
+			}
 		case "canceled":
 			it.State = "canceled"
 		}

@@ -1,0 +1,34 @@
+diff --git a/internal/cli/help.go b/internal/cli/help.go
+index 1ab9c9c..1f0aad0 100644
+--- a/internal/cli/help.go
++++ b/internal/cli/help.go
+@@ -465,6 +465,17 @@ const usageTail = `);
+   tab switch <window> <tab>   make a Tab the active one in its Window (the
+                                Page commands act on the active Tab); headless,
+                                --headed switches with real keys
++  tab done <window> [--keep <tab>]...
++                               end your work in the user's browser (winuse
++                               extension): close the Tabs you opened, release
++                               the ones you acted in, keep the --keep ones
++  tab claim <window> <tab>    make one of the user's Tabs yours, if its title
++                               and URL are what your last tab list showed;
++                               also ends the stop of the debugging bar's Cancel
++  tab handover <window> <tab> [--why "<text>"]
++                               show the user the Tab with a Hand back button
++                               (logins, CAPTCHAs); tab list marks it until then
++  tab group <window> <name>   rename your tab group
+   navigate <window> <url> [--wait load|domcontentloaded|none]
+                                [--block images,fonts,media|none]
+                                open a URL in the Window's active Tab, wait for
+@@ -846,8 +857,10 @@ var commandGroups = []struct {
+ 			"winuse browser status",
+ 			"winuse browser ext install chrome --load",
+ 			"winuse browser ext status chrome --wait 120"}},
+-		{"tab", "list, open, switch and close Tabs", []string{
++		{"tab", "list, open, switch and close Tabs, and hand them over", []string{
+ 			"winuse tab list 4242",
++			"winuse tab done 4242 --keep 1a2b3c4d",
++			"winuse tab handover 4242 1a2b3c4d --why \"Sign in, then click Hand back\"",
+ 			"winuse tab new 4242 https://example.com",
+ 			"winuse tab new 4242 https://example.com --block images,fonts,media",
+ 			"winuse click 4242:1a2b3c4d 7"}},

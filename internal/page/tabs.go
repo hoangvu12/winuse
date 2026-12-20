@@ -105,13 +105,16 @@ func pageTabs(ctx context.Context, c *cdp.Client) ([]Tab, error) {
 	}
 	var r struct {
 		TargetInfos []struct {
-			TargetID string `json:"targetId"`
-			Type     string `json:"type"`
-			Title    string `json:"title"`
-			URL      string `json:"url"`
-			TabID    *int   `json:"tabId"`
-			WindowID int    `json:"windowId"`
-			Active   *bool  `json:"active"`
+			TargetID  string `json:"targetId"`
+			Type      string `json:"type"`
+			Title     string `json:"title"`
+			URL       string `json:"url"`
+			TabID     *int   `json:"tabId"`
+			WindowID  int    `json:"windowId"`
+			Active    *bool  `json:"active"`
+			Owner     string `json:"owner"`
+			OwnerName string `json:"ownerName"`
+			Mark      string `json:"mark"`
 		} `json:"targetInfos"`
 	}
 	if err := json.Unmarshal(res, &r); err != nil {
@@ -123,7 +126,8 @@ func pageTabs(ctx context.Context, c *cdp.Client) ([]Tab, error) {
 		if !tab {
 			continue
 		}
-		tabs = append(tabs, Tab{TargetID: t.TargetID, Title: t.Title, URL: t.URL, WindowID: t.WindowID, Active: t.Active, Internal: internal})
+		tabs = append(tabs, Tab{TargetID: t.TargetID, Title: t.Title, URL: t.URL, WindowID: t.WindowID, Active: t.Active, Internal: internal,
+			Owner: t.Owner, OwnerName: t.OwnerName, Mark: t.Mark})
 	}
 	return tabs, nil
 }
