@@ -164,11 +164,13 @@ func TestParseSingleKeys(t *testing.T) {
 		{"Numpad_Equal", "KP_Equal", 0x92, false},
 		{"KP_Delete", "KP_Delete", 0x2E, true},
 
-		// Function keys F1..F20.
+		// Function keys F1..F24.
 		{"F1", "F1", 0x70, false},
 		{"f1", "F1", 0x70, false},
 		{"F12", "F12", 0x7B, false},
 		{"F20", "F20", 0x83, false},
+		{"F21", "F21", 0x84, false},
+		{"F24", "F24", 0x87, false},
 	}
 	for _, tc := range cases {
 		chord, err := Parse(tc.name)
@@ -261,7 +263,7 @@ func TestParseErrors(t *testing.T) {
 		// Unknown names: Codex's "unsupported key: <name>".
 		{"unknown word", "NotAKey", "NotAKey", ErrUnknown, "unsupported key: NotAKey"},
 		{"unknown word in chord", "Control_L+NotAKey", "NotAKey", ErrUnknown, "unsupported key: NotAKey"},
-		{"too-high function key", "F21", "F21", ErrUnknown, "unsupported key: F21"},
+		{"too-high function key", "F25", "F25", ErrUnknown, "unsupported key: F25"},
 		{"non-ASCII letter", "é", "é", ErrUnknown, "unsupported key: é"},
 		{"name with a space", "a b", "a b", ErrUnknown, "unsupported key: a b"},
 		{"printscreen is not an alias", "PrintScreen", "PrintScreen", ErrUnknown, "unsupported key: PrintScreen"},
@@ -421,5 +423,27 @@ func TestShellAccelerator(t *testing.T) {
 		if _, err := Parse(name); !errors.As(err, &ke) || ke.Kind != ErrWindowsKey {
 			t.Errorf("Parse(%q) = %v, want the Windows-key refusal", name, err)
 		}
+	}
+}
+
+func TestXdotoolNames(t *testing.T) {
+	vks := map[string]uint16{
+		"Return": 0x0D, "Control_L": 0xA2, "Control_R": 0xA3, "Shift_L": 0xA0, "Alt_L": 0xA4,
+		"KP_0": 0x60, "KP_9": 0x69, "KP_Enter": 0x0D, "period": 0xBE, "comma": 0xBC,
+		"Page_Up": 0x21, "Prior": 0x21, "Next": 0x22, "BackSpace": 0x08, "Escape": 0x1B,
+		"greater": 0xBE, "F1": 0x70, "F24": 0x87,
+	}
+	for name, vk := range vks {
+		chord, err := Parse(name)
+		if err != nil || len(chord) != 1 || chord[0].VK != vk {
+			t.Errorf("Parse(%q) = %v, %v; want one key with VK 0x%02X", name, chord, err, vk)
+		}
+	}
+	chord, err := Parse(" Control_L + Shift_L+ period ")
+	if err != nil || len(chord) != 3 || chord[0].VK != 0xA2 || chord[1].VK != 0xA0 || chord[2].VK != 0xBE {
+		t.Errorf("Parse(Control_L+Shift_L+period with spaces) = %v, %v", chord, err)
+	}
+	if _, err := Parse("Control_L+Super_L"); err == nil || err.(*Error).Kind != ErrWindowsKey {
+		t.Errorf("Super_L in a chord must stay refused as the Windows key, got %v", err)
 	}
 }
