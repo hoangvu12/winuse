@@ -271,7 +271,7 @@ func TestResolveAmbiguous(t *testing.T) {
 	if !errors.As(err, &re) || re.Kind != ErrAmbiguousApp {
 		t.Fatalf("want ErrAmbiguousApp, got %v", err)
 	}
-	want := `app identifier "Notepad" is ambiguous; use the identifier shown by winuse list-apps; matches: Notepad, Notepad`
+	want := `app identifier "Notepad" is ambiguous; use the identifier shown by winuse list-apps; matches: Notepad (C:\Windows\System32\notepad.exe), Notepad (SomeOther.Notepad_8wekyb3d8bbwe!App)`
 	if re.Error() != want {
 		t.Fatalf("error text:\n got %q\nwant %q", re.Error(), want)
 	}

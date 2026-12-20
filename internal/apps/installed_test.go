@@ -67,6 +67,42 @@ func TestResolvePrefersPrimarySourcesOverFallbacks(t *testing.T) {
 	}
 }
 
+func TestResolveNotepadSeenByEverySource(t *testing.T) {
+	const aumid = "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"
+	versioned := func(v string) string {
+		return `C:\Program Files\WindowsApps\Microsoft.WindowsNotepad_` + v + `_x64__8wekyb3d8bbwe\Notepad\Notepad.exe`
+	}
+	s := Sources{
+		Recent: []App{
+			{Name: "Notepad", ID: aumid, Kind: IDAppUserModelID},
+			{Name: "Notepad", ID: versioned("11.2510.14.0"), Kind: IDExe},
+			{Name: "Notepad", ID: versioned("11.2604.5.0"), Kind: IDExe},
+			{Name: "Notepad", ID: `C:\WINDOWS\system32\NOTEPAD.EXE`, Kind: IDExe},
+		},
+		Store: []InstalledApp{
+			{Name: "Notepad", ID: aumid, Kind: IDAppUserModelID},
+			{Name: "notepad", ID: `C:\Users\u\AppData\Local\Microsoft\WindowsApps\notepad.exe`, Kind: IDExe, Fallback: true},
+		},
+	}
+	spec, err := Resolve("Notepad", s.Candidates())
+	if err != nil || spec.ID != aumid {
+		t.Fatalf("Notepad resolved to %+v, %v; want the installed App %s", spec, err, aumid)
+	}
+
+	s.Running = []App{{Name: "Notepad", ID: versioned("11.2609.11.0"), Kind: IDExe, Running: true}}
+	spec, err = Resolve("Notepad", s.Candidates())
+	if err != nil || spec.ID != aumid || !strings.EqualFold(spec.TargetExe, versioned("11.2609.11.0")) {
+		t.Fatalf("a running Notepad resolved to %+v, %v; want its AUMID recognizing the running exe", spec, err)
+	}
+
+	s.Running, s.Store = nil, nil
+	_, err = Resolve("Notepad", s.Candidates())
+	want := `app identifier "Notepad" is ambiguous; use the identifier shown by winuse list-apps; matches: Notepad (` + aumid + `), Notepad (C:\WINDOWS\system32\NOTEPAD.EXE)`
+	if err == nil || err.Error() != want {
+		t.Fatalf("from history alone:\n got %v\nwant %s", err, want)
+	}
+}
+
 func TestCatalogListsInstalledAfterRecents(t *testing.T) {
 	got := Catalog(Sources{
 		Running: []App{{Name: "Notepad", ID: `C:\Windows\System32\notepad.exe`, Kind: IDExe, Running: true}},

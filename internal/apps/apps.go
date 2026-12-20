@@ -129,14 +129,22 @@ func Catalog(s Sources) []App {
 // printed by list-apps.
 func (s Sources) Candidates() []Candidate {
 	out := []Candidate{}
-	for _, a := range mergeApps(s) {
+	running, recents := merge(s)
+	for _, a := range running {
 		out = append(out, Candidate{Name: a.Name, ID: a.ID, Kind: a.Kind, TargetExe: a.TargetExe})
+	}
+	for _, a := range recents {
+		out = append(out, Candidate{Name: a.Name, ID: a.ID, Kind: a.Kind, TargetExe: a.TargetExe, Tier: TierHistory})
 	}
 	for _, m := range s.StartMenu {
 		out = append(out, Candidate{Name: m.Name, ID: m.Path, Kind: IDShortcut, TargetExe: m.TargetExe})
 	}
 	for _, st := range s.Store {
-		out = append(out, Candidate{Name: st.Name, ID: st.ID, Kind: st.Kind, TargetExe: st.TargetExe, Fallback: st.Fallback})
+		c := Candidate{Name: st.Name, ID: st.ID, Kind: st.Kind, TargetExe: st.TargetExe}
+		if st.Fallback {
+			c.Tier = TierFallback
+		}
+		out = append(out, c)
 	}
 	return out
 }
@@ -187,12 +195,6 @@ func merge(s Sources) (running []App, recents []App) {
 	}
 	sort.SliceStable(kept, func(i, j int) bool { return kept[i].LastUsed.After(kept[j].LastUsed) })
 	return running, kept
-}
-
-// mergeApps is merge as a single slice (Candidates' input).
-func mergeApps(s Sources) []App {
-	running, recents := merge(s)
-	return append(running, recents...)
 }
 
 // mergeUsage attaches a recent entry's usage statistics to the running App
@@ -290,13 +292,30 @@ func trimExt(base string) string {
 	return base
 }
 
+// Tier orders the sources name resolution consults: a name resolves in
+// the first tier where it matches anything, so a lower tier never makes a
+// higher tier's match ambiguous.
+type Tier int
+
+const (
+	// TierCatalog: running Apps, Start-menu shortcuts and Apps-folder
+	// entries, what is installed and running now.
+	TierCatalog Tier = iota
+	// TierHistory: recently used Apps (UserAssist) that are not running.
+	// The history keeps Apps that were since updated or replaced.
+	TierHistory
+	// TierFallback: App execution aliases, App Paths and uninstall entries
+	// (InstalledApp.Fallback).
+	TierFallback
+)
+
 // Candidate is one launchable identity name resolution matches against.
 type Candidate struct {
 	Name      string
 	ID        string
 	Kind      IDKind
 	TargetExe string // the exe behind the identity, "" when unknown
-	Fallback  bool   // matched only when no other candidate matches (InstalledApp.Fallback)
+	Tier      Tier
 }
 
 // ResolveError kinds.
@@ -376,17 +395,15 @@ func Resolve(app string, cands []Candidate) (Spec, error) {
 		}
 		return spec, nil
 	}
-	var primary, fallback []Candidate
-	for _, c := range cands {
-		if c.Fallback {
-			fallback = append(fallback, c)
-		} else {
-			primary = append(primary, c)
+	var matches []Candidate
+	for tier := TierCatalog; tier <= TierFallback && len(matches) == 0; tier++ {
+		var inTier []Candidate
+		for _, c := range cands {
+			if c.Tier == tier {
+				inTier = append(inTier, c)
+			}
 		}
-	}
-	matches := matchCandidates(primary, app)
-	if len(matches) == 0 {
-		matches = matchCandidates(fallback, app)
+		matches = matchCandidates(inTier, app)
 	}
 	switch len(matches) {
 	case 0:
@@ -407,19 +424,14 @@ func Resolve(app string, cands []Candidate) (Spec, error) {
 	}
 }
 
-// displayOf names a candidate for ambiguity messages.
+// displayOf names a candidate for ambiguity messages: its name and the
+// identifier that launches exactly it.
 func displayOf(c Candidate) string {
-	if c.Name != "" {
-		return c.Name
+	if c.Name == "" {
+		return c.ID
 	}
-	return c.ID
+	return c.Name + " (" + c.ID + ")"
 }
-
-// matchCandidates finds candidates matching a name and folds them into
-// distinct Apps. Several catalog entries routinely describe one App (the
-// running App, its Start-menu shortcut, its UserAssist entry); they are
-// deduplicated by launch identity (same executable, or same identifier)
-// so naming such an App is not an ambiguity.
 
 // group is one distinct App during name-resolution folding: a chosen
 // representative plus every identity (identifiers and executables) seen
@@ -474,28 +486,65 @@ func matchCandidates(cands []Candidate, name string) []Candidate {
 		}
 	}
 
-	// Fold a store (AUMID) group with the one other group whose executable
-	// lives in WindowsApps: they are the same packaged App seen by two
-	// sources (its running process and the Apps-folder entry) — even
-	// when the process's display name differs from the store's.
-	if len(live) == 2 {
-		a, b := live[0], live[1]
-		if (a.rep.Kind == IDAppUserModelID) != (b.rep.Kind == IDAppUserModelID) {
-			if b.rep.Kind == IDAppUserModelID {
-				a, b = b, a
-			}
-			if isPackagedExe(candidateExe(b.rep)) {
-				a.rep.TargetExe = candidateExe(b.rep) // running exe known: recognize its Windows
-				live = []*group{a}
+	// An executable under WindowsApps belongs to the package its folder
+	// names: it is the same App as that package's AUMID, whatever version
+	// or display name the process shows.
+	out := make([]Candidate, 0, len(live))
+	aumidOf := map[string]int{}
+	for _, g := range live {
+		if g.rep.Kind == IDAppUserModelID {
+			if fam := packageFamily(g.rep); fam != "" {
+				if _, ok := aumidOf[fam]; !ok {
+					aumidOf[fam] = len(out)
+				}
 			}
 		}
-	}
-
-	out := make([]Candidate, 0, len(live))
-	for _, g := range live {
 		out = append(out, g.rep)
 	}
-	return out
+	kept := out[:0]
+	for _, c := range out {
+		if c.Kind != IDAppUserModelID {
+			if i, ok := aumidOf[packageFamily(c)]; ok {
+				if out[i].TargetExe == "" {
+					out[i].TargetExe = candidateExe(c)
+				}
+				continue
+			}
+		}
+		kept = append(kept, c)
+	}
+	return kept
+}
+
+// packageFamily returns the lower-cased package family name a candidate
+// belongs to ("" for an unpackaged App): the part of an AUMID before "!",
+// or, for an executable under WindowsApps, the folder's package full name
+// "<name>_<version>_<arch>_<resource>_<publisher id>" reduced to
+// "<name>_<publisher id>". Package names never contain "_".
+func packageFamily(c Candidate) string {
+	if c.Kind == IDAppUserModelID {
+		id := c.ID
+		if hasPrefixFold(id, AppsFolderPrefix) {
+			id = id[len(AppsFolderPrefix):]
+		}
+		fam, _, ok := strings.Cut(id, "!")
+		if !ok || strings.ContainsAny(fam, `\/`) {
+			return ""
+		}
+		return strings.ToLower(fam)
+	}
+	exe := candidateExe(c)
+	const dir = `\windowsapps\`
+	i := strings.Index(exe, dir)
+	if i < 0 {
+		return ""
+	}
+	full, _, _ := strings.Cut(exe[i+len(dir):], `\`)
+	first, last := strings.Index(full, "_"), strings.LastIndex(full, "_")
+	if first <= 0 || last == len(full)-1 {
+		return ""
+	}
+	return full[:first] + full[last:]
 }
 
 // newGroup starts a folding group for one candidate.
