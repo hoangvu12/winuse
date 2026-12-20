@@ -55,6 +55,15 @@ const (
 
 	ExtPolicyBlocked // ext install --load: a policy keeps Developer mode off or blocks the extension
 
+	// The extension's refusals on a tab (ADR 0025).
+	ExtStopped       // the user pressed Cancel on the debugging bar, which stopped the Agent
+	ExtTabOwned      // another Agent works in the tab (Detail: its name)
+	ExtOtherDebugger // DevTools or another debugger is attached to the tab
+	ExtPolicyPage    // a browser policy keeps extensions off the page
+	ExtShotPolicy    // a browser policy forbids screenshots
+	ExtHandedOver    // the tab is handed over to the user
+	ExtDeclined      // ext install --load: the user said no to loading the extension
+
 	kindEnd // one past the last kind (tests)
 )
 
@@ -193,6 +202,20 @@ func (p *Problem) Sentence() string {
 		return p.Detail + " needs a launched or cloned browser; the winuse extension cannot do it"
 	case ExtPolicyBlocked:
 		return fmt.Sprintf("a policy on this computer stops %s from loading the winuse extension (%s)", p.name(), p.Detail)
+	case ExtStopped:
+		return "the user pressed Cancel on " + p.name() + "'s debugging bar, which stopped your browser work"
+	case ExtTabOwned:
+		return fmt.Sprintf("%s is working in this %s tab, so winuse did not act in it", p.who(), p.name())
+	case ExtOtherDebugger:
+		return fmt.Sprintf("another debugger (DevTools, most likely) is open on this %s tab, and a tab takes one debugger at a time", p.name())
+	case ExtPolicyPage:
+		return fmt.Sprintf("a policy on this computer keeps extensions off this page in %s (%s)", p.name(), p.Detail)
+	case ExtShotPolicy:
+		return fmt.Sprintf("a policy on this computer forbids screenshots in %s (%s)", p.name(), p.Detail)
+	case ExtHandedOver:
+		return fmt.Sprintf("this %s tab is handed over to the user, who has not handed it back yet", p.name())
+	case ExtDeclined:
+		return fmt.Sprintf("the user said no to loading the winuse extension in %s", p.name())
 	case NoWindowEndpoint:
 		s := fmt.Sprintf("this %s window belongs to %s process %d, which has no debugging connection winuse can use", p.name(), p.name(), p.PID)
 		if r := p.Reachable(); r != "" {
@@ -203,6 +226,14 @@ func (p *Problem) Sentence() string {
 		return fmt.Sprintf("%s process %d answers on %s, so winuse will not guess which one to use", p.name(), p.PID, joinAnd(p.Others))
 	}
 	return "the Browser Connection failed"
+}
+
+// who is the Agent a refusal names, from Detail.
+func (p *Problem) who() string {
+	if p.Detail == "" {
+		return "another agent"
+	}
+	return "another agent (" + p.Detail + ")"
 }
 
 // Reachable names the other processes of a NoWindowEndpoint's browser that
@@ -233,9 +264,9 @@ func (p *Problem) Next() string {
 	case Ambiguous:
 		return "run winuse browser use " + p.Others[0] + " to pin one (the pin persists)"
 	case NotRunning:
-		return "to work in the user's own profile, run winuse browser ext install" + b + " --load (it starts " + p.name() + " and loads the winuse extension; tell the user afterwards); only if they want a separate browser, winuse browser launch" + b + " for a winuse profile, or winuse browser clone" + b + " for a copy with their logins"
+		return "to work in the user's own profile, run winuse browser ext install" + b + " --load (it asks the user, then starts " + p.name() + " and loads the winuse extension); only if they want a separate browser, winuse browser launch" + b + " for a winuse profile, or winuse browser clone" + b + " for a copy with their logins"
 	case NoDebugging:
-		return "for the user's own browser with their logins and tabs, run winuse browser ext install" + b + " --load (winuse loads the extension itself; tell the user afterwards); otherwise winuse browser clone" + b + " for a copy with your logins (--close-source moves your open tabs into it), winuse browser launch" + b + " for a winuse profile, or winuse browser connect" + b + " to use the running browser through its inspect toggle"
+		return "for the user's own browser with their logins and tabs, run winuse browser ext install" + b + " --load (winuse asks the user, then loads the extension itself); otherwise winuse browser clone" + b + " for a copy with your logins (--close-source moves your open tabs into it), winuse browser launch" + b + " for a winuse profile, or winuse browser connect" + b + " to use the running browser through its inspect toggle"
 	case WrongOwner, UnknownOwner, NotLoopback:
 		return "run winuse browser launch" + b + " for a browser winuse starts itself"
 	case AwaitingApproval:
@@ -271,7 +302,7 @@ func (p *Problem) Next() string {
 	case ExtNotInstalled, ExtNotRegistered:
 		return "run winuse browser ext install" + b
 	case ExtNotLoaded:
-		return "run winuse browser ext install" + b + " --load (winuse loads it itself; tell the user afterwards)"
+		return "run winuse browser ext install" + b + " --load (winuse asks the user, then loads it itself)"
 	case ExtDisabled:
 		return "tell the user: in " + p.name() + ", open " + Scheme(p.Browser) + `://extensions and turn on "winuse"; then run winuse browser ext status` + b
 	case ExtBrowserClosed:
@@ -292,6 +323,18 @@ func (p *Problem) Next() string {
 		return "run winuse browser launch" + b + " or winuse browser clone" + b + ", which take browser-level commands"
 	case ExtPolicyBlocked:
 		return "tell the user their administrator's policy blocks it; to work in their own " + p.name() + " anyway, run winuse browser connect" + b + " (its inspect toggle), or winuse browser launch" + b + " for a winuse profile"
+	case ExtStopped:
+		return "stop and tell the user you stopped because they pressed Cancel; go on only if they ask you to, and then first run winuse tab list <window> and winuse tab claim <window> <tab> on the Tab to work in"
+	case ExtTabOwned:
+		return "work in a Tab of your own: winuse tab new <window> [url]; winuse tab list <window> shows who holds each Tab"
+	case ExtOtherDebugger:
+		return "ask the user to close DevTools on that tab, or work in another Tab: winuse tab new <window> [url]"
+	case ExtPolicyPage, ExtShotPolicy:
+		return "tell the user their administrator's policy blocks it; winuse browser launch" + b + " opens a winuse profile, which the policy may still cover"
+	case ExtHandedOver:
+		return "wait until the user hands it back (winuse tab handover waits for that), or work in another Tab"
+	case ExtDeclined:
+		return "do not ask again unless the user asks you to; work without the extension: winuse browser launch" + b + " for a winuse profile, or winuse browser connect" + b + " for the running browser"
 	case NoWindowEndpoint:
 		s := "if it is the user's own " + p.name() + ", run winuse browser ext install" + b + " to reach it through the winuse extension; "
 		if r := p.Reachable(); r != "" {

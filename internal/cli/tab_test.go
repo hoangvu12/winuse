@@ -28,7 +28,7 @@ func TestParseTabArgs(t *testing.T) {
 		{args: []string{"new", "chrome", "example.com"}, cmd: "tab-new", want: protocol.TabArgs{Window: "chrome", URL: "example.com"}},
 		{args: []string{"close", "301", "1a2b3c4d"}, cmd: "tab-close", want: protocol.TabArgs{Window: "301", Tab: "1a2b3c4d"}},
 		{args: []string{"switch", "301", "1a2b"}, cmd: "tab-switch", want: protocol.TabArgs{Window: "301", Tab: "1a2b"}},
-		{args: nil, wantErr: "tab needs a subcommand: list, new, close or switch"},
+		{args: nil, wantErr: "tab needs a subcommand: list, new, close, switch, done, claim, handover or group"},
 		{args: []string{"open", "301"}, wantErr: `unknown tab subcommand "open"`},
 		{args: []string{"list"}, wantErr: "tab list takes a window reference"},
 		{args: []string{"list", "301", "extra"}, wantErr: "tab list takes a window reference"},

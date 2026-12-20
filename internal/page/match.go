@@ -53,6 +53,13 @@ type Tab struct {
 	// edge://settings/): winuse maps, lists, switches, closes and navigates
 	// it, but never reads or acts inside it (IsTabTarget).
 	Internal bool
+	// Owner is the Agent ID that holds the Tab through the extension
+	// (ADR 0025), OwnerName its name, and Mark "handover" while it is the
+	// user's; all
+	// empty for a Tab no Agent holds, and always on other connections.
+	Owner     string
+	OwnerName string
+	Mark      string
 }
 
 // DIPBounds are a browser window's bounds in device independent pixels.

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/hoangvu12/winuse/internal/agent"
 )
 
 // DefaultTimeout bounds a call whose context has no deadline (use-browser's
@@ -21,6 +23,9 @@ const DefaultTimeout = 15 * time.Second
 // connection ends, every pending and later call fails with ErrClosed.
 type Client struct {
 	t Transport
+	// agents says the transport carries the requesting Agent's ID with each
+	// command (AgentCarrier).
+	agents bool
 
 	writeMu sync.Mutex // one message on the wire at a time
 
@@ -50,6 +55,7 @@ type Error struct {
 	Method  string
 	Code    int
 	Message string
+	Data    string // the error's optional data field
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%s: %s", e.Method, e.Message) }
@@ -71,16 +77,19 @@ type wireMessage struct {
 	Params    json.RawMessage `json:"params"`
 	Result    json.RawMessage `json:"result"`
 	Error     *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
+		Code    int             `json:"code"`
+		Message string          `json:"message"`
+		Data    json.RawMessage `json:"data"`
 	} `json:"error"`
 }
 
 // NewClient starts a client over an open transport. The client owns the
 // transport from here on: Close closes it.
 func NewClient(t Transport) *Client {
+	carrier, _ := t.(AgentCarrier)
 	c := &Client{
 		t:         t,
+		agents:    carrier != nil && carrier.CarriesAgent(),
 		pending:   map[int64]*pendingCall{},
 		subs:      map[*Subscription]struct{}{},
 		listeners: map[*listener]struct{}{},
@@ -99,7 +108,7 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 // and waits for its result, ctx's end, or the connection's end. A context
 // without a deadline gets DefaultTimeout.
 func (c *Client) CallSession(ctx context.Context, sessionID, method string, params any) (json.RawMessage, error) {
-	return c.Send(sessionID, method, params).Wait(ctx)
+	return c.Send(ctx, sessionID, method, params).Wait(ctx)
 }
 
 // Pending is a command Send put on the wire, its answer still to come.
@@ -114,8 +123,9 @@ type Pending struct {
 // Send puts a command on the wire now and returns at once; Wait collects
 // its answer. A browser runs one session's commands in the order they
 // arrive, so commands sent one after another from one goroutine run in that
-// order, while their round trips overlap.
-func (c *Client) Send(sessionID, method string, params any) *Pending {
+// order, while their round trips overlap. ctx names the Agent the command
+// is for; its deadline is Wait's.
+func (c *Client) Send(ctx context.Context, sessionID, method string, params any) *Pending {
 	if params == nil {
 		params = struct{}{}
 	}
@@ -134,6 +144,9 @@ func (c *Client) Send(sessionID, method string, params any) *Pending {
 	msg := map[string]any{"id": id, "method": method, "params": params}
 	if sessionID != "" {
 		msg["sessionId"] = sessionID
+	}
+	if c.agents {
+		msg["agent"] = agent.FromContext(ctx).ID
 	}
 	data, err := json.Marshal(msg)
 	if err != nil {
@@ -224,6 +237,16 @@ func (c *Client) readLoop() {
 	}
 }
 
+// errorData is an error's data as text: a JSON string unquoted, anything
+// else as sent.
+func errorData(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return string(raw)
+}
+
 // resolve hands a response to its pending call.
 func (c *Client) resolve(id int64, m *wireMessage) {
 	c.mu.Lock()
@@ -234,7 +257,7 @@ func (c *Client) resolve(id int64, m *wireMessage) {
 		return // the caller gave up
 	}
 	if m.Error != nil {
-		call.ch <- callResult{err: &Error{Method: call.method, Code: m.Error.Code, Message: m.Error.Message}}
+		call.ch <- callResult{err: &Error{Method: call.method, Code: m.Error.Code, Message: m.Error.Message, Data: errorData(m.Error.Data)}}
 		return
 	}
 	call.ch <- callResult{raw: m.Result}

@@ -22,7 +22,8 @@ func TestNavigateTabOnlyChangesTheURL(t *testing.T) {
 	}
 	src := string(js)
 	for _, want := range []string{
-		`if (m.method === "` + MethodNavigateTab + `") return navigateTab(m.params || {});`,
+		`case "` + MethodNavigateTab + `":`,
+		"return navigateTab(p);",
 		"await chrome.tabs.update(tab.id, { url: p.url });",
 	} {
 		if !strings.Contains(src, want) {

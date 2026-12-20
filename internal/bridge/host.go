@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -39,10 +40,22 @@ type HostConfig struct {
 	// took the host for gone deleted it, and without it no helper finds the
 	// extension while the host keeps its port.
 	Republish time.Duration
+	// Keepalive is how often the host pings each helper connection (0:
+	// keepaliveEvery). A connection that answered a ping once and then stays
+	// silent for keepaliveMisses pings is closed, so the extension releases
+	// its tabs even when the helper hangs with its socket open.
+	Keepalive time.Duration
 }
 
 // republishEvery is HostConfig.Republish's default.
 const republishEvery = 5 * time.Second
+
+// keepaliveEvery is HostConfig.Keepalive's default; keepaliveMisses is how
+// many pings in a row may go unanswered.
+const (
+	keepaliveEvery  = 15 * time.Second
+	keepaliveMisses = 3
+)
 
 // How long the host waits on a helper connection.
 const (
@@ -69,6 +82,9 @@ type hostClient struct {
 	queue chan []byte
 	done  chan struct{}
 	once  sync.Once
+
+	seen  atomic.Int64 // when the helper last sent anything, in Unix nanoseconds
+	pongs atomic.Bool  // the helper answers pings (an older winuse does not)
 }
 
 func (c *hostClient) close() {
@@ -175,10 +191,21 @@ func ServeHost(cfg HostConfig, in io.Reader, out io.Writer) error {
 			return fmt.Errorf("reading from the extension: %w", err)
 		}
 		var env struct {
-			C int             `json:"c"`
-			M json.RawMessage `json:"m"`
+			C    int             `json:"c"`
+			M    json.RawMessage `json:"m"`
+			Ping json.RawMessage `json:"ping"`
 		}
-		if json.Unmarshal(msg, &env) != nil || len(env.M) == 0 {
+		if json.Unmarshal(msg, &env) != nil {
+			continue
+		}
+		if len(env.Ping) > 0 {
+			// The extension's heartbeat: without an answer it drops every tab.
+			if err := h.writeOut(fmt.Appendf(nil, `{"pong":%s}`, env.Ping)); err != nil {
+				return fmt.Errorf("answering the extension's ping: %w", err)
+			}
+			continue
+		}
+		if len(env.M) == 0 {
 			continue
 		}
 		h.deliver(env.C, env.M)
@@ -263,8 +290,10 @@ func (h *host) serveClient(conn net.Conn) {
 	h.mu.Lock()
 	h.nextID++
 	c := &hostClient{id: h.nextID, conn: conn, queue: make(chan []byte, 256), done: make(chan struct{})}
+	c.seen.Store(time.Now().UnixNano())
 	h.clients[c.id] = c
 	h.mu.Unlock()
+	go h.keepalive(c)
 	defer func() {
 		h.mu.Lock()
 		delete(h.clients, c.id)
@@ -292,6 +321,11 @@ func (h *host) serveClient(conn net.Conn) {
 		if err != nil {
 			return
 		}
+		c.seen.Store(time.Now().UnixNano())
+		if bytes.HasPrefix(msg, pongPrefix) {
+			c.pongs.Store(true)
+			continue
+		}
 		if len(msg) > MaxCommand {
 			// Answer it here: the extension never sees it.
 			h.deliver(c.id, errorReply(msg, CodeTooLarge, fmt.Sprintf("the command is %d bytes; the winuse extension bridge carries at most %d", len(msg), MaxCommand)))
@@ -299,6 +333,43 @@ func (h *host) serveClient(conn net.Conn) {
 		}
 		if err := h.toExtension(c.id, msg); err != nil {
 			return
+		}
+	}
+}
+
+// pingPrefix and pongPrefix start the host's keepalive frames to a helper
+// connection and its answers (Conn answers them).
+var (
+	pingPrefix = []byte(`{"ping":`)
+	pongPrefix = []byte(`{"pong":`)
+)
+
+// keepalive pings a helper connection until it closes, and closes one that
+// answered before and has gone silent: a hung helper must not keep the
+// user's tabs attached.
+func (h *host) keepalive(c *hostClient) {
+	every := h.cfg.Keepalive
+	if every <= 0 {
+		every = keepaliveEvery
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for n := 1; ; n++ {
+		select {
+		case <-c.done:
+			return
+		case <-t.C:
+		}
+		if c.pongs.Load() && time.Since(time.Unix(0, c.seen.Load())) > keepaliveMisses*every {
+			h.logf("connection %d stopped answering; closing it so the extension releases its tabs", c.id)
+			c.close()
+			return
+		}
+		select {
+		case c.queue <- fmt.Appendf(nil, `{"ping":%d}`, n):
+		case <-c.done:
+			return
+		default: // a full queue is already a stuck helper; deliver drops it
 		}
 	}
 }

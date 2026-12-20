@@ -163,7 +163,7 @@ func WatchLog(ctx context.Context, c *cdp.Client, session, targetID string) *Tab
 	enabled := make(chan struct{})
 	s.enabled = enabled
 	l.mu.Unlock()
-	p := c.Send(session, "Log.enable", nil)
+	p := c.Send(ctx, session, "Log.enable", nil)
 	go func() {
 		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), logEnableWait)
 		defer cancel()

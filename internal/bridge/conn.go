@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -85,8 +86,26 @@ func (c *Conn) readLoop(br *bufio.Reader) {
 			c.fail(err)
 			return
 		}
+		if bytes.HasPrefix(b, pingPrefix) {
+			c.answerPing(b)
+			continue
+		}
 		c.push(b)
 	}
+}
+
+// answerPing answers the host's keepalive, which closes a connection that
+// stops answering.
+func (c *Conn) answerPing(ping []byte) {
+	var p struct {
+		Ping json.RawMessage `json:"ping"`
+	}
+	if json.Unmarshal(ping, &p) != nil || len(p.Ping) == 0 {
+		return
+	}
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	WriteFrame(c.nc, fmt.Appendf(nil, `{"pong":%s}`, p.Ping))
 }
 
 func (c *Conn) push(b []byte) {
@@ -111,6 +130,10 @@ func (c *Conn) wake() {
 	default:
 	}
 }
+
+// CarriesAgent makes cdp.Client stamp each command with its Agent: the
+// extension keeps each Agent to its own tabs.
+func (c *Conn) CarriesAgent() bool { return true }
 
 // WriteText sends one CDP command, or answers it locally when it is
 // refused or too large.

@@ -5,8 +5,8 @@
 // routed through their tab, events forwarded with their sessionId, the off
 // switch, the build of the manifest it was loaded with (a folder rewritten
 // under it is not seen until a reload), and the 1 MB limit on every native
-// message from the host. The host listens on an ephemeral loopback port
-// only; no browser is started.
+// message from the host, and the Agents' tabs of ADR 0025 (agents.go). The
+// host listens on an ephemeral loopback port only; no browser is started.
 package bridgetest
 
 import (
@@ -34,6 +34,11 @@ type Tab struct {
 	TabID    int    `json:"tabId"`
 	WindowID int    `json:"windowId"`
 	Active   bool   `json:"active"`
+	// Owner is the Agent that holds the tab, OwnerName its registered name,
+	// Mark "handover" while the tab is handed to the user (agents.go).
+	Owner     string `json:"owner,omitempty"`
+	OwnerName string `json:"ownerName,omitempty"`
+	Mark      string `json:"mark,omitempty"`
 	// Group is the tab group an agent tab joined (createTab): its title
 	// and colour; empty for a tab the agent did not open.
 	Group TabGroup `json:"-"`
@@ -93,6 +98,7 @@ type Window struct {
 // Command is one command the fake received from the host.
 type Command struct {
 	Conn      int
+	Agent     string // the Agent the command is for ("" when none came)
 	ID        int64
 	Method    string
 	SessionID string
@@ -162,7 +168,8 @@ type Extension struct {
 	held      map[string]bool      // Winuse.holdTab's tabs, by target id
 	holds     []string             // every hold and release, as "hold <id>" or "release <id>"
 	minimized map[int]bool         // popup windows the guard minimized
-	acting    map[int]actingWindow // background.js's acting: the last hold per window
+	acting    map[int]actingWindow // background.js's actingIn: the last hold per window
+	agents
 }
 
 // actingWindow is a hold's window and tab, and when it was sent.
@@ -635,6 +642,7 @@ func (e *Extension) readLoop() {
 type bridgeError struct {
 	code int
 	msg  string
+	data string
 }
 
 func (b *bridgeError) Error() string { return b.msg }
@@ -642,6 +650,7 @@ func (b *bridgeError) Error() string { return b.msg }
 func (e *Extension) onCommand(c int, raw []byte) {
 	var m struct {
 		ID        int64           `json:"id"`
+		Agent     string          `json:"agent"`
 		Method    string          `json:"method"`
 		SessionID string          `json:"sessionId"`
 		Params    json.RawMessage `json:"params"`
@@ -650,9 +659,12 @@ func (e *Extension) onCommand(c int, raw []byte) {
 		return
 	}
 	e.mu.Lock()
-	e.commands = append(e.commands, Command{Conn: c, ID: m.ID, Method: m.Method, SessionID: m.SessionID, Params: m.Params, Size: len(raw)})
+	e.commands = append(e.commands, Command{Conn: c, Agent: m.Agent, ID: m.ID, Method: m.Method, SessionID: m.SessionID, Params: m.Params, Size: len(raw)})
 	e.mu.Unlock()
-	result, err := e.handle(c, m.Method, m.SessionID, m.Params)
+	if m.Agent == "" {
+		m.Agent = defaultAgent
+	}
+	result, err := e.handle(c, m.Agent, m.Method, m.SessionID, m.Params)
 	reply := map[string]any{"id": m.ID}
 	if err != nil {
 		code := bridge.CodeFailed
@@ -661,6 +673,9 @@ func (e *Extension) onCommand(c int, raw []byte) {
 			code = be.code
 		}
 		reply["error"] = map[string]any{"code": code, "message": err.Error()}
+		if be != nil && be.data != "" {
+			reply["error"].(map[string]any)["data"] = be.data
+		}
 	} else {
 		if result == nil {
 			result = map[string]any{}
@@ -674,7 +689,7 @@ func (e *Extension) onCommand(c int, raw []byte) {
 }
 
 // handle is background.js's handle().
-func (e *Extension) handle(c int, method, sessionID string, params json.RawMessage) (any, error) {
+func (e *Extension) handle(c int, agent, method, sessionID string, params json.RawMessage) (any, error) {
 	e.mu.Lock()
 	paused := e.paused
 	e.mu.Unlock()
@@ -698,10 +713,16 @@ func (e *Extension) handle(c int, method, sessionID string, params json.RawMessa
 		return nil, nil
 	}
 	if paused {
-		return nil, &bridgeError{bridge.CodePaused, "winuse is turned off in this browser: the user clicked the winuse icon."}
+		return nil, &bridgeError{code: bridge.CodePaused, msg: "winuse is turned off in this browser: the user clicked the winuse icon."}
 	}
 	if code, r := bridge.Refusal(method, sessionID); code != 0 {
-		return nil, &bridgeError{code, r}
+		return nil, &bridgeError{code: code, msg: r}
+	}
+	if err := e.stoppedFor(agent, method); err != nil {
+		return nil, err
+	}
+	if res, err, ok := e.agentCall(agent, method, params); ok {
+		return res, err
 	}
 	var p struct {
 		TargetID  string    `json:"targetId"`
@@ -718,6 +739,9 @@ func (e *Extension) handle(c int, method, sessionID string, params json.RawMessa
 		return map[string]any{"windows": wins}, nil
 	}
 	if method == bridge.MethodNavigateTab {
+		if err := e.mayAct(p.TargetID, agent); err != nil {
+			return nil, err
+		}
 		return nil, e.navigateTab(p.TargetID, p.URL)
 	}
 	if method == bridge.MethodAdoptTab {
@@ -797,11 +821,21 @@ func (e *Extension) handle(c int, method, sessionID string, params json.RawMessa
 		return nil, nil
 	}
 	if sessionID != "" {
+		if parent, child := e.childOf(sessionID); bridge.Acting(method) {
+			tab := sessionID
+			if child {
+				tab = parent
+			}
+			if err := e.mayAct(tab, agent); err != nil {
+				return nil, err
+			}
+		}
 		return e.sessionCall(sessionID, method, params)
 	}
 	switch method {
 	case "Target.getTargets":
 		e.mu.Lock()
+		e.sync()
 		tabs := append([]Tab(nil), e.Tabs...)
 		e.mu.Unlock()
 		for i := range tabs {
@@ -846,11 +880,16 @@ func (e *Extension) handle(c int, method, sessionID string, params json.RawMessa
 			window = *p.WindowID
 		}
 		e.Tabs = append(e.Tabs, Tab{TargetID: id, URL: p.URL, TabID: 1000 + len(e.Tabs), WindowID: window, Group: tabGroupFor(p.Group)})
+		e.own(id, agent, true, false)
 		e.mu.Unlock()
 		return map[string]any{"targetId": id}, nil
 	case "Target.closeTarget":
 		// chrome.tabs.remove: the tab is gone from later listings.
 		e.mu.Lock()
+		if err := e.ownedByOther(p.TargetID, agent); err != nil {
+			e.mu.Unlock()
+			return nil, err
+		}
 		for i, tab := range e.Tabs {
 			if tab.TargetID == p.TargetID {
 				e.Tabs = append(e.Tabs[:i:i], e.Tabs[i+1:]...)
@@ -860,7 +899,7 @@ func (e *Extension) handle(c int, method, sessionID string, params json.RawMessa
 		e.mu.Unlock()
 		return map[string]any{"success": true}, nil
 	}
-	return nil, &bridgeError{bridge.CodeRefused, method + " is not available through the winuse extension."}
+	return nil, &bridgeError{code: bridge.CodeRefused, msg: method + " is not available through the winuse extension."}
 }
 
 // sessionCall is background.js's sessionCall(): a child session goes to

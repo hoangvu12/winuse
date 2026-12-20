@@ -8,7 +8,7 @@ package helper
 // its Window State note, upload (a missing file, an intercepted chooser, a
 // file input), hover and drag, set-value on a list and a check box, wait
 // (success, timeout, Esc), eval (value, exception, the cut), downloads
-// (the path, the extension's refusal), the right click's context menu
+// (the path, the extension's file), the right click's context menu
 // guard, a click that opens a chooser, and the Batch's scope. No browser
 // runs.
 
@@ -961,10 +961,23 @@ func TestWaitDownloadOnTheExtension(t *testing.T) {
 	ext, conn := extensionBrowser(t)
 	r := newTabRig(t, conn, nil, nil, nil)
 	r.svc.Pages.(*livePages).reader.Settle = time.Millisecond
-	_, e := r.run(t, "wait", protocol.WaitArgs{Window: "301", For: "download"})
-	if e == nil || e.Msg != "downloads through the winuse extension go to the browser's own download folder, and winuse cannot track them: Browser.setDownloadBehavior needs a launched or cloned browser; the winuse extension cannot do it; nothing was sent" ||
-		e.Hint != "run winuse browser launch chrome or winuse browser clone chrome, which take browser-level commands" {
-		t.Errorf("extension: %+v", e)
+	const saved = `C:\Users\me\Downloads\report.pdf`
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(50 * time.Millisecond):
+			}
+			ext.EmitBrowser("Browser.downloadWillBegin", map[string]any{"guid": "ext-1", "url": "https://a.test/report.pdf", "suggestedFilename": "report.pdf"})
+			ext.EmitBrowser("Browser.downloadProgress", map[string]any{"guid": "ext-1", "state": "completed", "receivedBytes": 3, "totalBytes": 3, "filePath": saved})
+		}
+	}()
+	out, e := r.run(t, "wait", protocol.WaitArgs{Window: "301", For: "download"})
+	close(done)
+	if e != nil || out != "ok "+saved+"\n" {
+		t.Errorf("extension: %q, %+v", out, e)
 	}
 	for _, c := range ext.Commands() {
 		if strings.HasPrefix(c.Method, "Browser.") {

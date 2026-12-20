@@ -154,7 +154,7 @@ func (s Services) browserStatus(ctx context.Context, name string) (string, error
 	if err != nil {
 		return out, nil
 	}
-	if d := s.pageDownloads(ctx, c); d != nil {
+	if d := s.pageDownloads(ctx, c); d != nil && d.Dir != "" {
 		out += "note: downloads go to " + d.Dir + " (winuse wait <window> download prints each file's path)\n"
 	}
 	return out, nil
