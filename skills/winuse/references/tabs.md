@@ -84,3 +84,42 @@ failed; after a download Chrome can stay that way, its Window State
 failing too, so use the `--headed` retry or work through the Page.
 In the user's own browser, work in Tabs you opened and close only those.
 winuse refuses to close a Window's last Tab; use `close-window`.
+
+### Your Tabs in the user's browser
+
+Through the extension every agent has its own Tabs:
+
+```
+winuse tab list 4242                      # ... [yours], [codex's], [handed to the user]
+winuse tab done 4242 --keep 1a2b3c4d      # when your task ends
+winuse tab claim 4242 9f8e7d6c            # take a Tab of the user's, after tab list
+winuse tab handover 4242 1a2b3c4d --why "Sign in, then click Hand back"
+winuse tab group 4242 "Flight search"     # rename your tab group
+```
+
+- A Tab is yours when you opened it (`tab new`, or a link from your Tab)
+  or acted in it (a click, keys, `navigate`, `upload`, `dialog`). A Tab
+  you only acted in is yours until 5 minutes pass without your Actions.
+  Another agent's Actions in your Tab are refused, and yours in theirs:
+  the error names the agent. Reading another agent's Tab is allowed.
+- Your Tabs show your cursor gliding to each click inside the Page, and a
+  dot in your colour over the Tab's icon. Neither appears in screenshots.
+- `tab done` ends your work in the browser: it closes the Tabs you
+  opened, releases the user's Tabs you acted in, and leaves the Tabs you
+  name with `--keep` open (out of your group) for the user to look at.
+  Run it when your task is done.
+- `tab claim` makes one of the user's Tabs yours ahead of acting in it,
+  and only if its title and URL are still what your last `tab list`
+  showed. Ask the user before you work in a Tab they had open.
+- When a page needs the user (a login, a password, a CAPTCHA, a payment),
+  `tab handover` shows them the Tab with a bar that says what to do and a
+  Hand back button. Your Actions there are refused until they click it.
+  Tell the user, then read `tab list` every few seconds: the Tab's
+  `[handed to the user]` mark goes when they hand it back.
+- **Cancel on the browser's "is debugging this browser" bar stops you.**
+  Every command in that browser then fails with "the user pressed Cancel".
+  Stop, tell the user you stopped, and go on only if they ask you to;
+  then run `tab list` and `tab claim` on the Tab to work in, which ends
+  the stop.
+- On a browser winuse launched or cloned every Tab is yours, and these
+  commands are refused.
