@@ -26,39 +26,30 @@ func TestPresenceSceneCallsReachDirectComposition(t *testing.T) {
 		t.Fatal("a new device reports itself invalid")
 	}
 	s := &presenceScene{d3d: d3d, ctx: ctx, dev: dev}
-	for _, v := range []*comRef{&s.root, &s.glow, &s.pill, &s.sheenBox, &s.sheen} {
-		if *v, err = dcVisual(dev); err != nil {
+	defer func() {
+		for i := len(s.owned) - 1; i >= 0; i-- {
+			comRelease(s.owned[i])
+		}
+	}()
+	for _, v := range []*comRef{&s.root, &s.glow, &s.pill} {
+		if *v, err = s.keep(dcVisual(dev)); err != nil {
 			t.Fatal(err)
 		}
-		defer comRelease(*v)
 	}
 	if err := errors.Join(
 		dcAddVisual(s.root, s.glow, true, nil),
 		dcAddVisual(s.root, s.pill, true, s.glow),
-		dcAddVisual(s.pill, s.sheenBox, true, nil),
-		dcAddVisual(s.sheenBox, s.sheen, true, nil),
 	); err != nil {
 		t.Fatal(err)
 	}
-	if s.rootFx, err = dcEffectGroup(dev); err != nil {
-		t.Fatal(err)
-	}
-	defer comRelease(s.rootFx)
-	if s.glowFx, err = dcEffectGroup(dev); err != nil {
-		t.Fatal(err)
-	}
-	defer comRelease(s.glowFx)
-	if s.clip, err = dcRectangleClip(dev); err != nil {
-		t.Fatal(err)
-	}
-	defer comRelease(s.clip)
-	if err := errors.Join(dcSetEffect(s.root, s.rootFx), dcSetEffect(s.glow, s.glowFx), dcSetClip(s.sheenBox, s.clip)); err != nil {
-		t.Fatal(err)
+	if err := s.buildAnimated(); err != nil {
+		t.Fatalf("buildAnimated: %v", err)
 	}
 	if err := s.setGlow(glowStrips(640, 360, 1.5, cursorAccent)); err != nil {
 		t.Fatalf("setGlow: %v", err)
 	}
-	art := pillArt{s: surface{w: 300, h: 60, pix: make([]uint32, 300*60)}, body: Rect{Left: 10, Top: 10, Right: 290, Bottom: 50}}
+	blank := surface{w: 300, h: 60, pix: make([]uint32, 300*60)}
+	art := pillArt{s: blank, shine: blank, body: Rect{Left: 10, Top: 10, Right: 290, Bottom: 50}, text: Rect{Left: 26, Top: 10, Right: 200, Bottom: 50}}
 	if err := s.setPill(art, 100, 20, 1.5); err != nil {
 		t.Fatalf("setPill: %v", err)
 	}
@@ -73,19 +64,18 @@ func TestPresenceSceneCallsReachDirectComposition(t *testing.T) {
 	}
 	s.dropGlow()
 	comRelease(s.pillSurf)
-	comRelease(s.sheenSurf)
+	comRelease(s.shineSurf)
 
 	for _, c := range []struct {
 		name string
 		o    comRef
 		slot uintptr
 	}{
-		{"visual OffsetX", s.sheen, animSlotVisualOffsetX},
 		{"visual OffsetY", s.pill, animSlotVisualOffsetY},
 		{"effect group Opacity", s.rootFx, animSlotGroupOpacity},
-		{"clip Left", s.clip, animSlotClipLeft},
-		{"clip Bottom", s.clip, animSlotClipBottom},
-		{"clip last radius", s.clip, animSlotClipRadiusLast},
+		{"clip Left", s.shineClips[0], animSlotClipLeft},
+		{"clip Right", s.shineClips[0], animSlotClipRight},
+		{"clip Bottom", s.shineClips[0], animSlotClipBottom},
 	} {
 		if err := dcAnimate(c.o, c.slot, nil); err == nil {
 			t.Errorf("%s: slot %d took no animation, so it is not the animation overload", c.name, c.slot)

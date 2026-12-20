@@ -1,9 +1,6 @@
 package win
 
-import (
-	"image/color"
-	"time"
-)
+import "time"
 
 const defaultAgentName = "winuse"
 
@@ -12,19 +9,18 @@ type presenceModel struct {
 }
 
 type presenceAgent struct {
-	label  string
-	accent color.RGBA
-	last   time.Time
+	label string
+	last  time.Time
 }
 
-func (m *presenceModel) touch(label string, accent color.RGBA, now time.Time) {
+func (m *presenceModel) touch(label string, now time.Time) {
 	for i := range m.agents {
 		if m.agents[i].label == label {
-			m.agents[i].accent, m.agents[i].last = accent, now
+			m.agents[i].last = now
 			return
 		}
 	}
-	m.agents = append(m.agents, presenceAgent{label: label, accent: accent, last: now})
+	m.agents = append(m.agents, presenceAgent{label: label, last: now})
 }
 
 func (m *presenceModel) prune(now time.Time, linger time.Duration) []presenceAgent {
@@ -48,7 +44,7 @@ func (m *presenceModel) until(linger time.Duration) time.Time {
 	return t
 }
 
-func presenceLook(c presenceConfig, live []presenceAgent) (pillParts, color.RGBA) {
+func presenceLook(c presenceConfig, live []presenceAgent) pillParts {
 	names := make([]string, 0, len(live))
 	for _, a := range live {
 		if a.label == "" {
@@ -57,9 +53,5 @@ func presenceLook(c presenceConfig, live []presenceAgent) (pillParts, color.RGBA
 			names = append(names, capName(sanitizeLabel(a.label)))
 		}
 	}
-	accent := c.accent
-	if len(live) == 1 {
-		accent = live[0].accent
-	}
-	return pillParts{status: presenceStatus(c, names), hint: c.stopHint}, accent
+	return pillParts{status: presenceStatus(c, names), hint: c.stopHint}
 }

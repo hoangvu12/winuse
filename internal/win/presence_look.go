@@ -12,20 +12,23 @@ import (
 )
 
 const (
-	pillHeight      = 36.0
-	pillCorner      = 10.0
-	pillPadX        = 16.0
-	pillGap         = 7.0
-	pillTop         = 12.0
-	pillFontPx      = 14.0
-	pillMaxWidth    = 0.7
-	pillRimOpacity  = 0.30
-	pillShadowBlur  = 10.0
-	pillShadowDrop  = 3.0
-	pillShadowAlpha = 0.30
-	pillSeparator   = "·"
-	pillDotOpacity  = 0.7
-	pillSlide       = 6.0
+	pillHeight        = 44.0
+	pillCorner        = 7.0
+	pillPadX          = 16.0
+	pillGap           = 11.0
+	pillTop           = 52.0
+	pillFace          = "Segoe UI"
+	pillFontPx        = 15.0
+	pillStatusWeight  = 400
+	pillHintWeight    = 700
+	pillMaxWidth      = 0.7
+	pillHaloBlur      = 9.0
+	pillHaloOpacity   = 0.6
+	pillHaloLift      = 0.55
+	pillStatusOpacity = 0.86
+	pillSeparator     = "•"
+	pillDotOpacity    = 0.8
+	pillSlide         = 6.0
 
 	glowThickness  = 30.0
 	glowPeak       = 0.55
@@ -34,23 +37,25 @@ const (
 	glowBreathLow  = 0.55
 	glowBreathHigh = 1.0
 
-	sheenWidth   = 64.0
-	sheenOpacity = 0.20
+	shimmerWidth   = 72.0
+	shimmerOpacity = 0.55
 )
+
+var shimmerBands = []float64{1, 0.6, 0.3}
 
 const (
 	presenceFadeIn     = 180 * time.Millisecond
 	presenceFadeOut    = 220 * time.Millisecond
 	presenceBreath     = 3200 * time.Millisecond
-	presenceSheenSweep = 1100 * time.Millisecond
-	presenceSheenRest  = 3400 * time.Millisecond
+	presenceSheenSweep = 1400 * time.Millisecond
+	presenceSheenRest  = 3000 * time.Millisecond
 	presenceLinger     = 12 * time.Second
 )
 
 // PresenceConfigName is the optional file in %LOCALAPPDATA%\winuse that
 // overrides the presence overlay's accent colour, wording and linger:
 //
-//	{"accent": "#2F6FD6", "status": "{agent} is using your computer",
+//	{"accent": "#0A6ED1","status": "{agent} is using your computer",
 //	 "statusMany": "{agents} are using your computer",
 //	 "stopHint": "Esc to stop", "lingerSeconds": 12}
 //
@@ -67,7 +72,7 @@ type presenceConfig struct {
 }
 
 var defaultPresence = presenceConfig{
-	accent:     color.RGBA{R: 0x2F, G: 0x6F, B: 0xD6, A: 0xFF},
+	accent:     color.RGBA{R: 0x0A, G: 0x6E, B: 0xD1, A: 0xFF},
 	status:     "{agent} is using your computer",
 	statusMany: "{agents} are using your computer",
 	stopHint:   "Esc to stop",

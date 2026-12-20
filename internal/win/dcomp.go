@@ -136,15 +136,12 @@ func dcSetRoot(target, visual comRef) error {
 }
 
 const (
-	animSlotVisualOffsetX   = 3
-	animSlotVisualOffsetY   = 5
-	animSlotGroupOpacity    = 3
-	animSlotClipLeft        = 3
-	animSlotClipTop         = 5
-	animSlotClipRight       = 7
-	animSlotClipBottom      = 9
-	animSlotClipRadiusFirst = 11
-	animSlotClipRadiusLast  = 25
+	animSlotVisualOffsetY = 5
+	animSlotGroupOpacity  = 3
+	animSlotClipLeft      = 3
+	animSlotClipTop       = 5
+	animSlotClipRight     = 7
+	animSlotClipBottom    = 9
 )
 
 func dcAnimate(o comRef, slot uintptr, anim comRef) error {

@@ -2,7 +2,6 @@ package helper
 
 import (
 	"context"
-	"image/color"
 	"log"
 	"sync"
 	"time"
@@ -25,9 +24,8 @@ type Overlay interface {
 }
 
 type presence interface {
-	Touch(label string, accent color.RGBA, near win.Rect)
+	Touch(label string, near win.Rect)
 	Dismiss()
-	SetAgentAccent(label string, accent color.RGBA) error
 }
 
 var _ presence = (*win.Overlay)(nil)
@@ -154,9 +152,6 @@ func (s Services) showOverlay(w win.WindowInfo) {
 	if set, ok := s.Cursor.(*cursorSet); ok {
 		follower = set.cursorFor(who, w.ID)
 	}
-	if p, ok := b.inner.(presence); ok {
-		_ = p.SetAgentAccent(presenceLabel(who), s.accentOf(who))
-	}
 	if err := b.open(w.Bounds, func() func() { return followPointer(follower, b.pos) }); err != nil {
 		log.Printf("showing the in-control overlay over window %d: %v", w.ID, err)
 	}
@@ -182,7 +177,7 @@ func (s Services) touchPresence(ctx context.Context, w win.WindowInfo) {
 		return
 	}
 	who := AgentOf(ctx)
-	p.Touch(presenceLabel(who), s.accentOf(who), w.Bounds)
+	p.Touch(presenceLabel(who), w.Bounds)
 	b.watchEsc(s.Esc)
 }
 
@@ -191,18 +186,6 @@ func presenceLabel(who agent.Identity) string {
 		return ""
 	}
 	return cursorName(who)
-}
-
-func (s Services) accentOf(who agent.Identity) color.RGBA {
-	if set, ok := s.Cursor.(*cursorSet); ok {
-		if c, ok := set.colorOf(who); ok {
-			return c
-		}
-	}
-	if c, ok := win.ParseCursorColor(who.Color); ok {
-		return c
-	}
-	return win.DefaultCursorColor()
 }
 
 func followPointer(c Cursor, pos func() (int32, int32, bool)) func() {

@@ -8,15 +8,14 @@ import (
 type presenceScene struct {
 	d3d, ctx, dev, target comRef
 	root, glow, pill      comRef
-	sheenBox, sheen       comRef
-	rootFx, glowFx, clip  comRef
+	rootFx, glowFx        comRef
+	shine, shineClips     []comRef
 	owned                 []comRef
 
 	glowParts []comRef
 	pillSurf  comRef
-	sheenSurf comRef
-	sheenH    int32
-	body      Rect
+	shineSurf comRef
+	text      Rect
 }
 
 func newPresenceScene(hwnd uintptr) (*presenceScene, error) {
@@ -45,7 +44,7 @@ func newPresenceScene(hwnd uintptr) (*presenceScene, error) {
 	if s.target, err = dcTarget(s.dev, hwnd); err != nil {
 		return nil, err
 	}
-	for _, v := range []*comRef{&s.root, &s.glow, &s.pill, &s.sheenBox, &s.sheen} {
+	for _, v := range []*comRef{&s.root, &s.glow, &s.pill} {
 		if *v, err = s.keep(dcVisual(s.dev)); err != nil {
 			return nil, err
 		}
@@ -54,27 +53,44 @@ func newPresenceScene(hwnd uintptr) (*presenceScene, error) {
 		dcSetRoot(s.target, s.root),
 		dcAddVisual(s.root, s.glow, true, nil),
 		dcAddVisual(s.root, s.pill, true, s.glow),
-		dcAddVisual(s.pill, s.sheenBox, true, nil),
-		dcAddVisual(s.sheenBox, s.sheen, true, nil),
 	); err != nil {
 		return nil, err
 	}
 	if dcompAnimates {
-		if s.rootFx, err = s.keep(dcEffectGroup(s.dev)); err != nil {
-			return nil, err
-		}
-		if s.glowFx, err = s.keep(dcEffectGroup(s.dev)); err != nil {
-			return nil, err
-		}
-		if s.clip, err = s.keep(dcRectangleClip(s.dev)); err != nil {
-			return nil, err
-		}
-		if err := errors.Join(dcSetEffect(s.root, s.rootFx), dcSetEffect(s.glow, s.glowFx), dcSetClip(s.sheenBox, s.clip)); err != nil {
+		if err := s.buildAnimated(); err != nil {
 			return nil, err
 		}
 	}
 	built = true
 	return s, nil
+}
+
+func (s *presenceScene) buildAnimated() error {
+	var err error
+	if s.rootFx, err = s.keep(dcEffectGroup(s.dev)); err != nil {
+		return err
+	}
+	if s.glowFx, err = s.keep(dcEffectGroup(s.dev)); err != nil {
+		return err
+	}
+	if err := errors.Join(dcSetEffect(s.root, s.rootFx), dcSetEffect(s.glow, s.glowFx)); err != nil {
+		return err
+	}
+	for range shimmerBands {
+		v, err := s.keep(dcVisual(s.dev))
+		if err != nil {
+			return err
+		}
+		c, err := s.keep(dcRectangleClip(s.dev))
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(dcSetClip(v, c), dcAddVisual(s.pill, v, true, nil)); err != nil {
+			return err
+		}
+		s.shine, s.shineClips = append(s.shine, v), append(s.shineClips, c)
+	}
+	return nil
 }
 
 func (s *presenceScene) keep(o comRef, err error) (comRef, error) {
@@ -127,37 +143,27 @@ func (s *presenceScene) setPill(art pillArt, x, y int32, scale float64) error {
 	}
 	comRelease(s.pillSurf)
 	s.pillSurf = surf
-	s.body = art.body
+	s.text = art.text
 	if err := dcTranslate(s.pill, float32(x), float32(y)); err != nil {
 		return err
 	}
 	if !dcompAnimates {
 		return nil
 	}
-	if h := art.body.Height(); h != s.sheenH {
-		sheen := sheenArt(scale, h)
-		surf, err := dcUpload(s.dev, s.ctx, &sheen)
-		if err != nil {
-			return err
-		}
-		if err := dcSetContent(s.sheen, surf); err != nil {
-			comRelease(surf)
-			return err
-		}
-		comRelease(s.sheenSurf)
-		s.sheenSurf, s.sheenH = surf, h
+	shine, err := dcUpload(s.dev, s.ctx, &art.shine)
+	if err != nil {
+		return err
 	}
-	b := art.body
-	rad := pillCorner * scale
-	errs := []error{
-		dcTranslate(s.sheen, 0, float32(b.Top)),
-		setFloat(s.clip, animSlotClipLeft, float64(b.Left)),
-		setFloat(s.clip, animSlotClipTop, float64(b.Top)),
-		setFloat(s.clip, animSlotClipRight, float64(b.Right)),
-		setFloat(s.clip, animSlotClipBottom, float64(b.Bottom)),
-	}
-	for slot := uintptr(animSlotClipRadiusFirst); slot <= animSlotClipRadiusLast; slot += 2 {
-		errs = append(errs, setFloat(s.clip, slot, rad))
+	comRelease(s.shineSurf)
+	s.shineSurf = shine
+	var errs []error
+	for i, v := range s.shine {
+		c := s.shineClips[i]
+		errs = append(errs, dcSetContent(v, shine),
+			setFloat(c, animSlotClipTop, float64(art.text.Top)),
+			setFloat(c, animSlotClipBottom, float64(art.text.Bottom)),
+			setFloat(c, animSlotClipLeft, 0),
+			setFloat(c, animSlotClipRight, 0))
 	}
 	return errors.Join(errs...)
 }
@@ -168,7 +174,7 @@ func (s *presenceScene) enter(from float64, reduced bool, scale float64) error {
 	}
 	if reduced {
 		return errors.Join(setFloat(s.rootFx, animSlotGroupOpacity, 1), setFloat(s.glowFx, animSlotGroupOpacity, 1),
-			setFloat(s.sheen, animSlotVisualOffsetX, -sheenWidth*scale*4), setFloat(s.pill, animSlotVisualOffsetY, 0))
+			setFloat(s.pill, animSlotVisualOffsetY, 0))
 	}
 	errs := []error{s.ease(s.rootFx, animSlotGroupOpacity, from, 1, presenceFadeIn)}
 	if from <= 0 {
@@ -199,16 +205,26 @@ func (s *presenceScene) breathe() error {
 }
 
 func (s *presenceScene) sweep(scale float64) error {
-	w := float64(scaled(sheenWidth, scale))
-	from, to := float64(s.body.Left)-w, float64(s.body.Right)
-	return s.animate(s.sheen, animSlotVisualOffsetX, func(an comRef) error {
-		rest, run := presenceSheenRest.Seconds(), presenceSheenSweep.Seconds()
-		return errors.Join(
-			animCubic(an, 0, from, 0, 0, 0),
-			addSmoothstep(an, rest, from, to, run),
-			animRepeat(an, rest+run, rest+run),
-		)
-	})
+	w := shimmerWidth * scale
+	from, to := float64(s.text.Left)-w, float64(s.text.Right)+w
+	var errs []error
+	for i, c := range s.shineClips {
+		half := w * shimmerBands[i] / 2
+		for _, edge := range []struct {
+			slot uintptr
+			off  float64
+		}{{animSlotClipLeft, -half}, {animSlotClipRight, half}} {
+			errs = append(errs, s.animate(c, edge.slot, func(an comRef) error {
+				rest, run := presenceSheenRest.Seconds(), presenceSheenSweep.Seconds()
+				return errors.Join(
+					animCubic(an, 0, from+edge.off, 0, 0, 0),
+					addSmoothstep(an, rest, from+edge.off, to+edge.off, run),
+					animRepeat(an, rest+run, rest+run),
+				)
+			}))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func addSmoothstep(an comRef, at, from, to, dur float64) error {
@@ -231,7 +247,7 @@ func (s *presenceScene) animate(o comRef, slot uintptr, build func(comRef) error
 func (s *presenceScene) release() {
 	s.dropGlow()
 	comRelease(s.pillSurf)
-	comRelease(s.sheenSurf)
+	comRelease(s.shineSurf)
 	for i := len(s.owned) - 1; i >= 0; i-- {
 		comRelease(s.owned[i])
 	}

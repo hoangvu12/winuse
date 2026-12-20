@@ -54,9 +54,9 @@ type pillParts struct {
 }
 
 type pillArt struct {
-	s      surface
-	body   Rect
-	status string
+	s, shine   surface
+	body, text Rect
+	status     string
 }
 
 type pillLayout struct {
@@ -70,7 +70,7 @@ type pillLayout struct {
 func layoutPill(statusW, dotW, hintW int32, scale float64, maxW int32) pillLayout {
 	pad, gap := scaled(pillPadX, scale), scaled(pillGap, scale)
 	bh := scaled(pillHeight, scale)
-	margin := int32(math.Ceil((pillShadowBlur + pillShadowDrop + 2) * scale))
+	margin := int32(math.Ceil((pillHaloBlur + 2) * scale))
 	fixed := 2*pad + 2*gap + dotW + hintW
 	l := pillLayout{h: bh + 2*margin, margin: margin}
 	if room := maxW - fixed; statusW > room {
@@ -93,36 +93,18 @@ func drawPillBody(s *surface, l pillLayout, scale float64, accent color.RGBA) {
 	b := l.body
 	left, top, right, bottom := float64(b.Left), float64(b.Top), float64(b.Right), float64(b.Bottom)
 	rad := pillCorner * scale
-	drop, blur := pillShadowDrop*scale, math.Max(pillShadowBlur*scale/2, 0.5)
+	blur := math.Max(pillHaloBlur*scale, 0.5)
 	all := Rect{Right: int32(s.w), Bottom: int32(s.h)}
-	s.fillSoft(all, cursorShadowColor, pillShadowAlpha, func(x, y float64) float64 {
-		return shadowStrength(roundRectSD(left, top+drop, right, bottom+drop, rad, x, y), blur)
-	})
-	s.fillSDF(all, cursorRimColor, pillRimOpacity, func(x, y float64) float64 {
-		return roundRectSD(left, top, right, bottom, rad, x, y) - scale
+	s.fillSoft(all, mixColor(accent, cursorRimColor, pillHaloLift), pillHaloOpacity, func(x, y float64) float64 {
+		d := math.Max(roundRectSD(left, top, right, bottom, rad, x, y), 0)
+		return math.Exp(-2.5 * (d / blur) * (d / blur))
 	})
 	s.fillSDF(b, accent, 1, func(x, y float64) float64 {
 		return roundRectSD(left, top, right, bottom, rad, x, y)
 	})
 }
 
-func sheenArt(scale float64, bodyH int32) surface {
-	w := max(scaled(sheenWidth, scale), 1)
-	s := surface{w: int(w), h: int(bodyH), pix: make([]uint32, int(w)*int(bodyH))}
-	for i := range s.w {
-		v := math.Sin(math.Pi * (float64(i) + 0.5) / float64(w))
-		p := premultiply(cursorRimColor, sheenOpacity*v*v)
-		for j := range s.h {
-			s.pix[j*s.w+i] = p
-		}
-	}
-	return s
-}
-
-const (
-	fwSemiboldWeight = 600
-	fwBoldWeight     = 700
-)
+const pillTextSuper = 4
 
 type pillText struct {
 	dc    uintptr
@@ -159,9 +141,9 @@ func (t *pillText) font(h, weight int32) uintptr {
 	if f, ok := t.fonts[k]; ok {
 		return f
 	}
-	name, _ := windows.UTF16PtrFromString("Segoe UI")
+	name, _ := windows.UTF16PtrFromString(pillFace)
 	f, _, _ := procCreateFontW.Call(uintptr(int32ToU32(-h)), 0, 0, 0, uintptr(weight), 0, 0, 0,
-		1, 0, 0, cleartypeNaturalQuality, 0, uintptr(unsafe.Pointer(name)))
+		1, 0, 0, antialiasedQuality, 0, uintptr(unsafe.Pointer(name)))
 	if f != 0 {
 		t.fonts[k] = f
 	}
@@ -173,7 +155,7 @@ func (t *pillText) measure(text string, h, weight int32) int32 {
 	if err != nil || len(u) <= 1 {
 		return 0
 	}
-	f := t.font(h, weight)
+	f := t.font(h*pillTextSuper, weight)
 	if f == 0 {
 		return 0
 	}
@@ -181,7 +163,7 @@ func (t *pillText) measure(text string, h, weight int32) int32 {
 	defer procSelectObject.Call(t.dc, old)
 	var sz sizeL
 	procGetTextExtentPoint32W.Call(t.dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&sz)))
-	return sz.CX
+	return (sz.CX + pillTextSuper - 1) / pillTextSuper
 }
 
 func (t *pillText) canvas(w, h int32) bool {
@@ -209,15 +191,18 @@ func (t *pillText) canvas(w, h int32) bool {
 }
 
 // GDI leaves alpha zero where it draws, so draw draws white on black into
-// a scratch DIB whose brightness becomes the coverage. It returns the text
-// as drawn. DrawText's end ellipsis can cut text that GetTextExtentPoint32
+// a scratch DIB pillTextSuper times finer, whose averaged brightness
+// becomes the coverage; GDI's own antialiasing at the pill's size hints
+// the glyphs onto whole pixels and spaces them unevenly. It returns the
+// text as drawn. DrawText's end ellipsis can cut text that GetTextExtentPoint32
 // measured to fit exactly, so it is asked for only when the layout cut.
 func (t *pillText) draw(dst *surface, r Rect, text string, h, weight int32, c color.RGBA, opacity float64, cut bool) string {
 	u, err := windows.UTF16FromString(text)
-	if err != nil || r.Width() <= 0 || r.Height() <= 0 || !t.canvas(r.Width(), r.Height()) {
+	const k = pillTextSuper
+	if err != nil || r.Width() <= 0 || r.Height() <= 0 || !t.canvas(r.Width()*k, r.Height()*k) {
 		return ""
 	}
-	f := t.font(h, weight)
+	f := t.font(h*k, weight)
 	if f == 0 {
 		return ""
 	}
@@ -230,21 +215,28 @@ func (t *pillText) draw(dst *surface, r Rect, text string, h, weight int32, c co
 	old, _, _ := procSelectObject.Call(t.dc, f)
 	procSetBkMode.Call(t.dc, bkModeTransparent)
 	procSetTextColor.Call(t.dc, uintptr(overlayTextColor))
-	local := Rect{Right: r.Width(), Bottom: r.Height()}
+	local := Rect{Right: r.Width() * k, Bottom: r.Height() * k}
 	drawText(t.dc, &u[0], &local, flags)
 	procGdiFlush.Call()
 	procSelectObject.Call(t.dc, old)
-	for j := range t.pix.h {
+	for j := range int(r.Height()) {
 		y := int(r.Top) + j
 		if y < 0 || y >= dst.h {
 			continue
 		}
-		for i := range t.pix.w {
+		for i := range int(r.Width()) {
 			x := int(r.Left) + i
 			if x < 0 || x >= dst.w {
 				continue
 			}
-			if cov := textCoverage(t.pix.pix[j*t.pix.w+i]); cov > 0 {
+			cov := 0.0
+			for sy := range k {
+				row := (j*k + sy) * t.pix.w
+				for sx := range k {
+					cov += textCoverage(t.pix.pix[row+i*k+sx])
+				}
+			}
+			if cov /= k * k; cov > 0 {
 				dst.pix[y*dst.w+x] = over(dst.pix[y*dst.w+x], premultiply(c, cov*opacity))
 			}
 		}
@@ -254,15 +246,17 @@ func (t *pillText) draw(dst *surface, r Rect, text string, h, weight int32, c co
 
 func renderPill(t *pillText, parts pillParts, scale float64, accent color.RGBA, maxW int32) pillArt {
 	h := scaled(pillFontPx, scale)
-	statusW := t.measure(parts.status, h, fwSemiboldWeight)
-	dotW := t.measure(pillSeparator, h, fwBoldWeight)
-	hintW := t.measure(parts.hint, h, fwBoldWeight)
+	statusW := t.measure(parts.status, h, pillStatusWeight)
+	dotW := t.measure(pillSeparator, h, pillHintWeight)
+	hintW := t.measure(parts.hint, h, pillHintWeight)
 	l := layoutPill(statusW, dotW, hintW, scale, maxW)
 	s := surface{w: int(l.w), h: int(l.h), pix: make([]uint32, int(l.w)*int(l.h))}
 	drawPillBody(&s, l, scale, accent)
 	ink := pillTextColor(accent)
-	status := t.draw(&s, l.status, parts.status, h, fwSemiboldWeight, ink, 1, l.statusCut)
-	t.draw(&s, l.dot, pillSeparator, h, fwBoldWeight, ink, pillDotOpacity, false)
-	t.draw(&s, l.hint, parts.hint, h, fwBoldWeight, ink, 1, false)
-	return pillArt{s: s, body: l.body, status: status}
+	status := t.draw(&s, l.status, parts.status, h, pillStatusWeight, ink, pillStatusOpacity, l.statusCut)
+	t.draw(&s, l.dot, pillSeparator, h, pillHintWeight, ink, pillDotOpacity, false)
+	t.draw(&s, l.hint, parts.hint, h, pillHintWeight, ink, 1, false)
+	shine := surface{w: s.w, h: s.h, pix: make([]uint32, len(s.pix))}
+	t.draw(&shine, l.status, parts.status, h, pillStatusWeight, ink, shimmerOpacity, l.statusCut)
+	return pillArt{s: s, shine: shine, body: l.body, text: l.status, status: status}
 }

@@ -13,9 +13,8 @@ import (
 
 func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	var m presenceModel
-	blue, green := color.RGBA{B: 200, A: 255}, color.RGBA{G: 200, A: 255}
-	m.touch("", blue, t0)
-	m.touch("claude", green, t0.Add(5*time.Second))
+	m.touch("", t0)
+	m.touch("claude", t0.Add(5*time.Second))
 	linger := 10 * time.Second
 
 	if got := m.prune(t0.Add(9*time.Second), linger); len(got) != 2 {
@@ -28,7 +27,7 @@ func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	if len(live) != 1 || live[0].label != "claude" {
 		t.Fatalf("11 s in only claude is live, got %+v", live)
 	}
-	m.touch("claude", green, t0.Add(12*time.Second))
+	m.touch("claude", t0.Add(12*time.Second))
 	if got := m.until(linger); !got.Equal(t0.Add(22 * time.Second)) {
 		t.Errorf("a new touch extends the linger to %v, want 22 s", got.Sub(t0))
 	}
@@ -37,20 +36,16 @@ func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	}
 }
 
-func TestPresenceLookUsesTheAgentsOwnColourAloneAndTheAccentForSeveral(t *testing.T) {
-	green := color.RGBA{G: 200, A: 255}
+func TestPresenceLookNamesTheLiveAgents(t *testing.T) {
 	cfg := defaultPresence
-	parts, accent := presenceLook(cfg, []presenceAgent{{label: "", accent: cursorAccent}})
-	if parts.status != "winuse is using your computer" || parts.hint != "Esc to stop" || accent != cursorAccent {
-		t.Errorf("the default Agent alone: %+v in %v", parts, accent)
+	if parts := presenceLook(cfg, []presenceAgent{{label: ""}}); parts.status != "winuse is using your computer" || parts.hint != "Esc to stop" {
+		t.Errorf("the default Agent alone: %+v", parts)
 	}
-	parts, accent = presenceLook(cfg, []presenceAgent{{label: "claude", accent: green}})
-	if parts.status != "claude is using your computer" || accent != green {
-		t.Errorf("claude alone: %+v in %v, want its own colour", parts, accent)
+	if parts := presenceLook(cfg, []presenceAgent{{label: "claude"}}); parts.status != "claude is using your computer" {
+		t.Errorf("claude alone: %+v", parts)
 	}
-	parts, accent = presenceLook(cfg, []presenceAgent{{label: "claude", accent: green}, {label: "", accent: cursorAccent}})
-	if parts.status != "claude and winuse are using your computer" || accent != cfg.accent {
-		t.Errorf("two Agents: %+v in %v, want the configured accent", parts, accent)
+	if parts := presenceLook(cfg, []presenceAgent{{label: "claude"}, {label: ""}}); parts.status != "claude and winuse are using your computer" {
+		t.Errorf("two Agents: %+v", parts)
 	}
 }
 
@@ -254,7 +249,7 @@ func TestTheDefaultPillShowsItsWholeTextOnA1920WideScreen(t *testing.T) {
 		t.Skip("no memory DC for the pill's text")
 	}
 	defer text.close()
-	parts, accent := presenceLook(defaultPresence, []presenceAgent{{label: "", accent: cursorAccent}})
+	parts, accent := presenceLook(defaultPresence, []presenceAgent{{label: ""}}), defaultPresence.accent
 	for _, scale := range []float64{1, 1.25, 1.5, 2} {
 		maxW := int32(1920 * pillMaxWidth)
 		if art := renderPill(text, parts, scale, accent, maxW); art.status != "winuse is using your computer" {

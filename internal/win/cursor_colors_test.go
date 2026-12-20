@@ -31,8 +31,8 @@ func TestTabGroupColor(t *testing.T) {
 	if got := TabGroupColor(DefaultCursorColor()); got != "blue" || first["blue"] {
 		t.Errorf("the default Agent is %s, want blue, which none of the first six takes", got)
 	}
-	if DefaultCursorColor() != (color.RGBA{R: 0x2F, G: 0x6F, B: 0xD6, A: 0xFF}) {
-		t.Errorf("the default Agent's colour is %v, want #2F6FD6", DefaultCursorColor())
+	if DefaultCursorColor() != (color.RGBA{R: 0x0A, G: 0x6E, B: 0xD1, A: 0xFF}) {
+		t.Errorf("the default Agent's colour is %v, want #0A6ED1", DefaultCursorColor())
 	}
 	for c, want := range map[color.RGBA]string{
 		{R: 0x80, G: 0x80, B: 0x80, A: 0xFF}: "grey",

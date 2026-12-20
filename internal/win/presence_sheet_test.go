@@ -26,6 +26,67 @@ func TestPresenceSheet(t *testing.T) {
 	savePNG(t, filepath.Join(dir, "presence-desktop.png"), presenceDesktop(t, text))
 	savePNG(t, filepath.Join(dir, "presence-pills.png"), presencePills(t, text))
 	savePNG(t, filepath.Join(dir, "cursor-halo.png"), cursorHalo(t))
+	if frame := os.Getenv("WINUSE_OVERLAY_FRAME"); frame != "" {
+		savePNG(t, filepath.Join(dir, "pill-compare-after.png"), pillCompare(t, text, frame))
+	}
+}
+
+// pillCompare crops a 1920x1080 video frame around its pill and sets our
+// pill on the same background below it: the wallpaper under the frame's
+// pill is blended between the rows just above and below it.
+func pillCompare(t *testing.T, text *pillText, path string) image.Image {
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	src, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crop := image.Rect(580, 25, 1300, 135)
+	const zoom = 1.5
+	w, h := int(float64(crop.Dx())*zoom), int(float64(crop.Dy())*zoom)
+	out := image.NewRGBA(image.Rect(0, 0, w, 2*h))
+	clean := image.NewRGBA(src.Bounds())
+	const top, bottom = 37, 112
+	for y := 0; y < 1080; y++ {
+		for x := 0; x < 1920; x++ {
+			if x < 760 || x >= 1130 || y <= top || y >= bottom {
+				clean.Set(x, y, src.At(x, y))
+				continue
+			}
+			f := float64(y-top) / float64(bottom-top)
+			a := color.RGBAModel.Convert(src.At(x, top)).(color.RGBA)
+			b := color.RGBAModel.Convert(src.At(x, bottom)).(color.RGBA)
+			l := func(p, q uint8) uint8 { return uint8(float64(p) + (float64(q)-float64(p))*f) }
+			clean.SetRGBA(x, y, color.RGBA{R: l(a.R, b.R), G: l(a.G, b.G), B: l(a.B, b.B), A: 255})
+		}
+	}
+	art := renderPill(text, presenceLook(defaultPresence, []presenceAgent{{label: "claude"}}), 1, defaultPresence.accent, 1920*pillMaxWidth)
+	shone := withShimmer(art, 1, -1)
+	px := (1920 - shone.w) / 2
+	py := int(scaled(pillTop, 1) - art.body.Top)
+	for y := range shone.h {
+		for x := range shone.w {
+			p := shone.pix[y*shone.w+x]
+			if p == 0 {
+				continue
+			}
+			d := clean.RGBAAt(px+x, py+y)
+			a := float64(p>>24) / 255
+			mix := func(s uint32, b uint8) uint8 { return uint8(math.Min(255, float64(s)+float64(b)*(1-a))) }
+			clean.SetRGBA(px+x, py+y, color.RGBA{R: mix(p>>16&0xFF, d.R), G: mix(p>>8&0xFF, d.G), B: mix(p&0xFF, d.B), A: 255})
+		}
+	}
+	for row, img := range []image.Image{src, clean} {
+		for y := range h {
+			for x := range w {
+				out.Set(x, row*h+y, img.At(crop.Min.X+int(float64(x)/zoom), crop.Min.Y+int(float64(y)/zoom)))
+			}
+		}
+	}
+	return out
 }
 
 func savePNG(t *testing.T, path string, img image.Image) {
@@ -62,19 +123,22 @@ func dimmed(s surface, op float64) *surface {
 	return out
 }
 
-func pillWithSheen(art pillArt, scale, f float64) *surface {
+// withShimmer composites the shimmer bands as DirectComposition shows
+// them with their centre a fraction f along the sweep; f < 0 shows none.
+func withShimmer(art pillArt, scale, f float64) *surface {
 	out := &surface{w: art.s.w, h: art.s.h, pix: append([]uint32(nil), art.s.pix...)}
-	sheen := sheenArt(scale, art.body.Height())
-	x0 := float64(art.body.Left-int32(sheen.w)) + f*float64(art.body.Width()+int32(sheen.w))
-	rad := pillCorner * scale
-	b := art.body
-	for j := range sheen.h {
-		for i := range sheen.w {
-			x, y := int(math.Round(x0))+i, int(b.Top)+j
-			if x < 0 || x >= out.w || roundRectSD(float64(b.Left), float64(b.Top), float64(b.Right), float64(b.Bottom), rad, float64(x)+0.5, float64(y)+0.5) > 0 {
-				continue
+	if f < 0 {
+		return out
+	}
+	w := shimmerWidth * scale
+	from, to := float64(art.text.Left)-w, float64(art.text.Right)+w
+	c := from + (to-from)*f
+	for _, band := range shimmerBands {
+		half := w * band / 2
+		for y := int(art.text.Top); y < int(art.text.Bottom); y++ {
+			for x := max(int(c-half), 0); x < min(int(c+half), out.w); x++ {
+				out.pix[y*out.w+x] = over(out.pix[y*out.w+x], art.shine.pix[y*out.w+x])
 			}
-			out.pix[y*out.w+x] = over(out.pix[y*out.w+x], sheen.pix[j*sheen.w+i])
 		}
 	}
 	return out
@@ -84,7 +148,7 @@ func presenceDesktop(t *testing.T, text *pillText) image.Image {
 	const W, H = 1920, 1080
 	img := image.NewRGBA(image.Rect(0, 0, W, 2*H+40))
 	fillRect(img, img.Rect, sheetBg)
-	parts, accent := presenceLook(defaultPresence, []presenceAgent{{label: "", accent: cursorAccent}})
+	parts, accent := presenceLook(defaultPresence, []presenceAgent{{label: ""}}), defaultPresence.accent
 	for i, breath := range []float64{glowBreathLow, glowBreathHigh} {
 		top := i * (H + 40)
 		fakeDesktop(img, image.Rect(0, top, W, top+H))
@@ -100,25 +164,24 @@ func presenceDesktop(t *testing.T, text *pillText) image.Image {
 }
 
 func presencePills(t *testing.T, text *pillText) image.Image {
-	violet, yellow := CursorPalette[0], CursorPalette[7]
 	rows := []struct {
 		live  []presenceAgent
 		sheen float64
 		maxW  float64
 	}{
-		{[]presenceAgent{{label: "", accent: cursorAccent}}, -1, 0},
-		{[]presenceAgent{{label: "claude", accent: violet}}, -1, 0},
-		{[]presenceAgent{{label: "claude", accent: violet}}, 0.45, 0},
-		{[]presenceAgent{{label: "claude", accent: violet}, {label: "reviewer", accent: CursorPalette[2]}}, -1, 0},
-		{[]presenceAgent{{label: "a", accent: violet}, {label: "b", accent: yellow}, {label: "c", accent: cursorAccent}, {label: "d", accent: cursorAccent}}, -1, 0},
-		{[]presenceAgent{{label: "an-agent-with-a-very-long-name-indeed-that-goes-on", accent: yellow}}, -1, 0},
-		{[]presenceAgent{{label: "claude", accent: violet}, {label: "reviewer", accent: yellow}}, -1, 300},
+		{[]presenceAgent{{label: ""}}, -1, 0},
+		{[]presenceAgent{{label: "claude"}}, -1, 0},
+		{[]presenceAgent{{label: "claude"}}, 0.45, 0},
+		{[]presenceAgent{{label: "claude"}, {label: "reviewer"}}, -1, 0},
+		{[]presenceAgent{{label: "a"}, {label: "b"}, {label: "c"}, {label: "d"}}, -1, 0},
+		{[]presenceAgent{{label: "an-agent-with-a-very-long-name-indeed-that-goes-on"}}, -1, 0},
+		{[]presenceAgent{{label: "claude"}, {label: "reviewer"}}, -1, 300},
 	}
 	scales := []float64{1, 1.5, 2}
 	const colW, rowH = 1100, 130
 	img := image.NewRGBA(image.Rect(0, 0, colW*len(scales), rowH*len(rows)*2))
 	for ri, row := range rows {
-		parts, accent := presenceLook(defaultPresence, row.live)
+		parts, accent := presenceLook(defaultPresence, row.live), defaultPresence.accent
 		for si, scale := range scales {
 			for bi, bg := range []color.RGBA{sheetLight, sheetDark} {
 				r := image.Rect(si*colW, (2*ri+bi)*rowH, (si+1)*colW, (2*ri+bi+1)*rowH)
@@ -130,7 +193,7 @@ func presencePills(t *testing.T, text *pillText) image.Image {
 				art := renderPill(text, parts, scale, accent, maxW)
 				s := &art.s
 				if row.sheen >= 0 {
-					s = pillWithSheen(art, scale, row.sheen)
+					s = withShimmer(art, scale, row.sheen)
 				}
 				paste(img, s, r.Min.X+(colW-s.w)/2, r.Min.Y+(rowH-s.h)/2)
 			}

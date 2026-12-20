@@ -3,7 +3,6 @@ package win
 import (
 	"errors"
 	"fmt"
-	"image/color"
 	"log"
 	"sync/atomic"
 	"syscall"
@@ -67,7 +66,6 @@ type Overlay struct {
 
 	model            presenceModel
 	agent            string
-	accents          map[string]color.RGBA
 	headed           bool
 	scene            *presenceScene
 	sceneOff         bool
@@ -106,7 +104,7 @@ func NewOverlay() (*Overlay, error) {
 		repairPointer()
 	}
 	hMod, _, _ := procGetModuleHandleW.Call(0)
-	o := &Overlay{accents: map[string]color.RGBA{}}
+	o := &Overlay{}
 	t, err := startUIThread(func() error {
 		if err := o.createWindow(hMod); err != nil {
 			return err
@@ -154,7 +152,7 @@ func (o *Overlay) Show(r Rect) error {
 	o.guard.hide()
 	return o.thread.do(func() {
 		o.headed = true
-		o.present(o.agent, o.accentOf(o.agent), r)
+		o.present(o.agent, r)
 	})
 }
 
@@ -167,20 +165,19 @@ func (o *Overlay) Hide() error {
 			return
 		}
 		o.headed = false
-		o.model.touch(o.agent, o.accentOf(o.agent), time.Now())
+		o.model.touch(o.agent, time.Now())
 		o.schedule()
 	})
 }
 
 // Touch shows the overlay for a Headless Action of the Agent label ("" the
-// default Agent) in its colour, on the monitor of near.
-func (o *Overlay) Touch(label string, accent color.RGBA, near Rect) {
+// default Agent), on the monitor of near.
+func (o *Overlay) Touch(label string, near Rect) {
 	if LiveDesktopGuard() != nil {
 		return
 	}
 	_ = o.thread.do(func() {
-		o.accents[label] = accent
-		o.present(label, accent, near)
+		o.present(label, near)
 	})
 }
 
@@ -203,11 +200,6 @@ func (o *Overlay) SetAgent(label string) error {
 			procSetWindowTextW.Call(o.hwnd, uintptr(unsafe.Pointer(title)))
 		}
 	})
-}
-
-// SetAgentAccent records the colour the Agent label is shown in.
-func (o *Overlay) SetAgentAccent(label string, accent color.RGBA) error {
-	return o.thread.do(func() { o.accents[label] = accent })
 }
 
 // OverlayBannerText is the overlay's accessible name.
@@ -261,16 +253,9 @@ func (o *Overlay) resume() {
 	}
 }
 
-func (o *Overlay) accentOf(label string) color.RGBA {
-	if a, ok := o.accents[label]; ok {
-		return a
-	}
-	return presence.accent
-}
-
-func (o *Overlay) present(label string, accent color.RGBA, r Rect) {
+func (o *Overlay) present(label string, r Rect) {
 	now := time.Now()
-	o.model.touch(label, accent, now)
+	o.model.touch(label, now)
 	if o.ensureScene() {
 		mon, work, dpi := monitorOf(r)
 		if err := o.render(now, mon, work, dpi); err != nil {
@@ -305,7 +290,7 @@ func (o *Overlay) ensureScene() bool {
 
 func (o *Overlay) render(now time.Time, mon, work Rect, dpi uint32) error {
 	scale := cursorScale(dpi)
-	parts, accent := presenceLook(presence, o.model.prune(now, presence.linger))
+	parts, accent := presenceLook(presence, o.model.prune(now, presence.linger)), presence.accent
 	if mon != o.mon {
 		o.mon = mon
 		o.place(mon.Left, mon.Top, mon.Width(), mon.Height(), 0)
