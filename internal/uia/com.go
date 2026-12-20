@@ -156,7 +156,9 @@ var iidScrollItemPattern = windows.GUID{
 // State lines and Secondary Actions render from, and the bounds a point
 // Action is first matched against (point.go, speed ticket 03).
 var treeProperties = []uint32{
+	30000, // RuntimeId (an Action checks its Element is still this one, sameelement.go)
 	30001, // BoundingRectangle
+	30002, // ProcessId
 	30003, // ControlType
 	30005, // Name
 	30008, // HasKeyboardFocus

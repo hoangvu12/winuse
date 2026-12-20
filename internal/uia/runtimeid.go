@@ -33,19 +33,25 @@ func runtimeID(el comPtr) (string, HRESULT) {
 		return "", hr
 	}
 	defer procSafeArrayDestroy.Call(sa)
+	return safeArrayKey(sa), 0
+}
+
+// safeArrayKey reads a SAFEARRAY of int32 as runtimeKey's string; the
+// array stays the caller's.
+func safeArrayKey(sa uintptr) string {
 	var lo, hi int32
 	procSafeArrayGetLBound.Call(sa, 1, uintptr(unsafe.Pointer(&lo)))
 	procSafeArrayGetUBound.Call(sa, 1, uintptr(unsafe.Pointer(&hi)))
 	n := int(hi - lo + 1)
 	if n <= 0 {
-		return "", 0
+		return ""
 	}
 	var data *int32
 	if r, _, _ := procSafeArrayAccessData.Call(sa, uintptr(unsafe.Pointer(&data))); r != 0 || data == nil {
-		return "", HRESULT(r)
+		return ""
 	}
 	defer procSafeArrayUnaccessData.Call(sa)
-	return runtimeKey(unsafe.Slice(data, n)), 0
+	return runtimeKey(unsafe.Slice(data, n))
 }
 
 // runtimeKey joins a RuntimeId's parts into the store's key.

@@ -102,8 +102,9 @@ func resolveCacheFirst(cv cacheView, ref string, alive func(int) bool, live func
 	return live()
 }
 
-// alive reports whether the Element behind index still exists: its
-// RuntimeId reads. A Page Element (no UIA Element) and an unreadable
+// alive reports whether the Element behind index is still the one the
+// read recorded (sameAsRead): a reference to one that changed or is gone
+// resolves afresh. A Page Element (no UIA Element) and an unreadable
 // probe count as alive: the Action's own step checks them as before.
 func (c *Client) alive(ctx context.Context, hwnd uint64, index int) bool {
 	gone := false
@@ -117,8 +118,8 @@ func (c *Client) alive(ctx context.Context, hwnd uint64, index int) bool {
 		if w.thread == nil {
 			return
 		}
-		_, hr := runtimeID(el)
-		gone = hrStale(hr)
+		err = c.sameAsRead(ctx, w.thread, hwnd, index, el)
+		gone = errors.Is(err, ErrStale)
 	})
 	return !gone
 }
