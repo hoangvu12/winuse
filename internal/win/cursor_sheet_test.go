@@ -52,14 +52,18 @@ func sheetWin(t *testing.T, accent color.RGBA) *cursorWin {
 }
 
 // frame renders one frame of the cursor window: look with its tag, the
-// arrow pressed by press and rounded round of the way into the dot. It
-// returns the window's pixels and where the tip sits in them.
-func (w *cursorWin) frame(look cursorLook, press, round float64) (*surface, fpoint) {
+// arrow sized size and rounded round of the way into the dot. It returns
+// the window's pixels and where the tip sits in them.
+func (w *cursorWin) frame(look cursorLook, size, round float64) (*surface, fpoint) {
+	return w.frameOf(look, spriteFor(size, round))
+}
+
+func (w *cursorWin) frameOf(look cursorLook, k spriteKey) (*surface, fpoint) {
 	if !w.lookOK || look != w.look {
 		w.lookOK = w.renderArrow(look)
 		w.look = look
 	}
-	w.composeArrow(spriteFor(press, round))
+	w.composeArrow(k)
 	s := &surface{w: w.arrow.pix.w, h: w.arrow.pix.h, pix: append([]uint32(nil), w.arrow.pix.pix...)}
 	return s, w.layout.Tip
 }
@@ -70,7 +74,7 @@ func (w *cursorWin) lookAt(tip fpoint, name string, work Rect, scale float64) cu
 }
 
 // paintFrame puts a model frame on img as the windows show it: the
-// effects under the cursor, the cursor at its opacity.
+// effects window (the ring, the cursor in flight) under the arrow window.
 func paintFrame(img *image.RGBA, w *cursorWin, look cursorLook, f cursorFrame) {
 	if !f.Cursor {
 		return
@@ -79,20 +83,17 @@ func paintFrame(img *image.RGBA, w *cursorWin, look cursorLook, f cursorFrame) {
 		fx := &surface{w: int(r.Width()), h: int(r.Height()), pix: make([]uint32, r.Width()*r.Height())}
 		off := fpoint{X: float64(-r.Left), Y: float64(-r.Top)}
 		all := Rect{Right: r.Width(), Bottom: r.Height()}
-		if f.Smear > 0 {
-			dot := newCursorShape(look.Scale, 1)
-			head := f.Tip.add(dot.dot.scaled(f.Press)).add(off)
-			fx.drawSmear(head, f.SmearDir, f.Smear, dot.r*f.Press*cursorSmearHead, cursorSmearTail*look.Scale, look.Scale, all)
-		}
-		if f.Ghost {
-			fx.drawCursorShape(newCursorShape(look.Scale, 0), f.GhostAt.add(off), look.Scale, 1, f.GhostOp, all)
-		}
 		if f.Ring {
 			fx.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*look.Scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
 		}
+		if f.Needle > 0 {
+			fx.drawFlight(f, f.Tip.add(off), look.Scale, all)
+		}
 		paste(img, fx, int(r.Left), int(r.Top))
 	}
-	s, at := w.frame(look, f.Press, f.Round)
+	k := spriteFor(f.Size, f.Round)
+	k.bare = f.Needle > 0
+	s, at := w.frameOf(look, k)
 	for i := range s.pix {
 		s.pix[i] = dimPixel(s.pix[i], f.Opacity)
 	}
@@ -197,7 +198,7 @@ func TestAgentCursorContactSheet(t *testing.T) {
 	}
 	y += 138
 
-	heading("Click (200 %): the press, 1 → 0.93 → 1.03 → 1 over 667 ms, and the ring, a frame every 28 ms")
+	heading("Click (200 %): the dot held, the arrow springing back out of the tip, and the ring, a frame every 60 ms")
 	x = 16
 	for k := 0; k <= 12; k++ {
 		r := card(x, 116, 150, sheetLight)
@@ -206,7 +207,7 @@ func TestAgentCursorContactSheet(t *testing.T) {
 		m.startClick(t0.Add(-time.Second), Rect{Left: int32(tip.X), Top: int32(tip.Y), Right: int32(tip.X), Bottom: int32(tip.Y)}, 2, false)
 		m.appear = t0.Add(-time.Hour)
 		m.startClick(t0, Rect{}, 2, false)
-		f := m.advance(t0.Add(time.Duration(k) * cursorRingSpan / 10))
+		f := m.advance(t0.Add(time.Duration(k) * 60 * time.Millisecond))
 		paintFrame(img, def, cursorLook{Scale: 2}, f)
 		x += 121
 	}
@@ -255,9 +256,9 @@ func TestAgentCursorContactSheet(t *testing.T) {
 }
 
 // renderStrip plays a model through frames and writes them to path: a
-// panel with the whole move (the cursor every other frame, a dot every
-// frame), then one card per frame at 200 %, each with its time, the
-// rounding and the tail.
+// panel with the whole move (the cursor every frame in flight and at rest
+// at the end, a dot every frame), then one card per frame at 200 %, each
+// with its time, the rounding and the needle.
 func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Rect) {
 	const W, panelH, cardW, cardH, perRow = 1600, 520, 104, 128, 15
 	rows := (len(frames) + perRow - 1) / perRow
@@ -269,7 +270,7 @@ func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Re
 	cw := sheetWin(t, cursorAccent)
 	def := sheetWin(t, cursorAccent)
 	for i, f := range frames {
-		if i%2 == 0 {
+		if f.Travelling || i == len(frames)-1 {
 			paintFrame(img, def, cursorLook{Scale: 1}, f)
 		}
 	}
@@ -281,7 +282,7 @@ func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Re
 		paste(img, dot, int(f.Tip.X)-1, int(f.Tip.Y)-1)
 	}
 	caption(img, cw, title, image.Rect(0, panelH-30, W, panelH-6), 1.1)
-	caption(img, cw, "Every 8 ms frame at 200 %: time, how round (0 the arrow, 1 the dot) and the tail", image.Rect(0, panelH+10, W, panelH+40), 1.1)
+	caption(img, cw, "Every 8 ms frame at 200 %: time, how round (0 the arrow, 1 the dot) and how far into the needle", image.Rect(0, panelH+10, W, panelH+40), 1.1)
 	for i, f := range frames {
 		x, y := 8+(i%perRow)*(cardW+2), panelH+48+(i/perRow)*(cardH+6)
 		cardImg := image.NewRGBA(image.Rect(0, 0, cardW, cardH))
@@ -289,13 +290,13 @@ func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Re
 		c := fpoint{X: cardW * 0.55, Y: cardH * 0.36}
 		g := f
 		shift := func(p fpoint) fpoint { return fpoint{X: c.X + 2*(p.X-f.Tip.X), Y: c.Y + 2*(p.Y-f.Tip.Y)} }
-		g.Tip, g.RingAt, g.GhostAt = c, shift(f.RingAt), shift(f.GhostAt)
-		g.Smear, g.RingRadius = 2*f.Smear, 2*f.RingRadius
+		g.Tip, g.RingAt = c, shift(f.RingAt)
+		g.NeedleLen, g.NeedleWidth, g.RingRadius = 2*f.NeedleLen, 2*f.NeedleWidth, 2*f.RingRadius
 		paintFrame(cardImg, def, cursorLook{Scale: 2}, g)
 		draw.Draw(img, image.Rect(x, y, x+cardW, y+cardH), cardImg, image.Point{}, draw.Src)
 		fillRect(img, image.Rect(x, y+cardH-30, x+cardW, y+cardH), sheetDark)
 		caption(img, cw, fmt.Sprintf("%d ms", (time.Duration(i)*cursorFrameInterval).Milliseconds()), image.Rect(x, y+cardH-30, x+cardW, y+cardH-15), 0.8)
-		caption(img, cw, fmt.Sprintf("round %.2f  tail %.0f", f.Round, f.Smear), image.Rect(x, y+cardH-16, x+cardW, y+cardH-1), 0.8)
+		caption(img, cw, fmt.Sprintf("round %.2f  needle %.2f", f.Round, f.Needle), image.Rect(x, y+cardH-16, x+cardW, y+cardH-1), 0.8)
 	}
 	writePNG(t, path, img)
 }
@@ -311,7 +312,7 @@ func TestAgentCursorMorphStrip(t *testing.T) {
 	m.appear = t0.Add(-time.Hour)
 	m.startGlide(t0, start, target, 1, false, GlideFull)
 	click := m.path.arrive
-	end := m.path.dur + cursorRingSpan + 40*time.Millisecond
+	end := m.path.dur + cursorLandHold + cursorRegrow + 40*time.Millisecond
 	var frames []cursorFrame
 	for el := time.Duration(0); el <= end; el += cursorFrameInterval {
 		if el >= click && el-cursorFrameInterval < click {
@@ -320,7 +321,7 @@ func TestAgentCursorMorphStrip(t *testing.T) {
 		frames = append(frames, m.advance(t0.Add(el)))
 	}
 	renderStrip(t, filepath.Join(dir, "cursor-morph-strip.png"),
-		fmt.Sprintf("A %.0f px flight at 100 %%: the arrow every 16 ms, a dot every frame; it lands at %d ms and clicks", m.path.from.dist(m.path.to), click.Milliseconds()),
+		fmt.Sprintf("A %.0f px hop at 100 %%: the arrow, the needle, the dot; it lands at %d ms and clicks, the arrow springs back", m.path.from.dist(m.path.to), click.Milliseconds()),
 		frames, target)
 }
 
@@ -335,11 +336,11 @@ func TestAgentCursorDragStrip(t *testing.T) {
 	m.appear = t0.Add(-time.Hour)
 	m.startDrag(t0, to, 1, false)
 	var frames []cursorFrame
-	for el := time.Duration(0); el <= m.path.dur+cursorDotReform+40*time.Millisecond; el += cursorFrameInterval {
+	for el := time.Duration(0); el <= m.path.dur+cursorLandHold+cursorRegrow+40*time.Millisecond; el += cursorFrameInterval {
 		frames = append(frames, m.advance(t0.Add(el)))
 	}
 	renderStrip(t, filepath.Join(dir, "cursor-drag-strip.png"),
-		fmt.Sprintf("A %.0f px drag at 100 %%: the dot pulls a tail as long as it is fast, the arrow again at the drop (%d ms)", m.path.from.dist(m.path.to), m.path.dur.Milliseconds()),
+		fmt.Sprintf("A %.0f px drag at 100 %%: the dot the whole way, a needle at speed, the arrow again after the drop (%d ms)", m.path.from.dist(m.path.to), m.path.dur.Milliseconds()),
 		frames, to)
 }
 
@@ -495,16 +496,16 @@ func writeGIF(t *testing.T, path string, frames []*image.RGBA, step time.Duratio
 }
 
 // BenchmarkCursorFrame measures the UI thread's drawing per frame (no
-// UpdateLayeredWindow): a pressed arrow (sprites kept), a new tag, a
-// flight's frames with no sprite kept, and the effects window.
+// UpdateLayeredWindow): a landing arrow (sprites kept), a new tag, a
+// landing's frames with no sprite kept, and the effects window.
 func BenchmarkCursorFrame(b *testing.B) {
 	t := &testing.T{}
 	w := sheetWin(t, cursorAccent)
 	look := w.lookAt(fpoint{X: 500, Y: 400}, "claude", Rect{Right: 1920, Bottom: 1080}, 1)
 	w.frame(look, 1, 0)
-	b.Run("pressed", func(b *testing.B) {
+	b.Run("landing", func(b *testing.B) {
 		for i := range b.N {
-			w.composeArrow(spriteFor(0.93+0.1*float64(i%100)/100, 0))
+			w.composeArrow(spriteFor(0.45+0.65*float64(i%100)/100, 0))
 		}
 	})
 	b.Run("new tag", func(b *testing.B) {
@@ -513,14 +514,14 @@ func BenchmarkCursorFrame(b *testing.B) {
 			w.composeArrow(spriteKey{})
 		}
 	})
-	b.Run("flight, no sprite kept", func(b *testing.B) {
+	b.Run("landing, no sprite kept", func(b *testing.B) {
 		var keys []spriteKey
 		m := cursorModel{idle: time.Hour}
 		m.startClick(t0.Add(-time.Second), Rect{Left: 100, Top: 900, Right: 100, Bottom: 900}, 1, true)
-		m.startGlide(t0, Rect{}, Rect{Left: 1700, Top: 80, Right: 1740, Bottom: 100}, 1, false, GlideFull)
-		for el := time.Duration(0); el <= m.path.dur; el += cursorFrameInterval {
+		m.startClick(t0, Rect{}, 1, false)
+		for el := time.Duration(0); el <= cursorLandHold+cursorRegrow; el += cursorFrameInterval {
 			f := m.advance(t0.Add(el))
-			keys = append(keys, spriteFor(f.Press, f.Round))
+			keys = append(keys, spriteFor(f.Size, f.Round))
 		}
 		b.ResetTimer()
 		for i := range b.N {
@@ -536,10 +537,11 @@ func BenchmarkCursorFrame(b *testing.B) {
 			s.drawRing(fpoint{X: 40, Y: 40}, cursorRingFrom+float64(i%20), cursorRingWidth, 0.5, cursorAccent)
 		}
 	})
-	b.Run("drag tail", func(b *testing.B) {
-		s := &surface{w: 200, h: 60, pix: make([]uint32, 200*60)}
+	b.Run("needle", func(b *testing.B) {
+		s := &surface{w: 140, h: 60, pix: make([]uint32, 140*60)}
+		f := cursorFrame{Opacity: 1, Size: 0.8, Round: 0.5, Needle: 1, NeedleLen: 100, NeedleWidth: 7.6, Heading: fpoint{X: 1}}
 		for range b.N {
-			s.drawSmear(fpoint{X: 180, Y: 30}, fpoint{X: 1}, 140, 4.7, 0.6, 1, Rect{Right: 200, Bottom: 60})
+			s.drawFlight(f, fpoint{X: 120, Y: 30}, 1, Rect{Right: 140, Bottom: 60})
 		}
 	})
 }

@@ -6,11 +6,12 @@ package win
 // the frames this model produces; the controller (cursor.go) feeds it the
 // clock. Every tunable value is in presence_look.go.
 //
-// The arrow chases its target on a spring, straight there. Fast enough,
-// it rounds into a dot and turns back into the arrow as it lands. A drag
-// keeps the dot and pulls a tail behind it, longer the faster it goes. A
-// long jump leaves a faint ghost where it started, and a click sends a
-// thin ring out from the point.
+// A hop runs straight to its target, easing in and out, in a fixed time
+// at the default pace. Fast enough, the arrow stretches into a needle
+// along the way it goes and comes down as a dot; the dot holds a moment,
+// then the arrow springs back out of the tip. A drag keeps the dot the
+// whole way, and a click is a landing on the spot with a thin ring going
+// out from the point.
 
 import (
 	"math"
@@ -65,17 +66,16 @@ func smoothstep(t float64) float64 {
 	return t * t * (3 - 2*t)
 }
 
-// springStep is a slightly underdamped spring's way from 0 to 1 over t ∈
-// [0, 1]: it leaves at rest, closes in fast, passes the end a little and
-// settles, nudged to rest at 1 exactly at t = 1.
-func springStep(t float64) float64 {
+// spring is an underdamped spring's way from 0 to 1 over t ∈ [0, 1],
+// damping z and frequency w in units of the whole span: it leaves fast,
+// passes the end and settles, nudged to rest at 1 exactly at t = 1.
+func spring(t, z, w float64) float64 {
 	if t <= 0 {
 		return 0
 	}
 	if t >= 1 {
 		return 1
 	}
-	z, w := cursorSpringDamping, cursorSpringFreq
 	wd := w * math.Sqrt(1-z*z)
 	x := func(t float64) float64 {
 		return 1 - math.Exp(-z*w*t)*(math.Cos(wd*t)+z/math.Sqrt(1-z*z)*math.Sin(wd*t))
@@ -83,27 +83,13 @@ func springStep(t float64) float64 {
 	return x(t) + (1-x(1))*smoothstep(t)
 }
 
-func cubicBezier(x1, y1, x2, y2, x float64) float64 {
-	if x <= 0 {
-		return 0
+func easeInOutCubic(t float64) float64 {
+	t = clamp01(t)
+	if t < 0.5 {
+		return 4 * t * t * t
 	}
-	if x >= 1 {
-		return 1
-	}
-	at := func(p1, p2, u float64) float64 {
-		v := 1 - u
-		return 3*v*v*u*p1 + 3*v*u*u*p2 + u*u*u
-	}
-	lo, hi := 0.0, 1.0
-	for range 40 {
-		mid := (lo + hi) / 2
-		if at(x1, x2, mid) < x {
-			lo = mid
-		} else {
-			hi = mid
-		}
-	}
-	return at(y1, y2, (lo+hi)/2)
+	u := 2 - 2*t
+	return 1 - u*u*u/2
 }
 
 // Glide is how long a travel takes.
@@ -135,8 +121,8 @@ func glideTime(d time.Duration, glide Glide) time.Duration {
 	return max(time.Duration(float64(d)*cursorBatchGlideScale), min(cursorBatchGlideFloor, d))
 }
 
-// cursorPath is one move from → to over dur, straight; arrive is when the
-// tip first comes within a pixel of to.
+// cursorPath is one hop from → to over dur, straight; arrive is when the
+// tip first comes within a pixel of to. A drag is the dot the whole way.
 type cursorPath struct {
 	from, to fpoint
 	dur      time.Duration
@@ -146,9 +132,8 @@ type cursorPath struct {
 	scale    float64
 }
 
-// newCursorPath plans a move from → to at scale and pace. With Windows'
-// animations off it is a short plain move; a drag eases in and out
-// instead of springing.
+// newCursorPath plans a hop from → to at scale and pace. With Windows'
+// animations off it is a short plain move.
 func newCursorPath(from, to fpoint, scale float64, reduced, drag bool, glide Glide, pace cursorPace) cursorPath {
 	if scale <= 0 || math.IsNaN(scale) {
 		scale = 1
@@ -190,8 +175,8 @@ func (p cursorPath) at(t float64) fpoint {
 	if t >= 1 {
 		return p.to
 	}
-	u := springStep(t)
-	if p.reduced || p.drag {
+	u := easeInOutCubic(t)
+	if p.reduced {
 		u = minimumJerk(t)
 	}
 	return fpoint{X: p.from.X + (p.to.X-p.from.X)*u, Y: p.from.Y + (p.to.Y-p.from.Y)*u}
@@ -217,52 +202,51 @@ func (p cursorPath) heading() fpoint {
 	return fpoint{X: (p.to.X - p.from.X) / d, Y: (p.to.Y - p.from.Y) / d}
 }
 
-// roundAt is how far the arrow has rounded into the dot at elapsed: with
-// the speed, formed over cursorDotForm from the start and the arrow back
-// whole cursorDotReform before the arrival (or, on a drag, after its end).
-func (p cursorPath) roundAt(elapsed time.Duration) float64 {
-	if p.reduced || p.dur <= 0 || elapsed <= 0 {
-		return 0
-	}
-	back, end := cursorDotReform, p.arrive
-	if p.drag {
-		end = p.dur + cursorDotReform
-	}
-	if elapsed >= end {
-		return 0
-	}
-	fast := smoothstep((p.speed(min(elapsed, p.dur)) - cursorDotSpeedFrom) / (cursorDotSpeedFull - cursorDotSpeedFrom))
-	if p.drag {
-		fast = 1
-	}
-	return min(fast, clamp01(float64(elapsed)/float64(cursorDotForm)), clamp01(float64(end-elapsed)/float64(back)))
+// cursorShapeAt is the cursor's shape at one moment, logical pixels: the
+// arrow sized by size about its tip and rounded round of the way into the
+// dot, blended needle of the way into a needle len long and width wide
+// pointing along heading.
+type cursorShapeAt struct {
+	size, round, needle float64
+	len, width          float64
+	heading             fpoint
 }
 
-// smearAt is a drag's tail at elapsed, logical pixels: longer the faster
-// it goes, gone below cursorSmearMin and at the drop.
-func (p cursorPath) smearAt(elapsed time.Duration) float64 {
-	if !p.drag || p.reduced || elapsed <= 0 || elapsed >= p.dur {
-		return 0
+// shapeAt is the hop's shape at elapsed: the arrow shrinks a little as it
+// leaves, stretches into the needle with the speed, no longer than the way
+// already come, and comes down as the dot.
+func (p cursorPath) shapeAt(elapsed time.Duration) cursorShapeAt {
+	sh := cursorShapeAt{size: 1}
+	if p.reduced || p.dur <= 0 {
+		return sh
 	}
-	l := min(p.speed(elapsed)*cursorSmearPerSpeed, cursorSmearMax)
-	if l < cursorSmearMin {
-		return 0
+	sh.size = 1 - (1-cursorFlightShrink)*clamp01(float64(elapsed)/float64(cursorFlightShrinkTime))
+	sh.round = smoothstep((p.progress(elapsed) - cursorFlightRoundFrom) / (cursorFlightRoundTo - cursorFlightRoundFrom))
+	if p.drag {
+		sh.round = 1
 	}
-	return l
+	s := clamp01(p.speed(elapsed) / cursorNeedleSpeedFull)
+	sh.needle = smoothstep((s - cursorNeedleFrom) / (cursorNeedleTo - cursorNeedleFrom))
+	come := p.from.dist(p.at(p.progress(elapsed))) / p.scale
+	sh.len = min(cursorNeedleRest*(1+cursorNeedleStretch*s), cursorNeedleMax, come+cursorNeedleRest/2)
+	sh.width = cursorNeedleRest * (1 - cursorNeedleThin*s)
+	sh.heading = p.heading()
+	return sh
 }
 
-func pressScale(elapsed time.Duration) float64 {
-	if elapsed <= 0 || elapsed >= cursorPressDuration {
-		return 1
+// landing is the cursor elapsed after it comes down: the dot held for
+// cursorLandHold, then the arrow springing back from cursorLandFrom of its
+// size out of the tip; done once it is at rest.
+func landing(elapsed time.Duration) (size, round float64, done bool) {
+	if elapsed < cursorLandHold {
+		return cursorLandFrom, 1, false
 	}
-	t := float64(elapsed) / float64(cursorPressDuration)
-	for i := 1; i < len(cursorPressTimes); i++ {
-		if t <= cursorPressTimes[i] {
-			f := (t - cursorPressTimes[i-1]) / (cursorPressTimes[i] - cursorPressTimes[i-1])
-			return cursorPressValues[i-1] + (cursorPressValues[i]-cursorPressValues[i-1])*cubicBezier(0.2, 0.75, 0.25, 1, f)
-		}
+	el := elapsed - cursorLandHold
+	if el >= cursorRegrow {
+		return 1, 0, true
 	}
-	return 1
+	g := spring(float64(el)/float64(cursorRegrow), cursorRegrowDamping, cursorRegrowFreq)
+	return cursorLandFrom + (1-cursorLandFrom)*g, 1 - smoothstep(float64(el)/float64(cursorRegrowUnround)), false
 }
 
 // ringAt is a click's ring elapsed after the click: its radius in logical
@@ -279,7 +263,7 @@ func appearing(elapsed time.Duration) (scale, opacity float64) {
 		return 1, 1
 	}
 	t := clamp01(float64(elapsed) / float64(cursorAppearDuration))
-	return cursorAppearFrom + (1-cursorAppearFrom)*springStep(t), smoothstep(t * 2)
+	return cursorAppearFrom + (1-cursorAppearFrom)*spring(t, cursorRegrowDamping, cursorRegrowFreq), smoothstep(t * 2)
 }
 
 func fadeOpacity(elapsed time.Duration) float64 {
@@ -292,16 +276,14 @@ type cursorFrame struct {
 	Cursor     bool
 	Tip        fpoint
 	Opacity    float64
-	Press      float64
+	Size       float64
 	Round      float64
 	Travelling bool
 
-	Smear    float64
-	SmearDir fpoint
-
-	Ghost   bool
-	GhostAt fpoint
-	GhostOp float64
+	Needle      float64
+	NeedleLen   float64
+	NeedleWidth float64
+	Heading     fpoint
 
 	Ring       bool
 	RingAt     fpoint
@@ -328,16 +310,12 @@ type cursorModel struct {
 	reduced bool
 	pace    *cursorPace // presence.pace when nil
 
-	press      bool
-	pressStart time.Time
+	land      bool
+	landStart time.Time
 
 	ring      bool
 	ringAt    fpoint
 	ringStart time.Time
-
-	ghost      bool
-	ghostAt    fpoint
-	ghostStart time.Time
 
 	caret      bool
 	caretBar   Rect
@@ -358,15 +336,14 @@ func (m *cursorModel) idleDelay() time.Duration {
 }
 
 // startGlide begins a move to target's centre. A hidden or fading cursor
-// appears at origin's centre; a visible one sets off from where it is,
-// leaving a ghost there when the jump is long. It returns the move's
-// duration.
+// appears at origin's centre; a visible one sets off from where it is.
+// It returns the hop's duration.
 func (m *cursorModel) startGlide(now time.Time, origin, target Rect, scale float64, reduced bool, glide Glide) time.Duration {
 	return m.begin(now, origin, rectCentre(target), scale, reduced, false, glide)
 }
 
 // startDrag begins a drag from where the cursor is to target's centre:
-// the dot with its tail, the arrow again at the drop.
+// the dot the whole way, the arrow again after the drop.
 func (m *cursorModel) startDrag(now time.Time, target Rect, scale float64, reduced bool) time.Duration {
 	return m.begin(now, target, rectCentre(target), scale, reduced, true, GlideFull)
 }
@@ -376,9 +353,8 @@ func (m *cursorModel) begin(now time.Time, origin Rect, to fpoint, scale float64
 	if !m.shown || m.fading {
 		from = rectCentre(origin)
 		m.appear = now
-	} else if !drag && !reduced && from.dist(to) >= cursorGhostDistance*scale {
-		m.ghost, m.ghostAt, m.ghostStart = true, from, now
 	}
+	m.land = false
 	m.shown, m.fading = true, false
 	m.scale = scale
 	m.reduced = reduced
@@ -398,8 +374,8 @@ func (m *cursorModel) begin(now time.Time, origin Rect, to fpoint, scale float64
 	return m.path.dur
 }
 
-// startClick presses the arrow and sends a ring out from where it points.
-// A hidden cursor appears at target's centre first.
+// startClick comes down as the dot where the cursor points and sends a
+// ring out from there. A hidden cursor appears at target's centre first.
 func (m *cursorModel) startClick(now time.Time, target Rect, scale float64, reduced bool) {
 	if !m.shown || m.fading {
 		m.shown, m.fading = true, false
@@ -410,7 +386,7 @@ func (m *cursorModel) startClick(now time.Time, target Rect, scale float64, redu
 	}
 	m.reduced = reduced
 	if !reduced {
-		m.press, m.pressStart = true, now
+		m.land, m.landStart = true, now
 		m.ring, m.ringAt, m.ringStart = true, m.tipAt(now), now
 	}
 	m.lastActive = now
@@ -418,15 +394,15 @@ func (m *cursorModel) startClick(now time.Time, target Rect, scale float64, redu
 
 // hide takes the cursor off the screen at once.
 func (m *cursorModel) hide() {
-	m.shown, m.fading, m.travel, m.arrived, m.press, m.caret = false, false, false, true, false, false
-	m.ring, m.ghost = false, false
+	m.shown, m.fading, m.travel, m.arrived, m.land, m.caret = false, false, false, true, false, false
+	m.ring = false
 }
 
-// shift moves the cursor, its move and its effects by d: its Window moved.
+// shift moves the cursor, its hop and its ring by d: its Window moved.
 func (m *cursorModel) shift(d fpoint) {
 	m.tip = m.tip.add(d)
 	m.path.shift(d)
-	m.ringAt, m.ghostAt = m.ringAt.add(d), m.ghostAt.add(d)
+	m.ringAt = m.ringAt.add(d)
 }
 
 func (m *cursorModel) tipAt(now time.Time) fpoint {
@@ -438,7 +414,7 @@ func (m *cursorModel) tipAt(now time.Time) fpoint {
 
 // advance moves the model to now and returns the frame to show.
 func (m *cursorModel) advance(now time.Time) cursorFrame {
-	f := cursorFrame{Press: 1}
+	f := cursorFrame{Size: 1}
 	el := now.Sub(m.start)
 	if m.travel {
 		t := m.path.progress(el)
@@ -446,26 +422,21 @@ func (m *cursorModel) advance(now time.Time) cursorFrame {
 		if el >= m.path.arrive {
 			m.arrived = true
 		}
-		if t >= 1 && !m.path.drag {
+		if t >= 1 {
 			m.travel, m.arrived = false, true
-		}
-		if m.path.drag && el >= m.path.dur+cursorDotReform {
-			m.travel, m.arrived = false, true
+			if end := m.start.Add(m.path.dur); !m.reduced && (!m.land || m.landStart.Before(end)) {
+				m.land, m.landStart = true, end
+			}
 		}
 	}
-	if m.shown {
-		f.Round = m.path.roundAt(el)
-		if l := m.path.smearAt(el); l > 0 {
-			f.Smear, f.SmearDir = l*m.scale, m.path.heading()
-		}
-	}
-	if m.press {
-		pel := now.Sub(m.pressStart)
-		if pel >= cursorPressDuration {
-			m.press = false
-		} else {
-			f.Press = pressScale(pel)
-		}
+	if m.travel {
+		sh := m.path.shapeAt(el)
+		f.Size, f.Round, f.Needle, f.Heading = sh.size, sh.round, sh.needle, sh.heading
+		f.NeedleLen, f.NeedleWidth = sh.len*m.scale, sh.width*m.scale
+	} else if m.land {
+		size, round, done := landing(now.Sub(m.landStart))
+		m.land = !done
+		f.Size, f.Round = size, round
 	}
 	if m.ring {
 		rel := now.Sub(m.ringStart)
@@ -474,14 +445,6 @@ func (m *cursorModel) advance(now time.Time) cursorFrame {
 		} else {
 			r, op := ringAt(rel)
 			f.Ring, f.RingAt, f.RingRadius, f.RingOp = true, m.ringAt, r*m.scale, op
-		}
-	}
-	if m.ghost {
-		gel := now.Sub(m.ghostStart)
-		if gel >= cursorGhostSpan {
-			m.ghost = false
-		} else {
-			f.Ghost, f.GhostAt, f.GhostOp = true, m.ghostAt, cursorGhostOpacity*(1-float64(gel)/float64(cursorGhostSpan))
 		}
 	}
 	if m.caret {
@@ -509,9 +472,9 @@ func (m *cursorModel) advance(now time.Time) cursorFrame {
 		if !m.reduced {
 			grow, in = appearing(now.Sub(m.appear))
 		}
-		f.Cursor, f.Tip, f.Opacity, f.Press = true, m.tipAt(now), op*in, f.Press*grow
+		f.Cursor, f.Tip, f.Opacity, f.Size = true, m.tipAt(now), op*in, f.Size*grow
 	} else {
-		f.Round, f.Smear = 0, 0
+		f.Round, f.Needle = 0, 0
 	}
 	f.Travelling = m.travel && !m.arrived
 	return f
@@ -522,7 +485,7 @@ func (m *cursorModel) idleDue(now time.Time) bool {
 }
 
 func (m *cursorModel) animating(now time.Time) bool {
-	return m.travel || m.press || m.ring || m.ghost || m.caret || m.fading ||
+	return m.travel || m.land || m.ring || m.caret || m.fading ||
 		(m.shown && !m.reduced && now.Sub(m.appear) < cursorAppearDuration)
 }
 

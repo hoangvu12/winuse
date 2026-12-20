@@ -289,7 +289,7 @@ func (l *layeredWin) destroy() {
 
 // cursorWin is the Win32 cursorView.
 type cursorWin struct {
-	arrow, fx *layeredWin // the arrow with its tag; the ghost, ring and drag tail
+	arrow, fx *layeredWin // the arrow with its tag; the ring and the cursor in flight
 	caret     *layeredWin // the insertion caret (cursor_caret.go)
 
 	accent color.RGBA // the tag, the ring and the caret: this Agent's colour
@@ -301,7 +301,7 @@ type cursorWin struct {
 	shown   spriteKey // the arrow in the window's pixels
 	shownOK bool      // shown is valid
 
-	// The arrow's pressed and rounded sprites (arrowReach-sized squares,
+	// The arrow's sized and rounded sprites (arrowReach-sized squares,
 	// the tip at their centre), kept per scale.
 	spriteScale float64
 	sprites     map[spriteKey][]uint32
@@ -465,7 +465,7 @@ func (w *cursorWin) measureLabel(text string, px, scale float64) int32 {
 	return sz.CX
 }
 
-func (w *cursorWin) showCursor(tip fpoint, opacity, press, round float64, look cursorLook) {
+func (w *cursorWin) showCursor(tip fpoint, opacity, size, round float64, bare bool, look cursorLook) {
 	if !w.lookOK || look != w.look {
 		w.lookOK = w.renderArrow(look)
 		w.look = look
@@ -474,7 +474,8 @@ func (w *cursorWin) showCursor(tip fpoint, opacity, press, round float64, look c
 	if !w.lookOK {
 		return
 	}
-	k := spriteFor(press, round)
+	k := spriteFor(size, round)
+	k.bare = bare
 	if !w.shownOK || k != w.shown {
 		w.composeArrow(k)
 		w.shown, w.shownOK = k, true
@@ -511,20 +512,20 @@ func (w *cursorWin) readySprites(scale float64) {
 	w.sprites = map[spriteKey][]uint32{}
 }
 
-// spriteKey names one kept sprite: the arrow pressed to
-// 1 + press·cursorPressStep and rounded round·cursorDotStep into the dot.
-type spriteKey struct{ press, round int }
+// spriteKey names one kept sprite: the arrow sized
+// 1 + size·cursorSizeStep and rounded round·cursorDotStep into the dot; a
+// bare window shows the tag alone.
+type spriteKey struct {
+	size, round int
+	bare        bool
+}
 
 // cursorSpriteCap bounds the kept sprites; past it they are dropped and
 // made again as needed.
 const cursorSpriteCap = 256
 
-// cursorPressStep is the press sprites' scale step: the click's 0.93–1.03
-// squeeze is about twenty kept sprites, each made once.
-const cursorPressStep = 0.005
-
 // sprite is the arrow for k, made on first use and kept: every frame of a
-// pressed or rounding arrow copies one.
+// landing arrow copies one.
 func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	if sp, ok := w.sprites[k]; ok {
 		return sp
@@ -535,17 +536,17 @@ func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	n := int(2*w.spriteR) + 1
 	s := surface{w: n, h: n, pix: make([]uint32, n*n)}
 	c := float64(w.spriteR)
-	sh := newCursorShape(w.spriteScale, float64(k.round)*cursorDotStep)
-	s.drawCursorShape(sh, fpoint{X: c, Y: c}, w.spriteScale, 1+float64(k.press)*cursorPressStep, 1, Rect{Right: int32(n), Bottom: int32(n)})
+	sh := newCursorShape(w.spriteScale, 1+float64(k.size)*cursorSizeStep, float64(k.round)*cursorDotStep)
+	s.drawCursorShape(sh, fpoint{X: c, Y: c}, w.spriteScale, 1, Rect{Right: int32(n), Bottom: int32(n)})
 	w.sprites[k] = s.pix
 	return s.pix
 }
 
-// spriteFor is the sprite key of an arrow pressed by press and rounded
-// round of the way into the dot.
-func spriteFor(press, round float64) spriteKey {
+// spriteFor is the sprite key of an arrow sized size and rounded round of
+// the way into the dot.
+func spriteFor(size, round float64) spriteKey {
 	return spriteKey{
-		press: int(math.Round((press - 1) / cursorPressStep)),
+		size:  int(math.Round((size - 1) / cursorSizeStep)),
 		round: int(math.Round(clamp01(round) / cursorDotStep)),
 	}
 }
@@ -559,6 +560,9 @@ func (w *cursorWin) composeArrow(k spriteKey) {
 	}
 	copy(s.pix, w.base)
 	w.arrow.touch()
+	if k.bare {
+		return
+	}
 	r := w.spriteR
 	tip := w.layout.Tip
 	ox, oy := int(tip.X)-int(r), int(tip.Y)-int(r)
@@ -613,8 +617,8 @@ func (w *cursorWin) hideCursor() {
 	}
 }
 
-// showEffects draws f's ghost, ring and drag tail at scale into a window
-// just around them.
+// showEffects draws f's ring and its cursor in flight at scale into a
+// window just around them.
 func (w *cursorWin) showEffects(f cursorFrame, scale float64) {
 	r := effectsRect(f, scale)
 	if r.Width() <= 0 || r.Height() <= 0 || !w.fx.resize(r.Width(), r.Height()) {
@@ -625,16 +629,11 @@ func (w *cursorWin) showEffects(f cursorFrame, scale float64) {
 	s.clear()
 	off := fpoint{X: float64(-r.Left), Y: float64(-r.Top)}
 	all := Rect{Right: r.Width(), Bottom: r.Height()}
-	if f.Smear > 0 {
-		dot := newCursorShape(scale, 1)
-		head := f.Tip.add(dot.dot.scaled(f.Press)).add(off)
-		s.drawSmear(head, f.SmearDir, f.Smear, dot.r*f.Press*cursorSmearHead, cursorSmearTail*scale, scale, all)
-	}
-	if f.Ghost {
-		s.drawCursorShape(newCursorShape(scale, 0), f.GhostAt.add(off), scale, 1, f.GhostOp, all)
-	}
 	if f.Ring {
 		s.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
+	}
+	if f.Needle > 0 {
+		s.drawFlight(f, f.Tip.add(off), scale, all)
 	}
 	w.fx.touch()
 	w.fx.present(r.Left, r.Top, 1)

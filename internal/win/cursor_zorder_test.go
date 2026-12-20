@@ -146,8 +146,8 @@ func TestTheCursorMovesWithItsWindow(t *testing.T) {
 	}
 	c.postWait(func() { c.ui.click(4242, Rect{Left: 850, Top: 390, Right: 890, Bottom: 410}) }, time.Second)
 	tickAt(t0.Add(dur + 2*time.Second + 100*time.Millisecond))
-	if st := view.state(); st.tip != want || st.press >= 1 {
-		t.Errorf("the click presses where the cursor rests on the moved Window: %+v", st)
+	if st := view.state(); st.tip != want || st.round != 1 {
+		t.Errorf("the click lands as the dot where the cursor rests on the moved Window: %+v", st)
 	}
 	if s := view.state(); len(s.anchors) != 2 || s.anchors[0] != 4242 || s.anchors[1] != 4242 {
 		t.Errorf("raises = %v, want one just above window 4242 per Action", s.anchors)

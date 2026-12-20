@@ -1,9 +1,9 @@
 package win
 
 // The Agent Cursor (headless spec, ADR 0010, ticket 03): a
-// presentation-only second cursor that glides to the Element a Headless
-// Action targets, its Agent's name in a tag beside it, and presses on the
-// click — so headless work is never invisible, without taking the user's
+// presentation-only second cursor that hops to the Element a Headless
+// Action targets, its Agent's name in a tag beside it when several Agents
+// run, and lands as a dot on the click — so headless work is never invisible, without taking the user's
 // pointer, keyboard or foreground.
 //
 // The API takes screen rectangles (physical pixels) and text only,
@@ -308,7 +308,8 @@ func (c *AgentCursor) Click(target Rect) {
 	c.ClickAbove(0, target)
 }
 
-// ClickAbove presses the arrow and sends a ring out from where it points,
+// ClickAbove lands the cursor as the dot and sends a ring out from where
+// it points,
 // the windows just above anchor. Non-blocking.
 func (c *AgentCursor) ClickAbove(anchor uint64, target Rect) {
 	if c == nil {
@@ -318,7 +319,7 @@ func (c *AgentCursor) ClickAbove(anchor uint64, target Rect) {
 }
 
 // DragAbove drags the cursor from where it is to target's centre, the
-// windows just above anchor: the dot pulling a tail, the arrow again at
+// windows just above anchor: the dot the whole way, the arrow again after
 // the drop. Non-blocking.
 func (c *AgentCursor) DragAbove(anchor uint64, target Rect) {
 	if c == nil {
@@ -362,12 +363,12 @@ type cursorView interface {
 	// measureLabel is text's width in pixels in the tag's face at px
 	// logical pixels at scale.
 	measureLabel(text string, px, scale float64) int32
-	// showCursor shows the arrow at tip, scaled by press about its tip and
+	// showCursor shows the arrow at tip, sized by size about its tip and
 	// rounded round of the way into the dot, with the look's name tag, the
-	// whole at opacity.
-	showCursor(tip fpoint, opacity, press, round float64, look cursorLook)
+	// whole at opacity; bare shows the tag alone.
+	showCursor(tip fpoint, opacity, size, round float64, bare bool, look cursorLook)
 	hideCursor()
-	// showEffects shows f's ghost, ring and drag tail at scale.
+	// showEffects shows f's ring and its cursor in flight at scale.
 	showEffects(f cursorFrame, scale float64)
 	hideEffects()
 	// reducedMotion reports whether Windows' animation effects are off.
@@ -493,7 +494,7 @@ func (u *cursorUI) lookFor(tip fpoint, name string, work Rect, scale float64) cu
 	return look
 }
 
-// click starts a Click's press and ring (see AgentCursor.ClickAbove).
+// click starts a Click's landing and ring (see AgentCursor.ClickAbove).
 func (u *cursorUI) click(anchor uint64, target Rect) {
 	if u.closed {
 		return
@@ -589,11 +590,11 @@ func (u *cursorUI) traceFrame(now, began time.Time, animating bool) {
 // show hands one frame to the view.
 func (u *cursorUI) show(f cursorFrame) {
 	if f.Cursor {
-		u.view.showCursor(f.Tip, f.Opacity, f.Press, f.Round, u.look)
+		u.view.showCursor(f.Tip, f.Opacity, f.Size, f.Round, f.Needle > 0, u.look)
 	} else {
 		u.view.hideCursor()
 	}
-	if f.Cursor && (f.Ghost || f.Ring || f.Smear > 0) {
+	if f.Cursor && (f.Ring || f.Needle > 0) {
 		u.view.showEffects(f, u.look.Scale)
 	} else {
 		u.view.hideEffects()

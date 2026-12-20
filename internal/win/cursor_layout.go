@@ -19,6 +19,7 @@ package win
 import (
 	"math"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -53,37 +54,24 @@ func arrowPoints(scale float64) []fpoint {
 	return pts
 }
 
-// arrowCentroid is the middle of the upright arrow's body at scale 1,
-// off its tip.
-func arrowCentroid() fpoint {
-	pts := arrowPoints(1)
-	var a, cx, cy float64
-	for i := range pts {
-		p, q := pts[i], pts[(i+1)%len(pts)]
-		cr := p.X*q.Y - q.X*p.Y
-		a += cr
-		cx += (p.X + q.X) * cr
-		cy += (p.Y + q.Y) * cr
-	}
-	return fpoint{X: cx / (3 * a), Y: cy / (3 * a)}
-}
-
 func arrowOutset(scale float64) float64 {
 	return (cursorArrowRim + math.Hypot(cursorArrowShadowX, cursorArrowShadowY) + 2.5*cursorArrowShadowBlur) * scale
 }
 
-// arrowGrowMax is the most the arrow's pixels grow from the tip: pressed
-// to its largest.
+// arrowGrowMax is the most the arrow grows past its size: springing back
+// after a landing, or appearing.
 func arrowGrowMax() float64 {
-	press := 1.0
-	for _, v := range cursorPressValues {
-		press = math.Max(press, v)
+	most := 1.0
+	for el := time.Duration(0); el <= cursorLandHold+cursorRegrow; el += time.Millisecond {
+		size, _, _ := landing(el)
+		grow, _ := appearing(el)
+		most = math.Max(most, math.Max(size, grow))
 	}
-	return press
+	return most
 }
 
 // arrowReach is the radius about the tip that the arrow's pixels can
-// touch at scale, pressed to its largest: the farthest point of the
+// touch at scale, grown to its largest: the farthest point of the
 // outline with its rim and shadow, plus a pixel.
 func arrowReach(scale float64) int32 {
 	far := 0.0
@@ -324,7 +312,7 @@ func chooseLabelFace(faces []string, resolve func(face string) string) string {
 }
 
 // effectsRect is the effects window's screen rectangle for f at scale:
-// around its ghost, its ring and its drag tail. Empty when it has none.
+// around its ring and its cursor in flight. Empty when it has neither.
 func effectsRect(f cursorFrame, scale float64) Rect {
 	var r Rect
 	add := func(b Rect) {
@@ -340,16 +328,13 @@ func effectsRect(f cursorFrame, scale float64) Rect {
 			Right: int32(math.Ceil(p.X + g)), Bottom: int32(math.Ceil(p.Y + g)),
 		}
 	}
-	if f.Ghost {
-		add(around(f.GhostAt, float64(arrowReach(scale))))
-	}
 	if f.Ring {
 		add(around(f.RingAt, f.RingRadius+cursorRingWidth*scale+2))
 	}
-	if f.Smear > 0 {
-		g := (cursorDotRadius*arrowGrowMax())*scale + arrowOutset(scale) + 1
-		head := f.Tip.add(arrowCentroid().scaled(cursorDotAnchor * scale))
-		add(unionRect(around(head, g), around(head.add(f.SmearDir.scaled(-f.Smear)), g)))
+	if f.Needle > 0 {
+		g := arrowOutset(scale) + 1
+		add(around(f.Tip, math.Max(float64(arrowReach(scale)), f.NeedleWidth/2+g)))
+		add(around(f.Tip.add(f.Heading.scaled(-f.NeedleLen)), cursorNeedleTail*scale+g))
 	}
 	return r
 }

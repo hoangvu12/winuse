@@ -53,8 +53,9 @@ const (
 )
 
 // The Agent Cursor's look, logical pixels off the tip: a rounded ink
-// arrowhead with no stem, a white rim and a soft shadow. In flight it
-// rounds into a dot; on a drag the dot pulls a tapered tail.
+// arrowhead with no stem, a white rim and a soft shadow. A hop stretches it
+// into a needle along the way it goes, lands as a dot and springs the
+// arrow back out of the tip.
 var (
 	cursorArrowWingTop    = fpoint{X: 17, Y: 6.5}
 	cursorArrowWingBottom = fpoint{X: 6.5, Y: 17}
@@ -72,57 +73,55 @@ const (
 	cursorArrowShadowBlur  = 2.2
 	cursorArrowCornerSteps = 8
 
-	cursorDotRadius    = 5.5
-	cursorDotAnchor    = 0.9
-	cursorDotSpeedFrom = 800.0
-	cursorDotSpeedFull = 1600.0
-	cursorDotForm      = 33 * time.Millisecond
-	cursorDotReform    = 45 * time.Millisecond
-	cursorDotStep      = 1.0 / 16
+	cursorDotRadius = 3.9
+	cursorDotStep   = 1.0 / 16
+	cursorSizeStep  = 0.01
 
-	cursorSpringDamping = 0.78
-	cursorSpringFreq    = 9.0
-	cursorPaceKnee      = 120.0
-	cursorPaceDefault   = "default"
+	cursorNeedleRest      = 17.0
+	cursorNeedleStretch   = 6.0
+	cursorNeedleMax       = 100.0
+	cursorNeedleThin      = 0.55
+	cursorNeedleTail      = 0.35
+	cursorNeedleSpeedFull = 6000.0
+	cursorNeedleFrom      = 0.12
+	cursorNeedleTo        = 0.5
 
-	cursorGhostOpacity  = 0.28
-	cursorGhostSpan     = 90 * time.Millisecond
-	cursorGhostDistance = 80.0
+	cursorFlightShrink     = 0.8
+	cursorFlightShrinkTime = 20 * time.Millisecond
+	cursorFlightRoundFrom  = 0.3
+	cursorFlightRoundTo    = 0.75
+
+	cursorLandHold      = 160 * time.Millisecond
+	cursorLandFrom      = 0.45
+	cursorRegrow        = 600 * time.Millisecond
+	cursorRegrowUnround = 90 * time.Millisecond
+	cursorRegrowDamping = 0.43
+	cursorRegrowFreq    = 6.96
+
+	cursorPaceKnee    = 120.0
+	cursorPaceDefault = "default"
 
 	cursorRingFrom    = 9.0
-	cursorRingTo      = 30.0
-	cursorRingWidth   = 1.3
-	cursorRingOpacity = 0.75
+	cursorRingTo      = 28.0
+	cursorRingWidth   = 1.2
+	cursorRingOpacity = 0.55
 	cursorRingLift    = 0.1
-	cursorRingSpan    = 280 * time.Millisecond
-
-	cursorSmearPerSpeed = 0.06
-	cursorSmearMin      = 6.0
-	cursorSmearMax      = 140.0
-	cursorSmearTail     = 0.6
-	cursorSmearHead     = 0.85
+	cursorRingSpan    = 260 * time.Millisecond
 
 	cursorAppearDuration = 200 * time.Millisecond
 	cursorAppearFrom     = 0.6
-	cursorPressDuration  = 667 * time.Millisecond
 	cursorFadeDuration   = 200 * time.Millisecond
 )
 
-// cursorPace is how long a move takes: at600 for 600 logical pixels,
-// growing with the log of the distance, within least and most. The zero
-// pace moves at once.
+// cursorPace is how long a hop takes: at600 for 600 logical pixels,
+// growing with the log of the distance, within least and most.
 type cursorPace struct{ at600, least, most time.Duration }
 
 var cursorPaces = map[string]cursorPace{
-	"deliberate": {at600: 720 * time.Millisecond, least: 260 * time.Millisecond, most: 1100 * time.Millisecond},
-	"default":    {at600: 440 * time.Millisecond, least: 170 * time.Millisecond, most: 700 * time.Millisecond},
-	"fastest":    {},
+	"deliberate": {at600: 340 * time.Millisecond, least: 250 * time.Millisecond, most: 400 * time.Millisecond},
+	"default":    {at600: 90 * time.Millisecond, least: 90 * time.Millisecond, most: 90 * time.Millisecond},
+	"fastest":    {at600: 50 * time.Millisecond, least: 50 * time.Millisecond, most: 50 * time.Millisecond},
 }
-
-var (
-	cursorPressTimes  = []float64{0, 0.35, 0.6, 1}
-	cursorPressValues = []float64{1, 0.93, 1.03, 1}
-)
 
 // PresenceConfigName is the optional file in %LOCALAPPDATA%\winuse that
 // overrides the presence overlay's accent colour, wording and linger:
