@@ -45,6 +45,9 @@ type Client struct {
 	Dial func(ctx context.Context) (net.Conn, error)
 	// Spawn starts a detached helper process.
 	Spawn func() error
+	// SpawnEndsWithCaller reports whether a helper spawned now ends when
+	// this command does (win.JobEndsChildren; nil: never).
+	SpawnEndsWithCaller func() bool
 	// Verify checks the dialed pipe is served by our own helper (anti-squat).
 	Verify func(conn net.Conn) error
 	// Running reports whether a helper holds the single-instance mutex,
@@ -77,10 +80,11 @@ func DefaultClient() (*Client, error) {
 		return dialHelper(ctx, id)
 	}
 	return &Client{
-		Dial:    dial,
-		Spawn:   win.SpawnHelper,
-		Verify:  func(conn net.Conn) error { return verifyHelper(conn, id) },
-		Running: func() bool { return pipe.SingletonHeld(id) },
+		Dial:                dial,
+		Spawn:               win.SpawnHelper,
+		SpawnEndsWithCaller: win.JobEndsChildren,
+		Verify:              func(conn net.Conn) error { return verifyHelper(conn, id) },
+		Running:             func() bool { return pipe.SingletonHeld(id) },
 	}, nil
 }
 
@@ -98,13 +102,14 @@ func DefaultClient() (*Client, error) {
 // wait (drainNote).
 func (c *Client) Call(ctx context.Context, req *protocol.Request) (*protocol.Response, error) {
 	var lastErr error
-	restarted, drained := false, false
+	restarted, drained, ends := false, false, false
 	for attempt := 0; attempt < 2; attempt++ {
-		conn, waited, err := c.dialOrStart(ctx, protocol.Budget(req, protocol.RequestTimeout))
+		conn, waited, spawnedEnds, err := c.dialOrStart(ctx, protocol.Budget(req, protocol.RequestTimeout))
 		if err != nil {
 			return nil, err
 		}
 		drained = drained || waited
+		ends = ends || spawnedEnds
 		resp, err := c.roundTrip(conn, req)
 		conn.Close()
 		if err == nil {
@@ -122,6 +127,9 @@ func (c *Client) Call(ctx context.Context, req *protocol.Request) (*protocol.Res
 			}
 			if restarted && !resp.Stale {
 				resp.Out = withNote(resp.Out, restartNote)
+			}
+			if ends && !resp.Stale {
+				resp.Out = withNote(resp.Out, endsWithCallerNote)
 			}
 			return resp, nil
 		}
@@ -142,6 +150,10 @@ func (c *Client) Call(ctx context.Context, req *protocol.Request) (*protocol.Res
 // its own build (desktop-parity ticket 25): the old helper's Window
 // States and Element Indexes went with it.
 const restartNote = "Note: the helper was restarted for another winuse build, so Window States and Element Indexes from before are gone; read the Window again, or use name: or id:, which re-resolve live.\n"
+
+// endsWithCallerNote ends the answer of a command that had to start the
+// helper inside a job that ends all its processes with the command.
+const endsWithCallerNote = "Note: this command runs in a job that ends every process it started when the command ends, so the helper winuse started here, and any App or browser it launches, end with it; Window States and Element Indexes do not carry over. To keep them, run winuse __helper in a shell that stays open.\n"
 
 // drainNote ends an answer that first waited for the old helper to finish
 // the requests it was running and exit (desktop-parity ticket 25).
@@ -188,12 +200,13 @@ func (c *Client) waitPipeGone(ctx context.Context, wait time.Duration) {
 
 // dialOrStart dials the helper; if none is running it spawns one and dials
 // until it appears. A helper on its way out is waited for first, up to
-// budget (waitExit); drained reports it was still running requests.
-func (c *Client) dialOrStart(ctx context.Context, budget time.Duration) (conn net.Conn, drained bool, err error) {
+// budget (waitExit); drained reports it was still running requests, and
+// spawnedEnds that the helper it spawned ends with this command.
+func (c *Client) dialOrStart(ctx context.Context, budget time.Duration) (conn net.Conn, drained, spawnedEnds bool, err error) {
 	start := time.Now()
 	conn, err = c.dialOnce(ctx)
 	if err == nil {
-		return conn, false, nil
+		return conn, false, false, nil
 	}
 	if c.exiting(ctx, err) {
 		if c.exitWait != 0 {
@@ -201,14 +214,15 @@ func (c *Client) dialOrStart(ctx context.Context, budget time.Duration) (conn ne
 		}
 		conn, drained, err = c.waitExit(ctx, err, start.Add(budget))
 		if conn != nil || err != nil {
-			return conn, drained, err
+			return conn, drained, false, err
 		}
 	} else if !errors.Is(err, ErrNoHelper) {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	if err := c.Spawn(); err != nil {
-		return nil, drained, fmt.Errorf("starting helper: %w", err)
+		return nil, drained, false, fmt.Errorf("starting helper: %w", err)
 	}
+	spawnedEnds = c.SpawnEndsWithCaller != nil && c.SpawnEndsWithCaller()
 	wait := c.spawnWait
 	if wait == 0 {
 		wait = spawnDialWait
@@ -216,7 +230,7 @@ func (c *Client) dialOrStart(ctx context.Context, budget time.Duration) (conn ne
 	spawnCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	conn, err = c.dialUntil(spawnCtx)
-	return conn, drained, err
+	return conn, drained, spawnedEnds, err
 }
 
 // dialOnce dials the helper once, within dialTimeout.
