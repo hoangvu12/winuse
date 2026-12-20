@@ -443,6 +443,28 @@ func TestTabTargetActsWithoutTouchingTheUsersTab(t *testing.T) {
 	r.noUserImpact(t)
 }
 
+func TestAnotherAgentsClickInTheTabIsRefused(t *testing.T) {
+	r := newBgRig(t)
+	click := protocol.ClickArgs{Window: "301:e200", ElementIndex: idx(elSignIn)}
+	for _, who := range []string{"claude", "reviewer"} {
+		if _, e := r.as(t, who, "get-window-state", protocol.GetWindowArgs{Window: "301:e200"}); e != nil {
+			t.Fatal(e.Msg)
+		}
+	}
+	if _, e := r.as(t, "claude", "click", click); e != nil {
+		t.Fatal(e.Msg)
+	}
+	before := len(r.sent(bgDocs, "Input."))
+	_, e := r.as(t, "reviewer", "click", click)
+	if e == nil || e.Msg != "another agent (claude) is working in this Chrome tab, so winuse did not act in it; nothing was sent" ||
+		!strings.HasPrefix(e.Hint, "work in a Tab of your own") {
+		t.Fatalf("reviewer's click in claude's Tab: %+v", e)
+	}
+	if got := r.sent(bgDocs, "Input."); len(got) != before {
+		t.Errorf("reviewer's input reached the Tab: %v", got[before:])
+	}
+}
+
 // TestTabTargetNavigateNotesAnHTTPError: navigate on a Tab target in the
 // background notes a 4xx/5xx as navigate on a Window does
 // (bladebro-ideas 02), and leaves the user's Tab alone.

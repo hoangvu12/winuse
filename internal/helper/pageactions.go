@@ -38,6 +38,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/hoangvu12/winuse/internal/browser"
 	"github.com/hoangvu12/winuse/internal/keys"
 	"github.com/hoangvu12/winuse/internal/page"
 	"github.com/hoangvu12/winuse/internal/protocol"
@@ -340,7 +341,7 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 	}
 	if run.check != nil {
 		if err := run.check(ctx); err != nil {
-			return "", pageFailure(err, run, 0)
+			return "", s.pageFailure(err, run, 0)
 		}
 	}
 	aim, err := o.Aim(ctx, run.aim)
@@ -349,7 +350,7 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 		if run.intoView && errors.As(err, &na) && na.Why == page.WhyOutside {
 			err = &page.VerifyError{Msg: fmt.Sprintf("the Page scrolled, but element %d is still outside its visible part", run.index)}
 		}
-		return "", pageFailure(err, run, 0)
+		return "", s.pageFailure(err, run, 0)
 	}
 	label := cursorLabel(run.verb, s.pageElementName(ctx, w, run.index, aim.Name))
 	// No origin, no cursor: gliding to the Window's centre and rippling
@@ -373,7 +374,7 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 	}
 	in, err := page.NewInput(ctx, o.Client, o.TopSession(), esc.Stopped, o.SessionID)
 	if err != nil {
-		return "", pageFailure(err, run, 0)
+		return "", s.pageFailure(err, run, 0)
 	}
 	defer in.Close()
 	defer s.holdChoosers(ctx, w, o)() // file chooser interception for this Action (ticket 06)
@@ -393,7 +394,7 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 		return okOutput + note, nil
 	}
 	if err != nil {
-		return "", pageFailure(err, run, in.Sent)
+		return "", s.pageFailure(err, run, in.Sent)
 	}
 	return okWith(in.Notes...), nil // what the input noted: a field that handed its focus over (bladebro-ideas 09)
 }
@@ -448,9 +449,14 @@ func (s Services) watchNewTabs(ctx context.Context, o *page.Origin) {
 
 // pageFailure maps a Page Action's failure. sent is how many input events
 // had gone out: with none, the failure says "nothing was sent".
-func pageFailure(err error, run pageRun, sent int) *Error {
+func (s Services) pageFailure(err error, run pageRun, sent int) *Error {
 	w, index := run.w, run.index
 	id := strconv.FormatUint(w.ID, 10)
+	if s.Pages != nil {
+		if p, ok := browser.AsProblem(err, s.Pages.Browser(w)); ok {
+			return nothingSentIf(sent, Fail(p.Sentence(), p.Next()))
+		}
+	}
 	what := fmt.Sprintf("element %d", index)
 	if index < 0 {
 		what = "the focused element of the Page"
@@ -549,7 +555,7 @@ func (s Services) pageClick(ctx context.Context, w win.WindowInfo, index int, o 
 	}
 	aim, err := o.Aim(ctx, opts)
 	if err != nil {
-		return "", pageFailure(err, run, 0)
+		return "", s.pageFailure(err, run, 0)
 	}
 	return s.runAction(ctx, strconv.FormatUint(w.ID, 10), func(ctx context.Context, w win.WindowInfo) (string, *Error) {
 		x, y, rerr := s.pageScreenPoint(ctx, w, o, aim)
@@ -695,7 +701,7 @@ func (s Services) pageScroll(ctx context.Context, w win.WindowInfo, index int, o
 				if errors.As(err, &na) && na.Why == page.WhyOutside {
 					err = &page.VerifyError{Msg: fmt.Sprintf("the Page scrolled, but element %d is still outside its visible part", index)}
 				}
-				return "", pageFailure(err, run, 1)
+				return "", s.pageFailure(err, run, 1)
 			}
 			return okOutput, nil
 		})
@@ -714,7 +720,7 @@ func (s Services) pageScroll(ctx context.Context, w win.WindowInfo, index int, o
 	}
 	aim, err := o.Aim(ctx, run.aim)
 	if err != nil {
-		return "", pageFailure(err, run, 0)
+		return "", s.pageFailure(err, run, 0)
 	}
 	ux, uy := wheelDelta(plan.dir, plan.steps)
 	return s.runAction(ctx, strconv.FormatUint(w.ID, 10), func(ctx context.Context, w win.WindowInfo) (string, *Error) {
@@ -831,7 +837,7 @@ func (s Services) runPageInput(ctx context.Context, w win.WindowInfo, o *page.Or
 	run := pageRun{noun: p.noun, done: "sent", w: w, index: -1, origin: o}
 	in, err := page.NewInput(ctx, o.Client, o.TopSession(), esc.Stopped)
 	if err != nil {
-		return "", pageFailure(err, run, 0)
+		return "", s.pageFailure(err, run, 0)
 	}
 	defer in.Close()
 	defer s.holdChoosers(ctx, w, o)() // Enter or Space on a file input opens a chooser too
@@ -851,7 +857,7 @@ func (s Services) runPageInput(ctx context.Context, w win.WindowInfo, o *page.Or
 		return okOutput + note, nil
 	}
 	if err != nil {
-		return "", pageFailure(err, run, in.Sent)
+		return "", s.pageFailure(err, run, in.Sent)
 	}
 	return okOutput, nil
 }
