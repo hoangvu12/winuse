@@ -196,8 +196,6 @@ func Refusal(method, sessionID string) (int, string) {
 	return 0, ""
 }
 
-// actingMethods are the tab methods besides Input.* that change what the
-// user sees in a tab.
 var actingMethods = map[string]bool{
 	"Page.navigate":               true,
 	"Page.reload":                 true,

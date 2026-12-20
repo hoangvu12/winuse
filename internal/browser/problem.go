@@ -228,7 +228,6 @@ func (p *Problem) Sentence() string {
 	return "the Browser Connection failed"
 }
 
-// who is the Agent a refusal names, from Detail.
 func (p *Problem) who() string {
 	if p.Detail == "" {
 		return "another agent"

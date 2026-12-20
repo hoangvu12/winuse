@@ -8,8 +8,7 @@ package cli
 // through the winuse extension, or through the Window's tab strip on a
 // launched or cloned browser, and --headed switches there with real keys
 // in the foreground. The other tab commands are Headless and ignore the
-// flag. tab done, claim, handover and group (ADR 0025) work through the
-// winuse extension only: tab-done, tab-claim, tab-handover and tab-group.
+// flag.
 
 import (
 	"encoding/json"
@@ -31,8 +30,6 @@ const tabUsage = `usage: winuse tab list <window>
        winuse tab handover <window> <tab> [--why "<what the user is to do>"]
        winuse tab group <window> <name>`
 
-// tabWorkArgs are the arguments of tab done, claim, handover and group;
-// internal/helper's tabWorkArgs reads them.
 type tabWorkArgs struct {
 	Window string   `json:"window"`
 	Tab    string   `json:"tab,omitempty"`
@@ -41,10 +38,8 @@ type tabWorkArgs struct {
 	Name   string   `json:"name,omitempty"`
 }
 
-// agentTabSubs are the tab subcommands of ADR 0025.
 var agentTabSubs = map[string]bool{"done": true, "claim": true, "handover": true, "group": true}
 
-// parseAgentTabArgs parses `tab done|claim|handover|group <window> ...`.
 func parseAgentTabArgs(sub string, rest []string) (string, tabWorkArgs, error) {
 	var a tabWorkArgs
 	var plain []string

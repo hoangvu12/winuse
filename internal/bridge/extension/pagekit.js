@@ -1,17 +1,3 @@
-// pagekit.js: what winuse draws inside an agent's tab. background.js runs
-// it with Runtime.evaluate in an isolated world of the tab's main frame
-// (Page.createIsolatedWorld), so it needs no content script and no host
-// permission, and the page's own scripts cannot reach it. It draws:
-//
-//   - the agent's cursor, gliding on a curve to where each mouse event
-//     lands, pressing on a click, and fading out when idle;
-//   - a badge over the tab's favicon while an agent works in the tab, has
-//     kept it for the user, or has handed it over;
-//   - the hand-over bar, whose button hands the tab back to the agent.
-//
-// Everything lives in a closed shadow root of one element under <html>,
-// fixed over the viewport, click-through, hidden from assistive tech and
-// from printing. background.js hides it around Page.captureScreenshot.
 (() => {
   if (globalThis.__winuseKit) return;
 
@@ -85,12 +71,10 @@
     (document.documentElement || document.body).appendChild(host);
   }
 
-  // A page that rebuilds its <html> children drops the overlay; it goes
-  // back while it shows something.
-  const guard = new MutationObserver(() => {
+  const remountWhenRemoved = new MutationObserver(() => {
     if (host && !host.isConnected && (pos || bar)) mount();
   });
-  if (document.documentElement) guard.observe(document.documentElement, { childList: true });
+  if (document.documentElement) remountWhenRemoved.observe(document.documentElement, { childList: true });
 
   function paint() {
     if (!arrow) return;
@@ -121,10 +105,6 @@
 
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-  // move glides the cursor to (x, y) in CSS pixels of the viewport and
-  // resolves once it is there; pressed plays the click on arrival. quick
-  // (a drag's next step) and a hidden tab, which draws no frames, jump
-  // there.
   function move(x, y, pressed, c, quick) {
     if (c) setColor(c);
     mount();
@@ -181,8 +161,6 @@
     paint();
   }
 
-  // hide takes everything winuse draws out of the next frame (a
-  // screenshot), and show brings it back.
   function hide(on) {
     if (!host) return Promise.resolve(true);
     host.style.visibility = on ? "hidden" : "";
@@ -193,12 +171,10 @@
     });
   }
 
-  // ---- the favicon badge ----
-
   let badgeState = "";
   let ourIcon = null;
   let siteIcons = [];
-  let headWatch = null;
+  let keepOurIconOnTop = null;
 
   function siteIconURL() {
     for (const l of document.querySelectorAll('link[rel~="icon"]')) {
@@ -279,10 +255,8 @@
     }
     ourIcon.href = url;
     head.appendChild(ourIcon);
-    if (!headWatch) {
-      // A page that sets its own icon again (an unread count) would hide
-      // the badge: its icon waits behind ours until the badge goes.
-      headWatch = new MutationObserver(() => {
+    if (!keepOurIconOnTop) {
+      keepOurIconOnTop = new MutationObserver(() => {
         if (!badgeState) return;
         for (const l of document.querySelectorAll('link[rel~="icon"]')) {
           if (l.hasAttribute(MARK)) continue;
@@ -291,13 +265,13 @@
         }
         if (!ourIcon.isConnected) head.appendChild(ourIcon);
       });
-      headWatch.observe(head, { childList: true });
+      keepOurIconOnTop.observe(head, { childList: true });
     }
   }
 
   function restoreIcons() {
-    if (headWatch) headWatch.disconnect();
-    headWatch = null;
+    if (keepOurIconOnTop) keepOurIconOnTop.disconnect();
+    keepOurIconOnTop = null;
     if (ourIcon) ourIcon.remove();
     const head = document.head || document.documentElement;
     for (const l of siteIcons) head.appendChild(l);
@@ -320,8 +294,6 @@
     return true;
   }
 
-  // ---- hand-over ----
-
   function handover(name, why, c) {
     if (c) setColor(c);
     mount();
@@ -343,8 +315,6 @@
     return true;
   }
 
-  // pollHandover is the agent's wait: the bar is drawn again if the page
-  // lost it, and true means the user handed the tab back.
   function pollHandover(name, why, c) {
     if (handedBack) return true;
     if (!bar || !bar.isConnected) handover(name, why, c);
@@ -363,7 +333,7 @@
     badgeState = "";
     pos = null;
     clearTimeout(fadeTimer);
-    guard.disconnect();
+    remountWhenRemoved.disconnect();
     if (host) host.remove();
     host = null;
     delete globalThis.__winuseKit;

@@ -11,7 +11,6 @@ import (
 	"github.com/hoangvu12/winuse/internal/protocol"
 )
 
-// runFor runs a command for one Agent.
 func runFor(t *testing.T, r *tabRig, who, cmd string, args any) (string, *Error) {
 	t.Helper()
 	raw, err := json.Marshal(args)

@@ -94,8 +94,6 @@ func (c *Conn) readLoop(br *bufio.Reader) {
 	}
 }
 
-// answerPing answers the host's keepalive, which closes a connection that
-// stops answering.
 func (c *Conn) answerPing(ping []byte) {
 	var p struct {
 		Ping json.RawMessage `json:"ping"`

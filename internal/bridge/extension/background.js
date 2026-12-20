@@ -21,20 +21,12 @@
 //   - Events go out with the sessionId they belong to: the tab's target id,
 //     or the child's own session id.
 //
-// Agents (ADR 0025): every command carries the Agent it is for ("agent").
-// An Agent owns the tabs it opened and the tabs it acted in; another
-// Agent's input there is refused. Cancel on the browser's debugging bar
-// stops every Agent that worked in the tabs it detached, until that Agent
-// claims a tab again. Owned tabs show a badge over their favicon, and the
-// Agent's cursor glides to each mouse event inside the page (pagekit.js).
-//
 // Never take the foreground: agent tabs open in the background, inside
-// their Agent's tab group ("winuse" for the default Agent); Page.bringToFront
-// and Target.activateTarget are refused; Winuse.activateTab and a hand-over
-// switch a tab inside its window and never focus or raise the window;
-// Winuse.navigateTab only changes a tab's URL. chrome.windows is read
-// (getAll, for Winuse.windows) and updated only to minimize a popup window
-// a held tab opened.
+// their Agent's tab group ("winuse" for the default Agent); Page.bringToFront and Target.activateTarget are
+// refused; Winuse.activateTab and Winuse.handover switch a tab inside its
+// window and never focus or raise the window; Winuse.navigateTab only
+// changes a tab's URL. chrome.windows is read (getAll, for Winuse.windows)
+// and updated only to minimize a popup window a held tab opened.
 //
 // Background tabs (ADR 0017): Winuse.holdTab keeps a tab an agent works in
 // from being discarded (autoDiscardable:false, restored by
@@ -44,8 +36,9 @@
 // a popup window it opened in is minimized.
 //
 // The user stays in charge: the browser shows its "started debugging" bar
-// while a tab is attached; Cancel there stops the Agents, and a click on
-// the toolbar icon turns winuse off until the icon is clicked again.
+// while a tab is attached; Cancel there stops the Agents that worked in the
+// tab (ADR 0025), and a click on the toolbar icon turns winuse off until
+// the icon is clicked again.
 
 const HOST = "com.hoangvu12.winuse";
 const IDLE_DETACH_MS = 5 * 60 * 1000;
@@ -54,21 +47,11 @@ const GROUP_TITLE = "winuse";
 const DEFAULT_AGENT = "default";
 const DEFAULT_COLOR = "#1a73e8";
 
-// The heartbeat: a host that stops answering is dropped, and every tab
-// with it.
 const PING_EVERY_MS = 15000;
 const PONG_WAIT_MS = 5000;
-// chrome.debugger.attach can hang on a tab whose renderer is stuck.
-const DEBUGGER_WAIT_MS = 10000;
-// How long a mouse event waits for the in-page cursor to arrive.
 const CURSOR_WAIT_MS = 1500;
-// Mouse events closer together than this are one gesture (a drag's
-// steps): the cursor follows them without gliding.
-const GESTURE_MS = 150;
-// How often the in-page badge of an owned tab is checked again.
+const SAME_GESTURE_WITHIN_MS = 150;
 const BADGE_CHECK_MS = 2000;
-// A download that starts this soon after an Agent acted in a tab is
-// reported to winuse.
 const DOWNLOAD_AFTER_ACT_MS = 10000;
 const HANDOVER_POLL_MS = 400;
 const HANDOVER_MAX_MS = 30 * 60 * 1000;
@@ -97,8 +80,6 @@ const EMULATED = new Set([
 const FOREGROUND = new Set(["Page.bringToFront", "Target.activateTarget"]);
 const BROWSER_DOMAINS = new Set(["Browser", "SystemInfo", "Tethering"]);
 
-// The methods a stopped Agent may still call: reading the tab list, and
-// cleaning up after itself.
 const STOP_EXEMPT = new Set([
   "Winuse.windows",
   "Winuse.agent",
@@ -108,9 +89,6 @@ const STOP_EXEMPT = new Set([
   "Target.detachFromTarget",
 ]);
 
-// The tab methods that change what the user sees in the tab, besides
-// Input.*: navigation, files and dialogs. They claim the tab for the Agent
-// that sends them, and only that Agent may send them there.
 const ACTING = new Set([
   "Page.navigate",
   "Page.reload",
@@ -128,25 +106,22 @@ let pendingReload = false;
 const attached = new Map(); // tab target id -> idle timer
 const children = new Map(); // child session id -> its tab's target id
 const conns = new Map(); // winuse connection id -> Set of tab target ids it attached
-const seenConns = new Set(); // every winuse connection that sent a command
+const seenConns = new Set();
 const partial = new Map(); // winuse connection id -> a chunked command so far
 const held = new Map(); // tab id -> {targetId, discardable}: the tabs agents work in (Winuse.holdTab)
 const spawned = new Map(); // tab id -> when a held tab opened it
 const selected = new Map(); // window id -> [the tab selected before, the tab selected now]
-const usedBy = new Map(); // tab target id -> Set of Agents that sent it commands since it was attached
-const lastAct = new Map(); // tab target id -> when an Agent last acted in it
-const lastMouse = new Map(); // tab target id -> when its last mouse event went
-const badgeChecked = new Map(); // tab target id -> when its badge was last checked
-const kitContexts = new Map(); // tab target id -> the kit's execution context id
-const kitTabs = new Set(); // tab target ids the kit was injected in
+const usersSinceAttach = new Map();
+const lastAct = new Map();
+const lastMouse = new Map();
+const badgeChecked = new Map();
+const kitContexts = new Map();
+const kitTabs = new Set();
 
-// What survives a restart of this worker (chrome.storage.session): the
-// tabs Agents own, the stopped Agents, the Agents' names and colours, and
-// their tab groups.
-const owners = new Map(); // tab target id -> {tabId, agent, created, implicit, mark}
-const stopped = new Map(); // Agent -> when the user stopped it
-const agents = new Map(); // Agent -> {name, color, group}
-const groups = new Map(); // Agent -> {window id: group id}
+const owners = new Map();
+const stopped = new Map();
+const agents = new Map();
+const groups = new Map();
 
 // SPAWN_GUARD_MS is how long after a held tab opened a tab that tab is
 // kept from becoming the selected one: long enough for the browser's own
@@ -157,7 +132,7 @@ const SPAWN_GUARD_MS = 2000;
 // created in its window with no opener (a target=_blank link is noopener,
 // and the browser may leave openerTabId out) is taken for that tab's.
 const ACTING_MS = 10000;
-const actingIn = new Map(); // window id -> {tabId, until}: a command on a held tab there is running
+const actingIn = new Map();
 
 class BridgeError extends Error {
   constructor(code, message, data) {
@@ -178,8 +153,6 @@ function within(promise, ms, what) {
     }),
   ]).finally(() => clearTimeout(timer));
 }
-
-// ---- what survives the worker ----
 
 const restored = restore();
 
@@ -221,7 +194,7 @@ function style(agent) {
 
 let pingSent = 0;
 let pongGot = 0;
-let pongSeen = false;
+let hostAnswersPings = false;
 let pingTimer = 0;
 
 async function connect() {
@@ -245,7 +218,7 @@ async function connect() {
   const since = Date.now();
   const mine = port;
   port.onDisconnect.addListener(() => {
-    if (port !== mine) return; // the heartbeat already dropped it
+    if (port !== mine) return;
     hostGone(chrome.runtime.lastError ? chrome.runtime.lastError.message : "the winuse native host exited");
     // A host that ran a while and went away (a newer winuse ended an old
     // one) is started again at once; one that fails to start waits for the
@@ -257,22 +230,19 @@ async function connect() {
   });
   lastError = "";
   pingSent = pongGot = 0;
-  pongSeen = false;
+  hostAnswersPings = false;
   clearInterval(pingTimer);
   pingTimer = setInterval(ping, PING_EVERY_MS);
   updateBadge();
 }
 
-// ping is the heartbeat. A host that answered once and then stops is hung:
-// it is dropped with every tab, so the debugging bar goes away. A host too
-// old to answer is never dropped for it.
 function ping() {
   if (!port) return;
   const n = ++pingSent;
   const p = port;
   p.postMessage({ ping: n });
   setTimeout(() => {
-    if (port !== p || !pongSeen || pongGot >= n) return;
+    if (port !== p || !hostAnswersPings || pongGot >= n) return;
     hostGone("the winuse native host stopped answering");
     try {
       p.disconnect();
@@ -319,18 +289,16 @@ function send(c, m) {
   if (port) port.postMessage({ c, m });
 }
 
-// broadcast sends a browser-level event to every winuse connection.
 function broadcast(m) {
   for (const c of seenConns) send(c, m);
 }
 
 // onHostMessage handles one envelope from the host: {c, m} carries a
 // command, {c, chunk, last} carries part of one too large for a single
-// native message, {c, close} says the winuse connection ended, and
-// {pong} answers the heartbeat.
+// native message, and {c, close} says the winuse connection ended.
 async function onHostMessage(env) {
   if (typeof env.pong === "number") {
-    pongSeen = true;
+    hostAnswersPings = true;
     pongGot = Math.max(pongGot, env.pong);
     return;
   }
@@ -367,8 +335,6 @@ async function onHostMessage(env) {
   send(env.c, reply);
 }
 
-// closeConn forgets a winuse connection, and releases the tabs only it
-// had attached: a helper that exited or hung lets go of the user's tabs.
 function closeConn(c) {
   const mine = conns.get(c);
   conns.delete(c);
@@ -388,8 +354,7 @@ async function handle(c, m) {
     return { browser: browserName(), version: chrome.runtime.getManifest().version, build: loadedBuild(), instance, paused };
   }
   if (m.method === "Winuse.reload") {
-    // A new winuse rewrote this folder: reload from it, once no tab is
-    // attached, so no command is cut off halfway.
+    // A new winuse rewrote this folder: reload from it.
     if (attached.size > 0) {
       pendingReload = true;
       return { deferred: true };
@@ -472,7 +437,6 @@ function handedOverError(rec) {
   return new BridgeError(CODE_HANDED_OVER, `${name} handed this tab to the user, who has not handed it back yet`, name);
 }
 
-// debuggerError names the chrome.debugger failures the user can fix.
 function debuggerError(e, method) {
   const text = errorText(e);
   if (/another debugger is already attached/i.test(text)) {
@@ -487,8 +451,6 @@ function debuggerError(e, method) {
   return e;
 }
 
-// ---- Agents and their tabs ----
-
 function registerAgent(agent, p) {
   const a = agents.get(agent) || {};
   if (typeof p.name === "string" && p.name.trim()) a.name = p.name.trim().slice(0, 40);
@@ -502,9 +464,6 @@ function isBrowserPage(url) {
   return /^(chrome|edge|brave|vivaldi|opera|chrome-untrusted|devtools|chrome-extension):/i.test(url || "");
 }
 
-// mayAct is the ownership check of a command that acts in a tab: refused
-// on another Agent's tab or a tab handed to the user; a tab nobody owns
-// becomes the Agent's until it goes idle.
 async function mayAct(targetId, agent) {
   const rec = owners.get(targetId);
   if (rec && rec.agent !== agent) throw ownedError(rec);
@@ -515,7 +474,7 @@ async function mayAct(targetId, agent) {
   try {
     tab = await tabFor(targetId);
   } catch (_) {
-    return; // the command fails on the unknown tab itself
+    return;
   }
   if (owners.has(targetId)) return mayAct(targetId, agent);
   owners.set(targetId, { tabId: tab.id, agent, created: false, implicit: true, mark: "" });
@@ -546,17 +505,14 @@ async function claimTab(agent, p) {
   return { created: !!(rec && rec.created) };
 }
 
-// done ends an Agent's work in the browser: the tabs it opened close, the
-// tabs it acted in are released, the kept ones stay open, out of its
-// group, with a kept badge. A window's last tab is never closed: it is
-// released instead.
 async function done(agent, p) {
   const keep = new Set(Array.isArray(p.keep) ? p.keep : []);
   const out = { closed: [], released: [], kept: [] };
   const tabs = await chrome.tabs.query({});
   const windowOf = new Map(tabs.map((t) => [t.id, t.windowId]));
-  const left = new Map(); // window id -> tabs still open in it
-  for (const t of tabs) left.set(t.windowId, (left.get(t.windowId) || 0) + 1);
+  const openIn = new Map();
+  for (const t of tabs) openIn.set(t.windowId, (openIn.get(t.windowId) || 0) + 1);
+  const closesItsWindow = (w) => openIn.get(w) <= 1;
   const { color } = style(agent);
   for (const [id, rec] of [...owners]) {
     if (rec.agent !== agent) continue;
@@ -567,8 +523,8 @@ async function done(agent, p) {
       out.kept.push(id);
       await within(kit(id, `K.endHandover() && K.badge("kept", ${JSON.stringify(color)})`), 1000, "the page").catch(() => {});
       chrome.tabs.ungroup(rec.tabId).catch(() => {});
-    } else if (rec.created && left.get(w) > 1) {
-      left.set(w, left.get(w) - 1);
+    } else if (rec.created && !closesItsWindow(w)) {
+      openIn.set(w, openIn.get(w) - 1);
       out.closed.push(id);
       await chrome.tabs.remove(rec.tabId).catch(() => {});
       continue;
@@ -600,16 +556,11 @@ async function handover(agent, p) {
   const args = [name, why, color].map((v) => JSON.stringify(v)).join(", ");
   await ensureAttached(id);
   await within(kit(id, `K.badge("handover", ${JSON.stringify(color)}) && K.handover(${args})`), 2000, "the page").catch(() => {});
-  // The user needs to see the tab: it becomes the selected one in its
-  // window. The window itself is never focused or raised.
   await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
   watchHandover(id, rec, agent, args, color);
   return {};
 }
 
-// watchHandover keeps the hand-over bar up, across the user's navigations,
-// until they hand the tab back, close it, or HANDOVER_MAX_MS runs out; the
-// tab's mark ends then, which winuse tab list shows.
 async function watchHandover(id, rec, agent, args, color) {
   const until = Date.now() + HANDOVER_MAX_MS;
   try {
@@ -691,8 +642,7 @@ async function browserCall(c, m, agent) {
 
 // pageTargets lists real tabs in tab-strip order (window by window). The
 // extra tabId, windowId and active fields let winuse map a browser window
-// to its tabs, and owner, ownerName and mark name the Agent that holds a
-// tab; CDP clients ignore unknown fields.
+// to its tabs; CDP clients ignore unknown fields.
 async function pageTargets() {
   const [targets, tabs] = await Promise.all([chrome.debugger.getTargets(), chrome.tabs.query({})]);
   const byId = new Map(tabs.map((t) => [t.id, t]));
@@ -731,7 +681,6 @@ async function tabFor(targetId) {
   return chrome.tabs.get(t.tabId);
 }
 
-// targetOfTab is a tab's target id, which appears a moment after the tab.
 async function targetOfTab(tabId) {
   for (let i = 0; i < 50; i++) {
     const t = (await chrome.debugger.getTargets()).find((x) => x.tabId === tabId);
@@ -808,7 +757,6 @@ function unholdTarget(targetId) {
   }
 }
 
-// ownerOfTab is the owner record of a tab id, with its target id.
 function ownerOfTab(tabId) {
   for (const [id, rec] of owners) {
     if (rec.tabId === tabId) return { id, rec };
@@ -816,10 +764,6 @@ function ownerOfTab(tabId) {
   return null;
 }
 
-// A tab opened from an Agent's tab is that Agent's too. A held tab's new
-// tab is also kept from taking the user's place: the user's tab is
-// selected again, the new tab joins its opener's group, and a popup window
-// it opened in is minimized.
 chrome.tabs.onCreated.addListener(async (tab) => {
   inherit(tab);
   const openerId = openerOf(tab);
@@ -919,8 +863,7 @@ const GROUP_COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple"
 
 // tabGroupFor is the group an agent tab joins: the one winuse names in
 // winuseGroup (its Agent's name and the colour nearest its Agent Cursor's,
-// browser-ux 10), or the title winuse tab group gave it, else the default
-// blue "winuse" group.
+// browser-ux 10), else the default blue "winuse" group.
 function tabGroupFor(g, agent) {
   const renamed = (agents.get(agent) || {}).group;
   const title = renamed || (g && typeof g.title === "string" && g.title.trim() ? g.title.trim().slice(0, 40) : GROUP_TITLE);
@@ -947,8 +890,6 @@ async function createTab(url, windowId, winuseGroup, agent) {
   return { id, tabId: tab.id };
 }
 
-// joinGroup puts an Agent's new tab in the group its tabs have in that
-// window, else in a group with its title and colour, else in a new one.
 async function joinGroup(tab, want, agent) {
   const mine = groups.get(agent) || {};
   const known = mine[tab.windowId];
@@ -956,9 +897,7 @@ async function joinGroup(tab, want, agent) {
     try {
       await chrome.tabs.group({ tabIds: [tab.id], groupId: known });
       return;
-    } catch (_) {
-      // the user closed or ungrouped it: a group is found or made below
-    }
+    } catch (_) {}
   }
   const [group] = await chrome.tabGroups.query({ title: want.title, color: want.color, windowId: tab.windowId });
   let gid;
@@ -977,8 +916,8 @@ async function joinGroup(tab, want, agent) {
 // ---- page and child sessions ----
 
 function noteUse(targetId, agent) {
-  if (!usedBy.has(targetId)) usedBy.set(targetId, new Set());
-  usedBy.get(targetId).add(agent);
+  if (!usersSinceAttach.has(targetId)) usersSinceAttach.set(targetId, new Set());
+  usersSinceAttach.get(targetId).add(agent);
 }
 
 async function sessionCall(m, agent) {
@@ -1010,8 +949,6 @@ async function command(target, m, agent) {
   }
 }
 
-// captureClean takes a screenshot without winuse's cursor, badge bar or
-// hand-over bar in it.
 async function captureClean(tab, m, agent) {
   await within(kit(tab, "K.hide(true)"), 500, "the page").catch(() => {});
   try {
@@ -1025,7 +962,7 @@ async function ensureAttached(targetId) {
   if (!targetId) throw new Error("targetId is required");
   if (!attached.has(targetId)) {
     try {
-      await within(chrome.debugger.attach({ targetId }, "1.3"), DEBUGGER_WAIT_MS, "chrome.debugger.attach");
+      await chrome.debugger.attach({ targetId }, "1.3");
     } catch (e) {
       // Already attached by us (a previous worker life) is fine.
       const text = errorText(e);
@@ -1044,8 +981,6 @@ function touch(targetId) {
   attached.set(targetId, setTimeout(() => idle(targetId), IDLE_DETACH_MS));
 }
 
-// idle releases a tab nobody drove for IDLE_DETACH_MS. An Agent's claim of
-// a tab it only acted in ends with it, and its badge goes.
 async function idle(targetId) {
   const rec = owners.get(targetId);
   if (rec && rec.implicit && !rec.mark) {
@@ -1066,7 +1001,7 @@ function detach(targetId) {
 
 function forgetTab(targetId) {
   attached.delete(targetId);
-  usedBy.delete(targetId);
+  usersSinceAttach.delete(targetId);
   kitContexts.delete(targetId);
   kitTabs.delete(targetId);
   unholdTarget(targetId);
@@ -1107,13 +1042,10 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   forward(tabId, { method, params, sessionId });
 });
 
-// The user's Cancel on the debugging bar detaches every tab with the
-// reason canceled_by_user: each Agent that worked in one is stopped, and
-// winuse does not attach again for it until it claims a tab explicitly.
 chrome.debugger.onDetach.addListener(async (source, reason) => {
   const id = source.targetId;
   if (id) {
-    const who = new Set(usedBy.get(id) || []);
+    const who = new Set(usersSinceAttach.get(id) || []);
     clearTimeout(attached.get(id));
     forgetTab(id);
     if (reason === "canceled_by_user") {
@@ -1127,8 +1059,6 @@ chrome.debugger.onDetach.addListener(async (source, reason) => {
   updateBadge();
 });
 
-// ---- the page kit: the in-page cursor, the favicon badge, the hand-over bar ----
-
 let kitSource = "";
 
 async function kitCode() {
@@ -1136,8 +1066,6 @@ async function kitCode() {
   return kitSource;
 }
 
-// kitContext is the kit's isolated world in the tab's main frame, made
-// once per document: the page's scripts cannot see or reach it.
 async function kitContext(targetId) {
   const known = kitContexts.get(targetId);
   if (known !== undefined) return known;
@@ -1150,8 +1078,6 @@ async function kitContext(targetId) {
   return executionContextId;
 }
 
-// kit runs an expression over the tab's kit (K), injecting the kit first
-// when the document has none. It needs the tab attached; it never attaches.
 async function kit(targetId, expr) {
   if (!attached.has(targetId)) return undefined;
   for (let attempt = 0; ; attempt++) {
@@ -1180,22 +1106,17 @@ async function kit(targetId, expr) {
   }
 }
 
-// cursorTo shows a mouse event in the page: the Agent's cursor glides to
-// it, and the event waits for the cursor to arrive, CURSOR_WAIT_MS at
-// most. Events of one gesture follow without gliding.
 async function cursorTo(targetId, agent, p) {
   if (p.type !== "mouseMoved" && p.type !== "mousePressed" && p.type !== "mouseWheel") return;
   if (typeof p.x !== "number" || typeof p.y !== "number") return;
   const now = Date.now();
-  const quick = now - (lastMouse.get(targetId) || 0) < GESTURE_MS;
+  const quick = now - (lastMouse.get(targetId) || 0) < SAME_GESTURE_WITHIN_MS;
   lastMouse.set(targetId, now);
   const { color } = style(agent);
   const call = `K.move(${p.x}, ${p.y}, ${p.type === "mousePressed"}, ${JSON.stringify(color)}, ${quick})`;
   await within(kit(targetId, call), CURSOR_WAIT_MS, "the cursor").catch(() => {});
 }
 
-// refreshBadge draws the badge of an owned tab again when its document
-// lost it (a navigation), at most every BADGE_CHECK_MS unless now.
 function refreshBadge(targetId, now) {
   const rec = owners.get(targetId);
   if (!rec) return;
@@ -1206,13 +1127,8 @@ function refreshBadge(targetId, now) {
   kit(targetId, `K.badge(${JSON.stringify(state)}, ${JSON.stringify(style(rec.agent).color)})`).catch(() => {});
 }
 
-// ---- downloads ----
+const downloads = new Set();
 
-const downloads = new Set(); // the download ids reported to winuse
-
-// agentDownload reports whether a download comes from an Agent's work: one
-// that starts shortly after an Agent acted in a tab. The user's own
-// downloads stay theirs.
 function agentDownload() {
   if (seenConns.size === 0) return false;
   const now = Date.now();

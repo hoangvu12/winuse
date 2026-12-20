@@ -22,10 +22,8 @@ const DefaultTimeout = 15 * time.Second
 // subscribers; calls are safe from any number of goroutines. When the
 // connection ends, every pending and later call fails with ErrClosed.
 type Client struct {
-	t Transport
-	// agents says the transport carries the requesting Agent's ID with each
-	// command (AgentCarrier).
-	agents bool
+	t            Transport
+	carriesAgent bool
 
 	writeMu sync.Mutex // one message on the wire at a time
 
@@ -88,12 +86,12 @@ type wireMessage struct {
 func NewClient(t Transport) *Client {
 	carrier, _ := t.(AgentCarrier)
 	c := &Client{
-		t:         t,
-		agents:    carrier != nil && carrier.CarriesAgent(),
-		pending:   map[int64]*pendingCall{},
-		subs:      map[*Subscription]struct{}{},
-		listeners: map[*listener]struct{}{},
-		done:      make(chan struct{}),
+		t:            t,
+		carriesAgent: carrier != nil && carrier.CarriesAgent(),
+		pending:      map[int64]*pendingCall{},
+		subs:         map[*Subscription]struct{}{},
+		listeners:    map[*listener]struct{}{},
+		done:         make(chan struct{}),
 	}
 	go c.readLoop()
 	return c
@@ -145,7 +143,7 @@ func (c *Client) Send(ctx context.Context, sessionID, method string, params any)
 	if sessionID != "" {
 		msg["sessionId"] = sessionID
 	}
-	if c.agents {
+	if c.carriesAgent {
 		msg["agent"] = agent.FromContext(ctx).ID
 	}
 	data, err := json.Marshal(msg)
@@ -237,8 +235,6 @@ func (c *Client) readLoop() {
 	}
 }
 
-// errorData is an error's data as text: a JSON string unquoted, anything
-// else as sent.
 func errorData(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {

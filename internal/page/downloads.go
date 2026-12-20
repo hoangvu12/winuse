@@ -16,10 +16,7 @@ package page
 //
 // Browser.* is browser-level, which the winuse extension cannot send
 // (ticket 02), and a browser reached through its inspect toggle or a port
-// is the user's own, whose download settings winuse leaves alone. The
-// extension reports the downloads an Agent starts with the same two events
-// instead (FollowDownloads): the file stays where the browser saved it,
-// and the last event names it (filePath).
+// is the user's own, whose download settings winuse leaves alone.
 
 import (
 	"context"

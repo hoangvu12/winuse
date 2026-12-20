@@ -15,7 +15,6 @@ import (
 	"github.com/hoangvu12/winuse/internal/cdp"
 )
 
-// eventually polls cond for a second.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
@@ -32,8 +31,7 @@ func TestHostAnswersTheExtensionsHeartbeat(t *testing.T) {
 	eventually(t, "no pong for ping 7", func() bool { return slices.Contains(ext.Pongs(), 7) })
 }
 
-// rawHelper is a helper connection that answers nothing by itself.
-func rawHelper(t *testing.T, ext *bridgetest.Extension) (net.Conn, *bufio.Reader) {
+func silentHelper(t *testing.T, ext *bridgetest.Extension) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	nc, err := net.Dial("tcp", ext.Info.Addr())
 	if err != nil {
@@ -53,7 +51,7 @@ func rawHelper(t *testing.T, ext *bridgetest.Extension) (net.Conn, *bufio.Reader
 
 func TestHostClosesAHelperThatStopsAnsweringItsPings(t *testing.T) {
 	ext, _ := startExt(t, &bridgetest.Extension{Keepalive: 10 * time.Millisecond, Tabs: []bridgetest.Tab{{TargetID: "T1", URL: "https://a.test/"}}})
-	nc, br := rawHelper(t, ext)
+	nc, br := silentHelper(t, ext)
 	ping, err := bridge.ReadFrame(br, 4<<10)
 	if err != nil {
 		t.Fatal(err)

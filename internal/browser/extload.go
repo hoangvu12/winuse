@@ -151,9 +151,6 @@ func (m *Manager) loadOne(ctx context.Context, b Browser, d Desk) (string, error
 	return m.loadInBrowser(ctx, b, d)
 }
 
-// askToLoad asks the user before winuse loads its extension in their
-// browser, once per browser: a yes is remembered (consentFile), a no is
-// not, so the user can say yes another time.
 func (m *Manager) askToLoad(ctx context.Context, b Browser, d Desk) error {
 	s := m.sys
 	given := s.loadConsent()
@@ -178,8 +175,6 @@ func (m *Manager) askToLoad(ctx context.Context, b Browser, d Desk) error {
 	return os.WriteFile(s.consentFile(), data, 0o644)
 }
 
-// consentFile records the browsers the user let winuse load its extension
-// in.
 func (s *System) consentFile() string { return filepath.Join(s.StateDir, "extension-consent.json") }
 
 func (s *System) loadConsent() map[string]bool {

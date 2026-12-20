@@ -1,10 +1,5 @@
 package page
 
-// The Agents' Tabs through the winuse extension (ADR 0025): the calls that
-// register an Agent, claim a Tab, end an Agent's work, hand a Tab over to
-// the user and name an Agent's tab group. Each one carries the Agent of
-// its context (cdp.AgentCarrier), which is who the extension acts for.
-
 import (
 	"context"
 	"encoding/json"

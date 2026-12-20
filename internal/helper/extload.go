@@ -21,9 +21,6 @@ type extLoader interface {
 
 type extDesk struct{ s Services }
 
-// Ask is the user's yes or no before winuse loads its extension: a Windows
-// message box, answered by the user alone. A request that runs out first
-// fails; the box stays until the user answers it.
 func (d extDesk) Ask(ctx context.Context, question string) (bool, error) {
 	if err := win.LiveDesktopGuard(); err != nil {
 		return false, err
@@ -38,8 +35,6 @@ func (d extDesk) Ask(ctx context.Context, question string) (bool, error) {
 	}
 }
 
-// askUser shows a Yes/No message box on top of the other windows and
-// reports whether the user chose Yes.
 func askUser(title, text string) bool {
 	const (
 		mbYesNo         = 0x00000004

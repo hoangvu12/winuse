@@ -1,17 +1,5 @@
 package helper
 
-// Offline tests of the page-only Actions (browser merge ticket 06): the
-// window-level commands over a fake launched Chrome (pagetest) and the
-// fake winuse extension, and the Page Element forms over 05's cdptest
-// Page (pageRig). Per command: navigate (success, errorText, a slow load),
-// the ends of the history, reload, the dialog watch's fast failures and
-// its Window State note, upload (a missing file, an intercepted chooser, a
-// file input), hover and drag, set-value on a list and a check box, wait
-// (success, timeout, Esc), eval (value, exception, the cut), downloads
-// (the path, the extension's file), the right click's context menu
-// guard, a click that opens a chooser, and the Batch's scope. No browser
-// runs.
-
 import (
 	"context"
 	"encoding/json"

@@ -247,7 +247,6 @@ func TestExtensionIdentity(t *testing.T) {
 		"const CODE_REFUSED = -32010;",
 		"const CODE_PAUSED = -32011;",
 		"const CODE_FOREGROUND = -32013;",
-		// The Agents' tabs (ADR 0025), mirrored by bridgetest.
 		"const CODE_STOPPED = -32014;",
 		"const CODE_OWNED = -32015;",
 		"const CODE_OTHER_DEBUGGER = -32016;",

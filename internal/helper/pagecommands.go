@@ -14,12 +14,6 @@ package helper
 // State reader's own (page.Reader.TabSession), with the dialog and file
 // chooser watch (page/watch.go): while the Page shows a JavaScript dialog,
 // every Action but dialog fails at once and names `winuse dialog`.
-//
-// Downloads are tracked from the first page Action on a connection: on a
-// launched or cloned browser Browser.setDownloadBehavior into
-// pageDownloadDir; through the winuse extension the downloads an Agent
-// starts, which stay in the browser's own folder. `winuse wait <window>
-// download` reports the file.
 
 import (
 	"context"
@@ -134,7 +128,7 @@ func (s Services) browserWindow(ctx context.Context, ref, lacks, cmds string) (b
 	case err != nil:
 		return browserConn{}, windowConnError(err, w, name)
 	}
-	s.registerAgent(ctx, conn) // agenttabs.go: the Agent's cursor and badges in the extension
+	s.registerAgent(ctx, conn)
 	geo := func() page.Geometry { return lp.geometry(w) }
 	return browserConn{w: w, name: name, conn: conn, g: geo(), geo: geo, reader: lp.reader}, nil
 }
@@ -241,7 +235,7 @@ func (s Services) pagePrelude(ctx context.Context, w win.WindowInfo, o *page.Ori
 		return rerr
 	}
 	if conn := s.originConn(ctx, w, o); conn != nil {
-		s.registerAgent(ctx, conn) // agenttabs.go
+		s.registerAgent(ctx, conn)
 		s.pageDownloads(ctx, conn)
 	}
 	return nil
@@ -287,10 +281,6 @@ func liveDownloadDir() (string, error) {
 	return filepath.Join(dir, "winuse"), nil
 }
 
-// pageDownloads turns download tracking on for a launched or cloned
-// browser or the winuse extension (once per connection) and returns its
-// tracker; nil for any other connection, or when it could not be turned on
-// (logged).
 func (s Services) pageDownloads(ctx context.Context, conn *browser.Connection) *page.Downloads {
 	if conn.Mode == browser.ModeExtension {
 		return page.FollowDownloads(conn.Client)

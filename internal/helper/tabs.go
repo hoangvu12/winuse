@@ -73,7 +73,7 @@ func tabCommands(s Services) map[string]Command {
 		"tab-close":  tabClose(s),
 		"tab-switch": tabSwitch(s),
 	}
-	for name, cmd := range agentTabCommands(s) { // agenttabs.go, ADR 0025
+	for name, cmd := range agentTabCommands(s) {
 		cmds[name] = cmd
 	}
 	return cmds
@@ -182,13 +182,11 @@ func tabList(s Services) Command {
 			return "", e
 		}
 		who := AgentOf(ctx).ID
-		listedTabs.record(who, tw.tabs.Tabs) // agenttabs.go: what tab claim checks
+		listedTabs.record(who, tw.tabs.Tabs)
 		return renderTabs(tw.tabs, who), nil
 	}
 }
 
-// renderTabs renders tab list's lines: through the extension a Tab an
-// Agent holds ends with whose it is (tabOwnerMark).
 func renderTabs(wt page.WindowTabs, agentID string) string {
 	var b strings.Builder
 	for _, t := range wt.Tabs {

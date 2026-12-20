@@ -1,22 +1,5 @@
 package helper
 
-// The Agents' own Tabs (ADR 0025): through the winuse extension each Agent
-// owns the Tabs it opened and the Tabs it acted in, and the commands here
-// end its work, claim a Tab it listed, hand a Tab over to the user and
-// name its tab group.
-//
-//	tab done <window> [--keep <tab>]...   close the Agent's Tabs, release the
-//	                                      user's, keep the marked ones
-//	tab claim <window> <tab>              own a Tab the Agent listed, if its
-//	                                      title and URL are still the ones
-//	                                      tab list showed; also ends a stop
-//	tab handover <window> <tab> [--why]   show the user the Tab with a
-//	                                      hand-back bar (logins, CAPTCHAs)
-//	tab group <window> <name>             rename the Agent's tab group
-//
-// Every one of them is the extension's: on a launched, cloned or toggled
-// browser they refuse with nothing sent.
-
 import (
 	"context"
 	"encoding/json"
@@ -34,17 +17,14 @@ import (
 	"github.com/hoangvu12/winuse/internal/win"
 )
 
-// tabWorkArgs are the arguments of tab done, claim, handover and group;
-// internal/cli builds them.
 type tabWorkArgs struct {
 	Window string   `json:"window"`
-	Tab    string   `json:"tab,omitempty"`  // claim, handover
-	Keep   []string `json:"keep,omitempty"` // done: tab ids to keep open
-	Why    string   `json:"why,omitempty"`  // handover: what the user is to do
-	Name   string   `json:"name,omitempty"` // group: the group's new title
+	Tab    string   `json:"tab,omitempty"`
+	Keep   []string `json:"keep,omitempty"`
+	Why    string   `json:"why,omitempty"`
+	Name   string   `json:"name,omitempty"`
 }
 
-// agentTabCommands are the handlers, by wire name.
 func agentTabCommands(s Services) map[string]Command {
 	return map[string]Command{
 		"tab-done":     tabDone(s),
@@ -66,8 +46,6 @@ func agentTabUsage(cmd string) string {
 	return "usage: winuse tab group <window> <name>"
 }
 
-// extensionTabs resolves the Window's Browser Connection for a command
-// that only the extension serves; anything else is refused, nothing sent.
 func (s Services) extensionTabs(ctx context.Context, cmd string, a tabWorkArgs) (browserConn, *Error) {
 	if strings.TrimSpace(a.Window) == "" {
 		return browserConn{}, Fail(cmd+": a window reference is required", agentTabUsage(cmd))
@@ -83,7 +61,6 @@ func (s Services) extensionTabs(ctx context.Context, cmd string, a tabWorkArgs) 
 	return bc, nil
 }
 
-// agentTabError maps a failed extension call of these commands.
 func agentTabError(err error, bc browserConn) *Error {
 	if p, ok := browser.AsProblem(err, bc.name); ok {
 		return nothingSent(Fail(p.Sentence(), p.Next()))
@@ -95,7 +72,6 @@ func agentTabError(err error, bc browserConn) *Error {
 	return Fail(err.Error(), "read winuse tab list "+bc.id()+" before repeating it")
 }
 
-// resolveOwnTab finds a tab id among every Tab of the Window's browser.
 func resolveOwnTab(ctx context.Context, bc browserConn, ref string) (page.Tab, *Error) {
 	tabs, err := page.ListTabs(ctx, bc.conn.Client)
 	if err != nil {
@@ -135,8 +111,6 @@ func tabDone(s Services) Command {
 	}
 }
 
-// renderDone says what tab done did: "ok closed 2, released 1, kept 1
-// (ab12cd34)".
 func renderDone(d page.Done) string {
 	short := func(ids []string) string {
 		out := make([]string, len(ids))
@@ -228,37 +202,29 @@ func tabGroup(s Services) Command {
 	}
 }
 
-// ---- the Tabs an Agent listed ----
-
-// tabSnapshot is a Tab as tab list showed it to an Agent.
 type tabSnapshot struct {
 	title, url string
 }
 
-// listedTabs remembers, per Agent, the Tabs tab list showed it last, so tab
-// claim acts only on a Tab that is still the one the Agent saw: a tab id
-// the browser gave another page since is refused (fail closed).
-var listedTabs = &tabSnapshots{m: map[string]map[string]tabSnapshot{}}
+var listedTabs = &tabSnapshots{byAgent: map[string]map[string]tabSnapshot{}}
 
 type tabSnapshots struct {
-	mu sync.Mutex
-	m  map[string]map[string]tabSnapshot // Agent ID -> target id -> what it saw
+	mu      sync.Mutex
+	byAgent map[string]map[string]tabSnapshot
 }
 
-// maxListedAgents caps the Agents whose lists are kept; the map is cleared
-// past it.
-const maxListedAgents = 64
+const resetListsAtAgents = 64
 
 func (t *tabSnapshots) record(agentID string, tabs []page.Tab) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.m) >= maxListedAgents {
-		t.m = map[string]map[string]tabSnapshot{}
+	if len(t.byAgent) >= resetListsAtAgents {
+		t.byAgent = map[string]map[string]tabSnapshot{}
 	}
-	seen := t.m[agentID]
+	seen := t.byAgent[agentID]
 	if seen == nil {
 		seen = map[string]tabSnapshot{}
-		t.m[agentID] = seen
+		t.byAgent[agentID] = seen
 	}
 	for _, tab := range tabs {
 		seen[tab.TargetID] = tabSnapshot{title: tab.Title, url: tab.URL}
@@ -267,7 +233,7 @@ func (t *tabSnapshots) record(agentID string, tabs []page.Tab) {
 
 func (t *tabSnapshots) check(agentID string, bc browserConn, tab page.Tab) *Error {
 	t.mu.Lock()
-	snap, ok := t.m[agentID][tab.TargetID]
+	snap, ok := t.byAgent[agentID][tab.TargetID]
 	t.mu.Unlock()
 	short := page.TabID(tab.TargetID)
 	if !ok {
@@ -281,21 +247,15 @@ func (t *tabSnapshots) check(agentID string, bc browserConn, tab page.Tab) *Erro
 	return nil
 }
 
-// ---- the Agent's name and colour in the extension ----
+var registeredAgents sync.Map
 
-// registeredAgents remembers what each connection was told about each
-// Agent, so the extension hears of a name or colour once.
-var registeredAgents sync.Map // agentKey -> "name\x00color"
+type agentLook struct{ name, color string }
 
 type agentKey struct {
 	c  *cdp.Client
 	id string
 }
 
-// registerAgent tells the extension behind conn the requesting Agent's
-// cursor name and colour, for its in-page cursor and badges. Other
-// connections are left alone. Best effort: a failure only costs the
-// default look.
 func (s Services) registerAgent(ctx context.Context, conn *browser.Connection) {
 	if conn == nil || conn.Mode != browser.ModeExtension {
 		return
@@ -303,16 +263,14 @@ func (s Services) registerAgent(ctx context.Context, conn *browser.Connection) {
 	who := AgentOf(ctx)
 	name, hex := s.agentStyle(who)
 	k := agentKey{conn.Client, who.ID}
-	if v, ok := registeredAgents.Load(k); ok && v == name+"\x00"+hex {
+	if v, ok := registeredAgents.Load(k); ok && v == (agentLook{name, hex}) {
 		return
 	}
 	if err := page.RegisterAgent(ctx, conn.Client, name, hex); err == nil {
-		registeredAgents.Store(k, name+"\x00"+hex)
+		registeredAgents.Store(k, agentLook{name, hex})
 	}
 }
 
-// agentStyle is the Agent's name and cursor colour as #rrggbb, as its
-// Agent Cursor shows them.
 func (s Services) agentStyle(who agent.Identity) (string, string) {
 	name := "winuse"
 	if who.ID != agent.DefaultID {
@@ -333,7 +291,6 @@ func (s Services) agentStyle(who agent.Identity) (string, string) {
 
 func hexColor(c color.RGBA) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
 
-// tabOwnerMark is tab list's mark after a Tab an Agent holds: "" for none.
 func tabOwnerMark(t page.Tab, agentID string) string {
 	switch {
 	case t.Mark == "handover":

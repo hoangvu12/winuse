@@ -1,9 +1,5 @@
 package bridgetest
 
-// The Agents' tabs of ADR 0025, as background.js keeps them: owners by
-// target id, implicit claims by acting methods, stopped Agents, and the
-// Winuse.agent, claimTab, done, handover and nameGroup methods.
-
 import (
 	"encoding/json"
 	"fmt"
@@ -21,14 +17,13 @@ type owner struct {
 }
 
 type agents struct {
-	owners  map[string]*owner // tab target id -> its owner
-	stopped map[string]bool   // Agents the user's Cancel stopped
-	names   map[string]string // Agent -> the name Winuse.agent registered
-	colors  map[string]string // Agent -> the colour Winuse.agent registered
-	groups  map[string]string // Agent -> Winuse.nameGroup's title
+	owners  map[string]*owner
+	stopped map[string]bool
+	names   map[string]string
+	colors  map[string]string
+	groups  map[string]string
 }
 
-// stopExempt mirrors background.js's STOP_EXEMPT.
 var stopExempt = map[string]bool{
 	bridge.MethodWindows:      true,
 	bridge.MethodAgent:        true,
@@ -102,7 +97,7 @@ func (e *Extension) Stopped(agent string) bool {
 func (e *Extension) Own(tabID, agent string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.own(tabID, agent, true, false)
+	e.ownLocked(tabID, agent, true, false)
 }
 
 // Owner is the Agent that holds a tab, with its mark; "" for none.
@@ -122,7 +117,7 @@ func (e *Extension) HandBack(tabID string) {
 	if o := e.owners[tabID]; o != nil {
 		o.mark = ""
 	}
-	e.sync()
+	e.syncLocked()
 }
 
 // AgentStyle is the name and colour Winuse.agent registered for an Agent.
@@ -141,15 +136,13 @@ func (e *Extension) GroupTitle(agent string) string {
 	return e.groups[agent]
 }
 
-// own records an owner. Call with mu held.
-func (e *Extension) own(tabID, agent string, created, implicit bool) {
+func (e *Extension) ownLocked(tabID, agent string, created, implicit bool) {
 	e.init()
 	e.owners[tabID] = &owner{agent: agent, created: created, implicit: implicit}
-	e.sync()
+	e.syncLocked()
 }
 
-// sync copies the owners onto the listed tabs. Call with mu held.
-func (e *Extension) sync() {
+func (e *Extension) syncLocked() {
 	e.init()
 	for i := range e.Tabs {
 		t := &e.Tabs[i]
@@ -181,8 +174,7 @@ func (e *Extension) stoppedError(agent string) error {
 	return &bridgeError{code: bridge.CodeStopped, msg: "the user pressed Cancel on the browser's debugging bar, which stopped " + e.name(agent) + "'s browser work", data: e.name(agent)}
 }
 
-// ownedByOther refuses another Agent's tab. Call with mu held.
-func (e *Extension) ownedByOther(tabID, agent string) error {
+func (e *Extension) ownedByOtherLocked(tabID, agent string) error {
 	e.init()
 	if o := e.owners[tabID]; o != nil && o.agent != agent {
 		return &bridgeError{code: bridge.CodeOwned, msg: e.name(o.agent) + " is working in this tab", data: e.name(o.agent)}
@@ -190,12 +182,10 @@ func (e *Extension) ownedByOther(tabID, agent string) error {
 	return nil
 }
 
-// mayAct is background.js's mayAct: another Agent's tab or a tab handed
-// to the user is refused, a tab nobody holds becomes the Agent's.
 func (e *Extension) mayAct(tabID, agent string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if err := e.ownedByOther(tabID, agent); err != nil {
+	if err := e.ownedByOtherLocked(tabID, agent); err != nil {
 		return err
 	}
 	o := e.owners[tabID]
@@ -203,7 +193,7 @@ func (e *Extension) mayAct(tabID, agent string) error {
 		return &bridgeError{code: bridge.CodeHandedOver, msg: e.name(agent) + " handed this tab to the user, who has not handed it back yet", data: e.name(agent)}
 	}
 	if o == nil && e.hasTab(tabID) {
-		e.own(tabID, agent, false, true)
+		e.ownLocked(tabID, agent, false, true)
 	}
 	return nil
 }
@@ -217,7 +207,6 @@ func (e *Extension) hasTab(tabID string) bool {
 	return false
 }
 
-// agentCall answers the Agents' Winuse methods; ok is false for any other.
 func (e *Extension) agentCall(agent, method string, params json.RawMessage) (res any, err error, ok bool) {
 	var p struct {
 		TargetID string   `json:"targetId"`
@@ -234,7 +223,7 @@ func (e *Extension) agentCall(agent, method string, params json.RawMessage) (res
 	switch method {
 	case bridge.MethodAgent:
 		e.names[agent], e.colors[agent] = p.Name, p.Color
-		e.sync()
+		e.syncLocked()
 		return nil, nil, true
 	case bridge.MethodNameGroup:
 		e.groups[agent] = p.Title
@@ -246,7 +235,7 @@ func (e *Extension) agentCall(agent, method string, params json.RawMessage) (res
 		if err := e.refuseBrowserPage(p.TargetID); err != nil {
 			return nil, err, true
 		}
-		if err := e.ownedByOther(p.TargetID, agent); err != nil {
+		if err := e.ownedByOtherLocked(p.TargetID, agent); err != nil {
 			return nil, err, true
 		}
 		if method == bridge.MethodClaimTab && e.stopped[agent] {
@@ -264,7 +253,7 @@ func (e *Extension) agentCall(agent, method string, params json.RawMessage) (res
 		if method == bridge.MethodHandover {
 			o.mark = "handover"
 		}
-		e.sync()
+		e.syncLocked()
 		return map[string]any{}, nil, true
 	case bridge.MethodDone:
 		keep := map[string]bool{}
@@ -293,7 +282,7 @@ func (e *Extension) agentCall(agent, method string, params json.RawMessage) (res
 			}
 			delete(e.attached, id)
 		}
-		e.sync()
+		e.syncLocked()
 		return out, nil, true
 	}
 	return nil, nil, false

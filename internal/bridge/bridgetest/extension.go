@@ -167,11 +167,11 @@ type Extension struct {
 	navigated []string
 	reloads   int
 	closed    bool
-	held      map[string]bool      // Winuse.holdTab's tabs, by target id
-	holds     []string             // every hold and release, as "hold <id>" or "release <id>"
-	minimized map[int]bool         // popup windows the guard minimized
-	acting    map[int]actingWindow // background.js's actingIn: the last hold per window
-	pongs     []int                // the host's answers to Ping
+	held      map[string]bool // Winuse.holdTab's tabs, by target id
+	holds     []string        // every hold and release, as "hold <id>" or "release <id>"
+	minimized map[int]bool    // popup windows the guard minimized
+	actingIn  map[int]actingWindow
+	pongs     []int
 	agents
 }
 
@@ -196,7 +196,7 @@ type actingWindow struct {
 // actingFor is the acting window's held tab within background.js's
 // ACTING_MS (10 s); "" for none. Call with mu held.
 func (e *Extension) actingFor(window int) string {
-	a, ok := e.acting[window]
+	a, ok := e.actingIn[window]
 	if !ok || time.Since(a.at) > 10*time.Second || !e.held[a.target] {
 		return ""
 	}
@@ -809,12 +809,12 @@ func (e *Extension) handle(c int, agent, method, sessionID string, params json.R
 		hold := method == bridge.MethodHoldTab
 		e.held[p.TargetID] = hold
 		if hold {
-			if e.acting == nil {
-				e.acting = map[int]actingWindow{}
+			if e.actingIn == nil {
+				e.actingIn = map[int]actingWindow{}
 			}
 			for _, tab := range e.Tabs {
 				if tab.TargetID == p.TargetID {
-					e.acting[tab.WindowID] = actingWindow{target: p.TargetID, at: time.Now()}
+					e.actingIn[tab.WindowID] = actingWindow{target: p.TargetID, at: time.Now()}
 				}
 			}
 		}
@@ -859,7 +859,7 @@ func (e *Extension) handle(c int, agent, method, sessionID string, params json.R
 	switch method {
 	case "Target.getTargets":
 		e.mu.Lock()
-		e.sync()
+		e.syncLocked()
 		tabs := append([]Tab(nil), e.Tabs...)
 		e.mu.Unlock()
 		for i := range tabs {
@@ -904,13 +904,13 @@ func (e *Extension) handle(c int, agent, method, sessionID string, params json.R
 			window = *p.WindowID
 		}
 		e.Tabs = append(e.Tabs, Tab{TargetID: id, URL: p.URL, TabID: 1000 + len(e.Tabs), WindowID: window, Group: tabGroupFor(p.Group)})
-		e.own(id, agent, true, false)
+		e.ownLocked(id, agent, true, false)
 		e.mu.Unlock()
 		return map[string]any{"targetId": id}, nil
 	case "Target.closeTarget":
 		// chrome.tabs.remove: the tab is gone from later listings.
 		e.mu.Lock()
-		if err := e.ownedByOther(p.TargetID, agent); err != nil {
+		if err := e.ownedByOtherLocked(p.TargetID, agent); err != nil {
 			e.mu.Unlock()
 			return nil, err
 		}

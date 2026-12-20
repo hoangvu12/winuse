@@ -135,7 +135,6 @@ var problemCases = []struct {
 		"a policy on this computer stops Edge from loading the winuse extension (ExtensionDeveloperModeSettings is 1, which keeps Developer mode off)",
 		"tell the user their administrator's policy blocks it; to work in their own Edge anyway, run winuse browser connect edge (its inspect toggle), or winuse browser launch edge for a winuse profile"},
 
-	// The extension's refusals on a tab (ADR 0025).
 	{"ext stopped", Problem{Kind: ExtStopped, Browser: "chrome"},
 		"the user pressed Cancel on Chrome's debugging bar, which stopped your browser work",
 		"stop and tell the user you stopped because they pressed Cancel; go on only if they ask you to, and then first run winuse tab list <window> and winuse tab claim <window> <tab> on the Tab to work in"},
