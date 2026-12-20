@@ -15,7 +15,7 @@ list-windows [--details] [--app <name>] [--shell]
 list-apps | get-window <window>
 launch-app <name|exe path> [--minimized] [--cdp] [--arg <a>]... [--cwd <dir>] [--env KEY=VALUE]... [--timeout <s>]
 close-app <app> [--force]           # --force ends what is still running: the only command that ends a process
-get-window-state <window> [--screenshot] [--skeleton | --root <element>] [--depth N] [--interactive] [--compact] [--urls] [--max-chars N | --out <file>] [--timeout <s>]
+get-window-state <window> [--screenshot] [--skeleton | --root <element>] [--depth N] [--interactive] [--compact] [--urls] [--max-chars N | --out <file>] [--full] [--diff] [--timeout <s>]
 find <window> [--role <r>] [--name <text>] [--text <text>] [--state <s>] [--first | --limit N | --count] [--max-chars N] [--timeout <s>]
 zoom <window> <x>,<y>,<w>,<h>
 extract <window> [--root <element>] [--as list|table|jsonld] [--limit N] [--max-chars N | --out <file>]   # a Page's list, table or JSON-LD, or a native list or grid, as JSON rows
@@ -39,7 +39,7 @@ restore-window <window> | minimize-window <window> | close-window <window>
 move-window <window> <x> <y> | resize-window <window> <width> <height>
 maximize-window <window>            # needs --headed: takes the foreground
 batch <window>|- [--timeout <s>] [--stop-on-error] [in <window>|new] <action> [args] [then ...]
-navigate <window> <url> [--wait load|domcontentloaded|none] | back | forward | reload <window>
+navigate <window> <url> [--wait load|domcontentloaded|none] [--block images,fonts,media|none] | back | forward | reload <window>
 wait <window> change [--quiet <ms>] [--until text <text> | name:<name> gone | id:<id> gone] [--timeout <s>]
 wait <window> selector <css> [--gone] | text <text> [--gone] | url <url> | load | idle | js <expr> | download [--timeout <s>]
 wait <window> <ref> enabled|disabled|gone|value <v>|checked|unchecked|expanded|collapsed [--timeout <s>]
@@ -48,7 +48,8 @@ eval <window> <expression> | --file <path|-> [--max <n>] | dialog <window> accep
 upload <window> [<element>] <file>...
 read <window> [--root <element>] [--urls full] [--max-chars N | --out <file>]   # a Page's main content as Markdown; Pages only
 logs <window> [--capture] [--clear] [--max-chars N | --out <file>]   # the Tab's failed requests, CSP errors and JavaScript exceptions, newest last; Pages only
-tab list <window> | tab new <window> [url] | tab switch <window> <tab> | tab close <window> <tab>
+tab list <window> | tab new <window> [url] [--block images,fonts,media|none] | tab switch <window> <tab> | tab close <window> <tab>
+tab done <window> [--keep <tab>]... | tab claim <window> <tab> | tab handover <window> <tab> [--why "<text>"] | tab group <window> <name>
 browser status | launch | connect | stop [browser]
 browser use [browser|auto]          # pin a browser (it persists); auto removes the pin
 browser clone [browser] [--profile <folder>] [--fresh] [--close-source]
@@ -70,6 +71,7 @@ help [<command> | global | all]     # the command index, one command's examples 
 done                                # end of the task: release held keys and buttons, put the pointer back after a hover
 status                              # read-only: versions, helper uptime, lock, integrity, DPI, browsers, agents, Windows build
 trace show <file>                   # summary of a --trace <file> / WINUSE_TRACE session trace
+update [--to <version>] [--no-skill]   # install the latest or a given release
 version
 ```
 

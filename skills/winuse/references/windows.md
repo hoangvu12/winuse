@@ -115,8 +115,7 @@ back, and print `ok`. They are not Batch steps.
 - `maximize-window` is the exception: Windows cannot maximize without
   activating, so it needs `--headed` (refused with nothing sent without
   it), brings the Window to the foreground under the banner and reads the
-  maximized state back. Tell the user first if they are working elsewhere;
-  to keep their foreground, `move-window` and `resize-window` it to fill
+  maximized state back. To keep the user's foreground, `move-window` and `resize-window` it to fill
   the monitor instead. An already maximized Window prints `ok`.
 - A Window maximized before it was minimized is restored at its normal
   size, and the output says so; use `winuse --headed maximize-window` if

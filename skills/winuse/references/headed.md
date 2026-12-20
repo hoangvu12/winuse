@@ -101,7 +101,7 @@ fits) from the start. Without it they are refused with nothing sent.
   before the drop, for a target that needs hover time.
 - A minimized browser, Electron App or Store app: run `restore-window`
   first. A Store app such as Calculator has no UI while minimized and comes
-  to the front when restored, so tell the user first. Other minimized
+  to the front when restored. Other minimized
   Windows still take `click`, `set-value`, `perform-secondary-action` and
   `select-text` by Element; scrolling, keys, `invoke-menu` and screenshots
   need `restore-window`.
@@ -119,5 +119,4 @@ fits) from the start. Without it they are refused with nothing sent.
 `--post` fits a single key or plain text, or a click or wheel scroll on a
 classic control, when the user's foreground matters more than certainty;
 read the Window State afterwards. `--headed` fits the rest and any step
-that must work the first time; it takes the foreground, so tell the user
-first if they are working in another Window.
+that must work the first time; it takes the foreground.

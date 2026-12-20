@@ -16,8 +16,7 @@ These phrases tell you whether anything reached the app.
 - `cannot be clicked headless` or `has no background route`, with
   `nothing was sent`, means the Action needs the real pointer or keyboard;
   the hint prints the exact `--headed` retry, and `--post` or `--into` when
-  they fit. Tell the user before a Headed Action if they are working in
-  another Window.
+  they fit.
 - `the Action was delivered; do not repeat it` means the call went through
   but the Element reads differently afterwards, such as a toggle still
   `off`. Decide from a fresh Window State, because repeating could act
@@ -92,8 +91,8 @@ again, or use `name:` or `id:`.
 - A timeout fails with `winuse request timed out: <command>`. Requests have
   10 seconds; `launch-app` 15, a Batch 60, Page, tab and most browser
   commands 30, `browser connect` 90 and `browser clone` 180. Only
-  `get-window-state` (up to 60), `launch-app` (120), `batch` and `wait`
-  (300) take `--timeout <seconds>`; a slow Action means a bug or a hung
+  `get-window-state` and `find` (up to 60), `launch-app` (120), `batch` and
+  `wait` (300) take `--timeout <seconds>`; a slow Action means a bug or a hung
   App. Wait two seconds and retry once, with a longer `--timeout` where it
   fits; if it fails again, report the exact error and stop.
 - A stale Element, shifted UI or moved Window needs a fresh Window State

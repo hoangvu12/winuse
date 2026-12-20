@@ -19,7 +19,7 @@ battery, Show Desktop) and one button per running App.
   overflow icons and the items of an open Start or Action Center may
   activate an App. To bring an App forward, use
   `winuse activate-window <window>`; the refusal names the Window. With
-  `--headed` these change the user's screen, so tell the user first; the
+  `--headed` these change the user's screen; the
   note after `ok` says where the foreground went.
 - `winuse --headed open-shell start|notifications|quick-settings|overflow`
   opens one and prints its line, to read next; Start and the overflow keep

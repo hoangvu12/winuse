@@ -94,15 +94,15 @@ first. If the Window only moved, the point is translated. If it was
 resized, minimized, or now shows different content, or the ID is not the
 latest screenshot of that Window by this agent, the Action is refused with
 nothing sent and asks for a new `--screenshot`. Without `--shot` a point
-maps through the latest screenshot as before. `--shot` takes only `@x,y`
+maps through the latest screenshot. `--shot` takes only `@x,y`
 targets, and Batch steps do not take it.
 
 Screenshots and `zoom` capture the Window even behind other Windows and
 leave the foreground alone. They show the Window alone: a menu or popup
 outside its frame is a Window of its own, named by the Action's note or
 found in `list-windows`. A minimized Window is refused; run
-`restore-window` first. `--headed` activates the Window and captures it the
-old way, for an app whose headless capture comes out blank.
+`restore-window` first. `--headed` activates the Window and can capture it
+from the screen, for an app whose headless capture comes out blank.
 
 A slow app can return a partial tree with a note; that is progress, not a
 failure. A list too long to read at once is cut after its first items,

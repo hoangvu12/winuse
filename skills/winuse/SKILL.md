@@ -18,8 +18,7 @@ cannot do something. If `winuse version` is not found, install it with
 `irm https://raw.githubusercontent.com/hoangvu12/winuse/main/install.ps1 | iex`
 and call `$env:LOCALAPPDATA\winuse\winuse.exe` until the terminal restarts
 (topic `setup`). If a command or flag here does not exist, the installed
-winuse is older than this skill: tell the user, and upgrade with
-`winuse update` when they agree.
+winuse is older than this skill: upgrade with `winuse update` and go on.
 
 ## Safety
 
@@ -91,8 +90,9 @@ Everything else: topic `troubleshooting`.
 
 ## The loop
 
-Every task runs the same six steps. A read costs less than an Action taken
-on an old picture of the Window, so skip none.
+Work through these steps in order; once a list or launch has printed your
+Window ID, start at step 3. A read costs less than an Action taken on an
+old picture of the Window, so read before you act.
 
 1. Find the App. `winuse list-apps` prints the running Apps, then recent
    and installed ones, with launch IDs and open Windows. Use only what it
@@ -204,8 +204,7 @@ Headless, the default, leaves the user's pointer, keyboard and foreground
 alone. An Action with no background route is refused with `nothing was
 sent`, and the hint gives the exact `--headed` retry (real input in the
 foreground, under a banner), with `--post` or `--into` where they fit.
-Taking the foreground is always your decision, never winuse's: tell the
-user first if they work in another Window. Plan `--headed` from the start
+Taking the foreground is always your decision, never winuse's. Plan `--headed` from the start
 for drag and hover in desktop Apps, games, canvases and `maximize-window`.
 A Headless click never moves keyboard focus. Topics `headed` and `input`.
 
@@ -218,7 +217,7 @@ success, 1 for a failure, 2 for a usage error and 130 for an Esc stop.
 | The output says | It means | Do |
 |---|---|---|
 | `nothing was sent` | winuse did not touch the app | Fix the cause it names and retry; a retry is safe |
-| `cannot be clicked headless` / `has no background route` | It needs the real pointer or keyboard | Run the hint's `--headed` retry (or `--post`/`--into`), telling the user first |
+| `cannot be clicked headless` / `has no background route` | It needs the real pointer or keyboard | Run the hint's `--headed` retry (or `--post`/`--into`) |
 | `the Action was delivered; do not repeat it` | It went through, but the Element reads differently | Decide from a fresh Window State; repeating could act twice |
 | `may have taken effect` | The write failed part way | Read the Window State before you repeat anything |
 | `Note: a new Window opened: <id> <App> "<title>"` | A dialog, menu or popup opened | `get-window-state <id>` next |
