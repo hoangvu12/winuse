@@ -16,7 +16,6 @@ const (
 	packagesKey  = `Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages`
 )
 
-// registryPlace is one registry key a source reads.
 type registryPlace struct {
 	root registry.Key
 	path string
@@ -96,7 +95,6 @@ func ReadUninstall() []NamedExe {
 	return out
 }
 
-// forSubkeys calls f with every readable subkey of p.
 func forSubkeys(p registryPlace, f func(name string, k registry.Key)) {
 	parent, err := registry.OpenKey(p.root, p.path, registry.ENUMERATE_SUB_KEYS|registry.QUERY_VALUE)
 	if err != nil {
@@ -136,7 +134,6 @@ func cleanExePath(v string) string {
 	return v
 }
 
-// expandPercent expands %NAME% environment references.
 func expandPercent(v string) string {
 	for {
 		i := strings.Index(v, "%")
@@ -230,6 +227,4 @@ func ScanInstalled() ([]InstalledApp, error) {
 	return apps, nil
 }
 
-// catalogMaxAge bounds how long a catalog is trusted without a rescan,
-// whatever the change signals say.
 const catalogMaxAge = 30 * time.Minute

@@ -36,8 +36,6 @@ func runtimeID(el comPtr) (string, HRESULT) {
 	return safeArrayKey(sa), 0
 }
 
-// safeArrayKey reads a SAFEARRAY of int32 as runtimeKey's string; the
-// array stays the caller's.
 func safeArrayKey(sa uintptr) string {
 	var lo, hi int32
 	procSafeArrayGetLBound.Call(sa, 1, uintptr(unsafe.Pointer(&lo)))

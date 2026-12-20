@@ -30,7 +30,6 @@ const (
 	maxFolderItems = 5000
 )
 
-// comCall invokes vtable slot i of COM object o.
 func comCall(o unsafe.Pointer, i uintptr, args ...uintptr) uintptr {
 	vtbl := *(*unsafe.Pointer)(o)
 	fn := *(*uintptr)(unsafe.Add(vtbl, i*unsafe.Sizeof(uintptr(0))))

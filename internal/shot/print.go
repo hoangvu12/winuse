@@ -2,8 +2,6 @@ package shot
 
 import "image"
 
-// printSide is the fingerprint grid's side: a frame is reduced to
-// printSide×printSide cells of mean luminance.
 const printSide = 16
 
 // Print is a frame's fingerprint: the mean luminance of each grid cell.
@@ -37,13 +35,10 @@ func Fingerprint(img *image.RGBA) Print {
 	return p
 }
 
-// The thresholds Redrawn uses, picked by judgment: a hover highlight or a
-// blinking caret moves a cell by a few levels, a menu, dialog or scroll
-// moves many cells by far more.
 const (
-	cellChange   = 16 // a cell whose luminance moved more than this changed
-	cellsChanged = 3  // this many changed cells mean the content changed
-	meanChange   = 4  // or a mean move over all cells above this
+	minCellDelta    = 16
+	minChangedCells = 3
+	minMeanDelta    = 4
 )
 
 // Redrawn reports whether two fingerprints show different content. A
@@ -59,9 +54,9 @@ func Redrawn(was, now Print) bool {
 			d = -d
 		}
 		total += d
-		if d > cellChange {
+		if d > minCellDelta {
 			changed++
 		}
 	}
-	return changed >= cellsChanged || total > meanChange*len(was)
+	return changed >= minChangedCells || total > minMeanDelta*len(was)
 }

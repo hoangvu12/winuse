@@ -222,7 +222,7 @@ type Services struct {
 	// Action left open. Nil: unchecked, as in the offline tests.
 	AllWindows func() ([]win.WindowInfo, error)
 	polite     *politeState
-	finish     *finishState // done.go
+	finish     *finishState
 
 	// The Window Actions (ADR 0011, windowactions.go). Nil values fall
 	// back to the real non-activating Win32 calls; tests fake them so
@@ -401,8 +401,6 @@ func CommandsWith(s Services) map[string]Command {
 	if s.Overlay != nil {
 		s.Overlay = newBracketOverlay(s.Overlay)
 	}
-	// The installed-Apps catalog is shared by list-apps and launch-app,
-	// cached until its sources change (apps.StoreSource).
 	store := apps.NewStoreSource()
 	cmds := map[string]Command{
 		"list-windows":             listWindows(s),
@@ -507,7 +505,7 @@ func CommandsWith(s Services) map[string]Command {
 		if name != StatusCommand {
 			cmd = s.tracked(name, s.finishWhenIdle(cmd))
 		}
-		cmd = shotArg(cmd)             // shotcheck.go: a coordinate Action's --shot
+		cmd = shotArg(cmd)
 		cmd = s.tracedWindow(cmd)      // a traced run names its Window (trace.go, desktop-parity ticket 19)
 		cmd = s.tabTargeted(name, cmd) // a <window>:<tab> target runs on its Tab (tabtarget.go, ADR 0017)
 		if name != "wait" && !observationOnlyCommand(name) {

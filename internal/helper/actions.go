@@ -337,7 +337,7 @@ func (s Services) runAction(ctx context.Context, ref string, act func(ctx contex
 		if s.releaseHeld() > 0 {
 			s.flushInput() // the releases reach the target, not the Window given back
 		}
-		s.notePointerKept(ctx, polite) // done.go
+		s.notePointerKept(ctx, polite)
 		if !own {
 			return
 		}

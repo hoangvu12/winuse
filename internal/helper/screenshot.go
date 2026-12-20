@@ -55,8 +55,7 @@ const zoomUsage = "usage: winuse zoom <window> <x>,<y>,<w>,<h>   (the region, in
 //
 // The Screenshot line ends with the frame's screen rectangle in physical
 // px (ticket 01): the agent reads the Window's bounds there, for the
-// Window Actions that move or resize it. Then the screenshot's ID, which
-// a coordinate Action's --shot names (shotcheck.go).
+// Window Actions that move or resize it.
 func windowStateScreenshot(s Services, ctx context.Context, w win.WindowInfo, a windowRef) (string, *Error) {
 	if locked, desktop := s.Locked(); locked {
 		return "", lockedDesktopFailure(desktop)
@@ -238,8 +237,7 @@ func zoom(s Services) Command {
 // to the screen point to inject input at: the Mapping carries the point
 // in window space (anchored to the extended frame bounds of the moment
 // the screenshot was taken), and the anchor is re-read fresh — so the
-// input survives the Window having moved since the screenshot. With
-// --shot, the screenshot is checked first (checkShot). verb
+// input survives the Window having moved since the screenshot. verb
 // names the action ("click", "scroll", ...) in the no-screenshot
 // recovery hint.
 func shotPoint(ctx context.Context, s Services, w win.WindowInfo, x, y int, verb string) (image.Point, *Error) {

@@ -8,9 +8,6 @@ import (
 	"github.com/hoangvu12/winuse/internal/uia"
 )
 
-// hoverThenDone hovers Element 2 at (50, 60) as agent "a" on the polite
-// desk (the user's cursor at (5, 5)), lets between run, then runs done as
-// agent who.
 func hoverThenDone(t *testing.T, between func(d *politeDesk), who string) (string, *politeDesk) {
 	t.Helper()
 	s := newPointerSpy(t)

@@ -11,7 +11,6 @@ import (
 	"github.com/hoangvu12/winuse/internal/win"
 )
 
-// shotIDKey carries a coordinate Action's --shot <id> to shotPoint.
 type shotIDKey struct{}
 
 func shotIDOf(ctx context.Context) string {
@@ -19,8 +18,6 @@ func shotIDOf(ctx context.Context) string {
 	return id
 }
 
-// shotArg puts a request's "shot" argument on its context, where every
-// coordinate the command maps through shotPoint is checked against it.
 func shotArg(cmd Command) Command {
 	return func(ctx context.Context, args json.RawMessage) (string, *Error) {
 		var a struct {
@@ -33,11 +30,6 @@ func shotArg(cmd Command) Command {
 	}
 }
 
-// checkShot refuses coordinates from a screenshot that no longer shows w
-// as it is: an unknown ID, another Window's or Agent's screenshot, one a
-// newer screenshot replaced, or a Window resized or redrawn since. A
-// Window that only moved passes; shotPoint re-reads its position, so the
-// point is translated. The check captures w afresh, headless.
 func (s Services) checkShot(ctx context.Context, w win.WindowInfo, id string) *Error {
 	wid := strconv.FormatUint(w.ID, 10)
 	retake := "take a fresh one with winuse get-window-state " + wid + " --screenshot and use its coordinates and shot ID"

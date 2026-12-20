@@ -10,15 +10,13 @@ import (
 	"time"
 )
 
-// StoreSource caches the installed Apps. A scan (the Apps folder over
-// COM, the Start menu, the aliases and the registry) costs a few hundred
-// milliseconds, so its result is kept in memory and in a file, together
-// with the change signals read before it. It is reused while the signals
-// are the same and it is younger than catalogMaxAge; otherwise the next
-// call scans again. A failed scan is not cached.
+// StoreSource caches the installed Apps in memory and in a file, together
+// with the change signals read before the scan. The cache is reused while
+// the signals are the same and it is younger than catalogMaxAge; otherwise
+// the next call scans again. A failed scan is not cached.
 type StoreSource struct {
-	// Scan reads the installed Apps (ScanInstalled by default; tests stub
-	// it). Signals reads the change signals (ReadChangeSignals).
+	// Scan reads the installed Apps and Signals the change signals;
+	// NewStoreSource sets ScanInstalled and ReadChangeSignals.
 	Scan    func() ([]InstalledApp, error)
 	Signals func() ChangeSignals
 	// File is where the catalog persists across helpers; "" keeps it in
@@ -30,7 +28,6 @@ type StoreSource struct {
 	cached *catalogFile
 }
 
-// catalogFile is the persisted catalog.
 type catalogFile struct {
 	Version int            `json:"version"`
 	At      time.Time      `json:"at"`

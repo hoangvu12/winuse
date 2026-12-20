@@ -40,10 +40,8 @@ const (
 
 // MaxRecentApps bounds how many not-running Apps list-apps prints
 // (running Apps are all listed): recently used ones first, most recent
-// first, then installed ones by name. The UserAssist key tracks every
-// executable ever launched through Explorer and the Apps folder holds
-// every installed App; without a bound the listing would bury the Apps an
-// agent cares about. launch-app resolves every App, listed or not.
+// first, then installed ones by name. launch-app resolves every App,
+// listed or not.
 const MaxRecentApps = 30
 
 // App is one App of the catalog. ID is the canonical launch identifier —
@@ -78,7 +76,7 @@ type Sources struct {
 	Running   []App            // Apps with visible Windows
 	Recent    []App            // recently used Apps (UserAssist)
 	StartMenu []StartMenuEntry // installed shortcuts (launch resolution only)
-	Store     []InstalledApp   // installed Apps from the native sources (installed.go)
+	Store     []InstalledApp
 }
 
 // RunningFromWindows groups visible Windows into running Apps: one App per
@@ -278,7 +276,6 @@ func hasSuffixFold(s, suffix string) bool {
 	return strings.HasSuffix(strings.ToLower(s), strings.ToLower(suffix))
 }
 
-// hasPrefixFold reports a case-insensitive prefix match.
 func hasPrefixFold(s, prefix string) bool {
 	return strings.HasPrefix(strings.ToLower(s), strings.ToLower(prefix))
 }

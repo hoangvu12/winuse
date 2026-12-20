@@ -83,7 +83,7 @@ func Installed(src InstalledSources, knownFolder func(guid string) string) []Ins
 		case isAbsExe(path):
 			a.ID, a.Kind, a.TargetExe = path, IDExe, path
 		case documentExts[strings.ToLower(filepath.Ext(path))]:
-			continue // help, notes and links, not an App
+			continue
 		default:
 			a.ID, a.Kind = AppsFolderPrefix+it.Parsing, IDAppUserModelID
 		}
@@ -99,7 +99,6 @@ func Installed(src InstalledSources, knownFolder func(guid string) string) []Ins
 	return out
 }
 
-// documentExts are the Apps-folder items that open a document.
 var documentExts = map[string]bool{
 	".txt": true, ".htm": true, ".html": true, ".chm": true, ".url": true, ".pdf": true,
 	".md": true, ".rtf": true, ".doc": true, ".docx": true, ".hlp": true, ".xml": true,
@@ -109,9 +108,6 @@ func isAbsExe(p string) bool {
 	return filepath.IsAbs(p) && strings.EqualFold(filepath.Ext(p), ".exe")
 }
 
-// listedInstalled are the installed Apps list-apps may print after the
-// running and recent ones: the Apps-folder Apps that no listed App
-// already stands for, by name.
 func listedInstalled(installed []InstalledApp, listed []App) []App {
 	taken := map[string]bool{}
 	for _, a := range listed {

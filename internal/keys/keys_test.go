@@ -164,7 +164,6 @@ func TestParseSingleKeys(t *testing.T) {
 		{"Numpad_Equal", "KP_Equal", 0x92, false},
 		{"KP_Delete", "KP_Delete", 0x2E, true},
 
-		// Function keys F1..F24.
 		{"F1", "F1", 0x70, false},
 		{"f1", "F1", 0x70, false},
 		{"F12", "F12", 0x7B, false},

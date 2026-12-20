@@ -1,8 +1,6 @@
 package apps
 
 import (
-	"context"
-	"os"
 	"strings"
 	"testing"
 )
@@ -86,29 +84,4 @@ func TestCatalogListsInstalledAfterRecents(t *testing.T) {
 	if strings.Join(names, ",") != "Notepad,Calculator,Paint" {
 		t.Fatalf("catalog = %v, want the running Notepad, then installed Apps by name, no duplicate and no fallback", names)
 	}
-}
-
-// TestScanInstalledReadOnly reads the real catalog sources (read-only) and
-// compares the count with what PowerShell's Get-StartApps lists.
-func TestScanInstalledReadOnly(t *testing.T) {
-	if os.Getenv("WINUSE_CATALOG_PROBE") == "" {
-		t.Skip("set WINUSE_CATALOG_PROBE=1 to read this machine's installed Apps")
-	}
-	apps, err := ScanInstalled()
-	if err != nil {
-		t.Fatal(err)
-	}
-	listed, fallback := 0, 0
-	for _, a := range apps {
-		if a.Fallback {
-			fallback++
-		} else {
-			listed++
-		}
-	}
-	src := &StoreSource{Scan: ScanInstalled}
-	if _, err := src.Apps(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("Apps folder: %d, fallback sources: %d", listed, fallback)
 }

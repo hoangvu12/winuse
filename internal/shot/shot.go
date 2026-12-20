@@ -203,7 +203,7 @@ type Store struct {
 	mu   sync.Mutex
 	maps map[storeKey]record
 	used map[string]time.Time // each Agent's last use
-	seq  uint64               // the last screenshot ID's number
+	seq  uint64
 
 	Now  func() time.Time // the clock; nil is time.Now
 	Idle time.Duration    // an Agent idle this long loses its Mappings; 0 never
@@ -215,8 +215,6 @@ type storeKey struct {
 	hwnd  uint64
 }
 
-// record is one stored Mapping, its screenshot's ID and fingerprint, and
-// when it was recorded.
 type record struct {
 	m     Mapping
 	id    string
@@ -249,8 +247,7 @@ func (s *Store) Record(agentID string, hwnd uint64, m Mapping) string {
 	return s.RecordShot(agentID, hwnd, m, Print{})
 }
 
-// RecordShot is Record with the screenshot's fingerprint, which Check
-// compares a later capture against.
+// RecordShot is Record with the screenshot's fingerprint.
 func (s *Store) RecordShot(agentID string, hwnd uint64, m Mapping, p Print) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
