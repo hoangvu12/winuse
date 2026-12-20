@@ -6,12 +6,12 @@ package win
 // insertion caret — each the size of what it
 // shows and updated with UpdateLayeredWindow from a 32bpp top-down
 // premultiplied DIB section. They are WS_EX_LAYERED|TRANSPARENT|
-// NOACTIVATE|TOOLWINDOW popups, not topmost but placed just above the
-// Window the Action targets (cursor_zorder.go), shown with SW_SHOWNOACTIVATE and
-// answering WM_NCHITTEST with HTTRANSPARENT: never activated, never in
-// the way of a click. WDA_EXCLUDEFROMCAPTURE keeps them out of other
-// software's captures where supported, best effort like the banner;
-// winuse's own captures hide them through HideWhile.
+// NOACTIVATE|TOOLWINDOW popups, topmost while the cursor acts and placed
+// just above the Window the Action targets after (cursor_zorder.go), shown
+// with SW_SHOWNOACTIVATE and answering WM_NCHITTEST with HTTRANSPARENT:
+// never activated, never in the way of a click. WDA_EXCLUDEFROMCAPTURE
+// keeps them out of captures where supported; when Windows does not
+// confirm it, winuse's own captures hide them through HideWhile.
 //
 // The arrow window's tag is rendered only when its look (name, scale,
 // tag side) changes. The arrow itself is drawn exactly once per Agent and
@@ -23,10 +23,10 @@ package win
 // fade use UpdateLayeredWindow's constant alpha, so the outline (possibly
 // large) is rendered once per click, plus a band per step of its pop. A
 // window whose place, opacity and pixels are unchanged is not presented
-// again. While anything animates, frames come at about 120 per second from
-// a frame clock posting to the arrow window, with the timer resolution
-// raised; otherwise from a SetTimer timer; both are dispatched to
-// cursorWndProc by the UI thread's message loop.
+// again. While anything animates, a frame clock posts one frame to the
+// arrow window per desktop composition (DwmFlush), so frames land on the
+// display's refresh; otherwise a SetTimer timer wakes it; both are
+// dispatched to cursorWndProc by the UI thread's message loop.
 //
 // The tag's text follows vercel-labs/agent-desktop at HEAD 9eb9b29
 // (Apache-2.0; see third_party/agent-desktop/LICENSE),
@@ -198,12 +198,13 @@ var _ [40]byte = [unsafe.Sizeof(monitorInfo{})]byte{}
 
 // layeredWin is one per-pixel-alpha window and its DIB section.
 type layeredWin struct {
-	hwnd    uintptr
-	dc      uintptr // memory DC holding the DIB section
-	bmp     uintptr
-	origBmp uintptr // the DC's original bitmap, restored before deletion
-	pix     surface // the DIB section's bits
-	shown   bool
+	hwnd     uintptr
+	dc       uintptr // memory DC holding the DIB section
+	bmp      uintptr
+	origBmp  uintptr // the DC's original bitmap, restored before deletion
+	pix      surface // the DIB section's bits
+	shown    bool
+	excluded bool // Windows confirmed WDA_EXCLUDEFROMCAPTURE
 	// What the screen shows: present skips UpdateLayeredWindow when
 	// neither the place, the opacity nor the pixels (dirty) changed.
 	atX, atY int32
@@ -234,7 +235,7 @@ func newLayeredWin(hMod uintptr, cls *uint16) (*layeredWin, error) {
 	if cursorExcluded() {
 		procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
 	}
-	return &layeredWin{hwnd: hwnd, dc: dc}, nil
+	return &layeredWin{hwnd: hwnd, dc: dc, excluded: windowExcludedFromCapture(hwnd)}, nil
 }
 
 // resize makes the DIB section w×h (a no-op when it already is) and
@@ -359,6 +360,8 @@ type cursorWin struct {
 	face      string        // the tag's font face; "" until chosen
 	interval  time.Duration // the armed timer's period; 0: none
 	hidden    bool          // something was hidden since the last composed
+	top       bool          // the windows are topmost (raise)
+	unhook    func()        // the foreground listener
 }
 
 // newCursorWin registers the class and creates the three hidden windows,
@@ -389,7 +392,18 @@ func newCursorWin(accent color.RGBA) (*cursorWin, error) {
 		*slot = l
 		made = append(made, l)
 	}
+	w.unhook = onForeground(func() {
+		if w.top {
+			placeTopmost(w.outline, w.trail, w.caret, w.arrow)
+		}
+	})
 	return w, nil
+}
+
+// excluded reports whether Windows confirmed every window is kept out of
+// captures.
+func (w *cursorWin) excluded() bool {
+	return w.arrow.excluded && w.trail.excluded && w.outline.excluded && w.caret.excluded
 }
 
 // setTick installs the controller's timer callback.
@@ -734,9 +748,15 @@ func (w *cursorWin) composed() {
 	}
 }
 
-// raise puts the windows just above anchor (cursor_zorder.go), the arrow
-// on top of its own trail, caret and outline.
-func (w *cursorWin) raise(anchor uint64) {
+// raise puts the windows topmost, or just above anchor (cursor_zorder.go),
+// the arrow on top of its own trail, caret and outline. A foreground change
+// re-raises topmost windows.
+func (w *cursorWin) raise(anchor uint64, top bool) {
+	w.top = top
+	if top {
+		placeTopmost(w.outline, w.trail, w.caret, w.arrow)
+		return
+	}
 	placeAbove(uintptr(anchor), w.outline, w.trail, w.caret, w.arrow)
 }
 
@@ -801,8 +821,10 @@ func (w *cursorWin) killTimer() {
 	}
 }
 
-// startClock starts the frame clock, if it is not running: Go's timers
-// are high-resolution waitable timers on Windows, so it keeps the 8 ms.
+// startClock starts the frame clock, if it is not running. DwmFlush
+// returns at the desktop's next composition, so each frame is drawn for
+// the next refresh; when nothing is being composed it returns at once, and
+// the clock then waits out cursorFrameInterval instead.
 func (w *cursorWin) startClock() {
 	if w.clockStop != nil {
 		return
@@ -810,14 +832,20 @@ func (w *cursorWin) startClock() {
 	stop := make(chan struct{})
 	w.clockStop = stop
 	hwnd := w.arrow.hwnd
+	vsync := procDwmFlush.Find() == nil
 	go func() {
-		t := time.NewTicker(cursorFrameInterval)
-		defer t.Stop()
 		for {
+			began := time.Now()
+			if vsync {
+				procDwmFlush.Call()
+			}
+			if rest := cursorFrameInterval - time.Since(began); !vsync || time.Since(began) < time.Millisecond {
+				time.Sleep(max(rest, 0))
+			}
 			select {
 			case <-stop:
 				return
-			case <-t.C:
+			default:
 				if w.posted.CompareAndSwap(false, true) {
 					if r, _, _ := procPostMessageW.Call(hwnd, wmCursorFrame, 0, 0); r == 0 {
 						w.posted.Store(false)
@@ -837,6 +865,9 @@ func (w *cursorWin) stopClock() {
 
 func (w *cursorWin) destroy() {
 	w.cancel()
+	if w.unhook != nil {
+		w.unhook()
+	}
 	cursorTicks.Delete(w.arrow.hwnd)
 	for _, l := range []*layeredWin{w.arrow, w.trail, w.outline, w.caret} {
 		l.destroy()

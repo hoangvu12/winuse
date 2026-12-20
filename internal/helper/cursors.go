@@ -5,10 +5,12 @@ package helper
 // own colour (WINUSE_CURSOR_COLOR, or the next free one of the palette),
 // with its name in a tag beside the arrow, such as "reviewer" (ADR 0018
 // Decision 8, cursor-look issue 11). The default Agent keeps the one
-// cursor of before, in the default colour, with no tag. Every cursor sits just above the Window its Action targets rather
-// than topmost (win.TravelAs), fades after its idle delay like before, and closes
-// when its Agent has been idle as long as the helper's idle period (the
-// Agent is gone). winuse's own captures hide them all.
+// cursor of before, in the default colour, with no tag. A cursor is
+// topmost while it acts and for a short dwell after, then sits just above
+// the Window its Action targets (win.TravelAs); it fades after its idle
+// delay, and closes when its Agent has been idle as long as the helper's
+// idle period (the Agent is gone). Each Action that shows a cursor also
+// shows the presence overlay for its Agent (touchPresence).
 //
 // The set is the Services.Cursor the helper runs with: as a Cursor it is
 // the default Agent's cursor, and its HideWhile hides every Agent's. The
@@ -359,6 +361,7 @@ func travelCursor(ctx context.Context, c Cursor, origin, target win.Rect, label 
 // built without one) it is Services.Cursor as it is.
 func (s Services) cursorFor(ctx context.Context, w win.WindowInfo) Cursor {
 	if set, ok := s.Cursor.(*cursorSet); ok {
+		defer s.touchPresence(ctx, w)
 		return set.cursorFor(AgentOf(ctx), w.ID)
 	}
 	return s.Cursor

@@ -2,6 +2,7 @@ package win
 
 import (
 	"testing"
+	"time"
 )
 
 // zorder is a faked z-order, top first, with the windows' kinds.
@@ -102,5 +103,34 @@ func TestParseCursorColor(t *testing.T) {
 		if p == DefaultCursorColor() {
 			t.Errorf("the palette repeats the default Agent's colour %v", p)
 		}
+	}
+}
+
+// TestTheCursorIsTopmostWhileItActsThenRestsAboveItsWindow: a glide raises
+// the cursor topmost, so a covered target still shows it; a dwell after the
+// travel ends it goes back just above the Window it acted on.
+func TestTheCursorIsTopmostWhileItActsThenRestsAboveItsWindow(t *testing.T) {
+	view := &fakeCursorView{}
+	clock := &fakeClock{t: t0}
+	c := newAgentCursor(inlineDo, view, clock.now)
+	defer c.Close()
+	go c.TravelAbove(4242, Rect{Right: 100, Bottom: 100}, Rect{Left: 900, Top: 500, Right: 920, Bottom: 520}, "click")
+	waitFor(t, "the travel's raise", func() bool { return len(view.state().tops) >= 1 })
+	if s := view.state(); !s.tops[0] || s.anchors[0] != 4242 {
+		t.Fatalf("the travel raised %v %v, want topmost", s.anchors, s.tops)
+	}
+	end := t0.Add(cursorTravelMax)
+	tickAt := func(at time.Time) {
+		clock.set(at)
+		c.postWait(func() { c.ui.tick() }, time.Second)
+	}
+	tickAt(end)
+	tickAt(end.Add(cursorTopDwell - 10*time.Millisecond))
+	if s := view.state(); len(s.tops) != 1 {
+		t.Fatalf("within the dwell the cursor stays topmost: %v", s.tops)
+	}
+	tickAt(end.Add(cursorTopDwell))
+	if s := view.state(); len(s.tops) != 2 || s.tops[1] || s.anchors[1] != 4242 {
+		t.Errorf("after the dwell the cursor went to %v %v, want just above window 4242", s.anchors, s.tops)
 	}
 }
