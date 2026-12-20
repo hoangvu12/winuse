@@ -127,6 +127,9 @@ func TestTravelTimeFollowsThePace(t *testing.T) {
 	if a, b := travelTime(300, 1, slow), travelTime(600, 1, slow); float64(b) >= 1.6*float64(a) {
 		t.Errorf("deliberate: twice as far takes %v against %v, want relatively quicker", b, a)
 	}
+	if got := travelTime(450, 1, slow); float64(got) < 0.8*float64(slow.at600) {
+		t.Errorf("deliberate: three quarters of 600 px takes %v, want over four fifths of %v as the log of the distance gives", got, slow.at600)
+	}
 	if travelTime(1200, 2, slow) != travelTime(600, 1, slow) {
 		t.Error("deliberate: 1200 px at 200 % and 600 px at 100 % take different times")
 	}
@@ -176,6 +179,8 @@ func TestABatchGlideIsTheFullOneInHalfTheTime(t *testing.T) {
 // GlideBatch with its own duration, releases the waiter at its arrival, and
 // bounds the wait by twice the Batch glide.
 func TestGlideAsReleasesAtTheShorterArrival(t *testing.T) {
+	defer func(p cursorPace) { presence.pace = p }(presence.pace)
+	presence.pace = cursorPaces["deliberate"]
 	view := &fakeCursorView{}
 	clock := &fakeClock{t: t0}
 	c := newAgentCursor(inlineDo, view, clock.now)
@@ -183,14 +188,14 @@ func TestGlideAsReleasesAtTheShorterArrival(t *testing.T) {
 	origin := Rect{Right: 1920, Bottom: 1040}
 	target := Rect{Left: 1700, Top: 50, Right: 1800, Bottom: 90}
 	full, fast := c.travelBound(origin, target, GlideFull), c.travelBound(origin, target, GlideBatch)
-	if fast > full || fast <= 0 {
+	if fast >= full || fast <= 0 {
 		t.Errorf("the Batch glide's bound is %v, the full one's %v", fast, full)
 	}
 	done := make(chan struct{})
 	c.postWait(func() { c.ui.glide(0, origin, target, "", GlideBatch, done) }, time.Second)
 	var p cursorPath
 	c.postWait(func() { p = c.ui.model.path }, time.Second)
-	if want := newCursorPath(rectCentre(origin), rectCentre(target), 1, false, false, GlideBatch, testPace).dur; p.dur != want {
+	if want := newCursorPath(rectCentre(origin), rectCentre(target), 1, false, false, GlideBatch, presence.pace).dur; p.dur != want {
 		t.Fatalf("the controller glides %v, want the Batch glide's %v", p.dur, want)
 	}
 	clock.set(t0.Add(p.arrive - time.Millisecond))
@@ -238,17 +243,17 @@ func TestAHopStretchesIntoANeedleAndLandsAsADot(t *testing.T) {
 		if f := m.advance(t0.Add(dur)); f.Needle != 0 || f.Round != 1 || f.Tip != to {
 			t.Errorf("scale %v: it comes down as the dot on the target: %+v", scale, f)
 		}
-		if f := m.advance(t0.Add(dur + cursorLandHold - time.Millisecond)); f.Round != 1 {
-			t.Errorf("scale %v: the dot holds %v: %+v", scale, cursorLandHold, f)
+		if f := m.advance(t0.Add(dur + 100*time.Millisecond)); f.Round != 1 {
+			t.Errorf("scale %v: the dot holds at least 100 ms: %+v", scale, f)
 		}
 		most := 0.0
-		for el := dur + cursorLandHold; el < dur+cursorLandHold+cursorRegrow; el += time.Millisecond {
+		for el := dur + 100*time.Millisecond; el < dur+900*time.Millisecond; el += time.Millisecond {
 			most = math.Max(most, m.advance(t0.Add(el)).Size)
 		}
 		if most < 1.08 || most > 1.16 {
 			t.Errorf("scale %v: the arrow springs back to %.3f of its size, want about 12 %% past it", scale, most)
 		}
-		end := t0.Add(dur + cursorLandHold + cursorRegrow)
+		end := t0.Add(dur + 900*time.Millisecond)
 		if f := m.advance(end); f.Size != 1 || f.Round != 0 || m.animating(end) {
 			t.Errorf("scale %v: after the landing the arrow rests whole: %+v", scale, f)
 		}
@@ -453,9 +458,12 @@ func TestArrowShapeAndBounds(t *testing.T) {
 		if float64(-bd.Left) != r || float64(bd.Right) != r+1 || bd.Width() != bd.Height() {
 			t.Errorf("scale %v: bounds %+v, want a square of reach %v about the tip", scale, bd, r)
 		}
-		for _, p := range pts {
-			if (math.Hypot(p.X, p.Y)+arrowOutset(scale))*arrowGrowMax() > r {
-				t.Fatalf("scale %v: %+v with its rim and shadow leaves the reach %v", scale, p, r)
+		for el := time.Duration(0); el <= time.Second; el += time.Millisecond {
+			size, _, _ := landing(el)
+			for _, p := range pts {
+				if math.Hypot(p.X, p.Y)*size+arrowOutset(scale) > r {
+					t.Fatalf("scale %v: %+v grown to %.3f with its rim and shadow leaves the reach %v", scale, p, size, r)
+				}
 			}
 		}
 	}
