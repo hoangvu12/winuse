@@ -2,6 +2,7 @@ package helper
 
 import (
 	"context"
+	"image/color"
 	"log"
 	"sync"
 	"time"
@@ -24,7 +25,7 @@ type Overlay interface {
 }
 
 type presence interface {
-	Touch(label string, near win.Rect)
+	Touch(label string, c color.RGBA, near win.Rect)
 	Dismiss()
 }
 
@@ -85,9 +86,9 @@ func (o *bracketOverlay) Hide() error {
 
 func (o *bracketOverlay) HideWhile(f func()) { o.inner.HideWhile(f) }
 
-func (o *bracketOverlay) SetAgent(label string) error {
+func (o *bracketOverlay) SetAgent(label string, c color.RGBA) error {
 	if b, ok := o.inner.(agentBanner); ok {
-		return b.SetAgent(label)
+		return b.SetAgent(label, c)
 	}
 	return nil
 }
@@ -177,7 +178,7 @@ func (s Services) touchPresence(ctx context.Context, w win.WindowInfo) {
 		return
 	}
 	who := AgentOf(ctx)
-	p.Touch(presenceLabel(who), w.Bounds)
+	p.Touch(presenceLabel(who), s.agentColor(who), w.Bounds)
 	b.watchEsc(s.Esc)
 }
 
@@ -274,7 +275,7 @@ func headlessCaptureMethods(_ Overlay, _ Cursor, first ...shot.Method) []shot.Me
 }
 
 type agentBanner interface {
-	SetAgent(label string) error
+	SetAgent(label string, c color.RGBA) error
 }
 
 func (s Services) setOverlayAgent(who agent.Identity) {
@@ -287,7 +288,7 @@ func (s Services) setOverlayAgent(who agent.Identity) {
 	if !ok {
 		return
 	}
-	if err := banner.SetAgent(presenceLabel(who)); err != nil {
+	if err := banner.SetAgent(presenceLabel(who), s.agentColor(who)); err != nil {
 		log.Printf("naming the agent on the in-control overlay: %v", err)
 	}
 }

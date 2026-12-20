@@ -13,8 +13,8 @@ import (
 
 func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	var m presenceModel
-	m.touch("", t0)
-	m.touch("claude", t0.Add(5*time.Second))
+	m.touch("", cursorAccent, t0)
+	m.touch("claude", CursorPalette[0], t0.Add(5*time.Second))
 	linger := 10 * time.Second
 
 	if got := m.prune(t0.Add(9*time.Second), linger); len(got) != 2 {
@@ -27,7 +27,7 @@ func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	if len(live) != 1 || live[0].label != "claude" {
 		t.Fatalf("11 s in only claude is live, got %+v", live)
 	}
-	m.touch("claude", t0.Add(12*time.Second))
+	m.touch("claude", CursorPalette[0], t0.Add(12*time.Second))
 	if got := m.until(linger); !got.Equal(t0.Add(22 * time.Second)) {
 		t.Errorf("a new touch extends the linger to %v, want 22 s", got.Sub(t0))
 	}
@@ -36,15 +36,16 @@ func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	}
 }
 
-func TestPresenceLookNamesTheLiveAgents(t *testing.T) {
+func TestPresenceLookNamesTheLiveAgentsAndDotsThemWhenSeveral(t *testing.T) {
 	cfg := defaultPresence
-	if parts := presenceLook(cfg, []presenceAgent{{label: ""}}); parts.status != "winuse is using your computer" || parts.hint != "Esc to stop" {
+	if parts := presenceLook(cfg, []presenceAgent{{label: ""}}); parts.status != "winuse · working" || parts.key != "Esc" || parts.how != "to stop" || parts.dots != nil {
 		t.Errorf("the default Agent alone: %+v", parts)
 	}
-	if parts := presenceLook(cfg, []presenceAgent{{label: "claude"}}); parts.status != "claude is using your computer" {
+	if parts := presenceLook(cfg, []presenceAgent{{label: "claude", color: CursorPalette[1]}}); parts.status != "claude · working" || parts.dots != nil {
 		t.Errorf("claude alone: %+v", parts)
 	}
-	if parts := presenceLook(cfg, []presenceAgent{{label: "claude"}, {label: ""}}); parts.status != "claude and winuse are using your computer" {
+	parts := presenceLook(cfg, []presenceAgent{{label: "claude", color: CursorPalette[1]}, {label: "", color: cursorAccent}})
+	if parts.status != "claude and winuse · working" || len(parts.dots) != 2 || parts.dots[0] != CursorPalette[1] || parts.dots[1] != cursorAccent {
 		t.Errorf("two Agents: %+v", parts)
 	}
 }
@@ -55,10 +56,10 @@ func TestPresenceStatusListsUpToThreeNamesThenCounts(t *testing.T) {
 		names []string
 		want  string
 	}{
-		{[]string{"a"}, "a is using your computer"},
-		{[]string{"a", "b"}, "a and b are using your computer"},
-		{[]string{"a", "b", "c"}, "a, b and c are using your computer"},
-		{[]string{"a", "b", "c", "d", "e"}, "a, b and 3 others are using your computer"},
+		{[]string{"a"}, "a · working"},
+		{[]string{"a", "b"}, "a and b · working"},
+		{[]string{"a", "b", "c"}, "a, b and c · working"},
+		{[]string{"a", "b", "c", "d", "e"}, "a, b and 3 others · working"},
 	} {
 		if got := presenceStatus(c, tc.names); got != tc.want {
 			t.Errorf("%v: %q, want %q", tc.names, got, tc.want)
@@ -83,48 +84,78 @@ func TestPresenceConfigOverridesWhatItSetsAndIgnoresTheRest(t *testing.T) {
 	}
 }
 
-func TestGlowIsStrongestAtTheEdgesAndClearInside(t *testing.T) {
-	const w, h = 800, 600
-	strips := glowStrips(w, h, 1, cursorAccent)
-	alpha := func(x, y int32) uint32 {
-		for _, s := range strips {
-			if x >= s.x && x < s.x+int32(s.s.w) && y >= s.y && y < s.y+int32(s.s.h) {
-				return s.s.pix[int(y-s.y)*s.s.w+int(x-s.x)] >> 24
-			}
-		}
-		return 0
+func TestLabelLayoutPutsDotsStatusKeyAndHintInARowAndCapsTheWidth(t *testing.T) {
+	one := layoutLabel(0, 200, 20, 50, 1, 1000)
+	if len(one.dots) != 0 || one.status.Left != one.body.Left+scaled(labelPadX, 1) || one.status.Width() != 200 {
+		t.Errorf("one Agent: no dots, the status first: %+v", one)
 	}
-	edge, in, mid := alpha(400, 0), alpha(400, 15), alpha(400, 300)
-	if float64(edge) < glowPeak*255*0.9 || in >= edge || in == 0 || mid != 0 {
-		t.Errorf("glow alpha at the edge %d, 15 px in %d, the middle %d", edge, in, mid)
+	if one.key.Left <= one.status.Right || one.how.Left <= one.key.Right || one.how.Right >= one.body.Right {
+		t.Errorf("status %+v, key %+v, hint %+v in %+v", one.status, one.key, one.how, one.body)
 	}
-	if alpha(0, 0) < edge || alpha(w-1, 300) == 0 || alpha(400, h-1) == 0 {
-		t.Error("every edge glows, the corners most")
+	several := layoutLabel(3, 200, 20, 50, 1, 1000)
+	if len(several.dots) != 3 || several.dots[2].Right >= several.status.Left || several.body.Width() <= one.body.Width() {
+		t.Errorf("three Agents: three dots before the status: %+v", several)
 	}
-	var covered int
-	for _, s := range strips {
-		covered += s.s.w * s.s.h
+	narrow := layoutLabel(0, 2000, 20, 50, 1, 400)
+	if narrow.body.Width() != 400 || !narrow.statusCut || narrow.how.Width() != 50 {
+		t.Errorf("a long status is cut so the label is 400 wide and the hint whole: %+v", narrow)
 	}
-	if covered >= w*h/2 {
-		t.Errorf("the strips cover %d pixels: only the edges need any", covered)
+	if big := layoutLabel(0, 400, 40, 100, 2, 4000); big.body.Height() != 2*one.body.Height() {
+		t.Errorf("at 200 %% the label is %d high, want %d", big.body.Height(), 2*one.body.Height())
 	}
 }
 
-func TestPillLayoutPlacesTheStatusDotAndHintInARowAndCapsTheWidth(t *testing.T) {
-	l := layoutPill(200, 6, 80, 1, 1000)
-	if l.status.Width() != 200 || l.dot.Left <= l.status.Right || l.hint.Left <= l.dot.Right || l.hint.Right >= l.body.Right {
-		t.Errorf("parts %+v %+v %+v in body %+v", l.status, l.dot, l.hint, l.body)
+func TestTheStatusCopiesAddUpToThePlainTextAndEachDimsItsOwnPart(t *testing.T) {
+	text := newLabelText()
+	if text == nil {
+		t.Skip("no memory DC for the label's text")
 	}
-	if l.body.Left != l.margin || l.w != l.body.Width()+2*l.margin || l.body.Height() != scaled(pillHeight, 1) {
-		t.Errorf("body %+v in %dx%d with margin %d", l.body, l.w, l.h, l.margin)
+	defer text.close()
+	parts := presenceLook(defaultPresence, []presenceAgent{{label: "reviewer"}})
+	a := renderLabel(text, parts, 1.5, labelLight, 2000)
+	r := a.l.status
+	cov, _ := text.cover(r, parts.status, scaled(labelFontPx, 1.5), labelFace, labelStatusWeight, false, false)
+	plain := newSurface(a.l.w, a.l.h)
+	plain.inkCoverage(r, cov, labelLight.ink, labelLight.statusOpacity)
+	composite := func(op [3]float64) surface {
+		out := newSurface(a.l.w, a.l.h)
+		for i, w := range a.words {
+			for j, p := range w.pix {
+				out.pix[j] = over(out.pix[j], dimPixel(p, op[i]))
+			}
+		}
+		return out
 	}
-	narrow := layoutPill(2000, 6, 80, 1, 500)
-	if narrow.body.Width() != 500 || narrow.hint.Width() != 80 {
-		t.Errorf("a long status is cut so the pill is 500 wide and the hint whole: %+v %+v", narrow.body, narrow.hint)
+	alpha := func(p uint32) int { return int(p >> 24) }
+	rest := composite([3]float64{1, 1, 1})
+	var inked int
+	for i, p := range plain.pix {
+		if d := alpha(rest.pix[i]) - alpha(p); d < -2 || d > 2 {
+			t.Fatalf("pixel %d: the copies add up to alpha %d, the plain text has %d", i, alpha(rest.pix[i]), alpha(p))
+		}
+		if alpha(p) > 0 {
+			inked++
+		}
 	}
-	big := layoutPill(400, 12, 160, 2, 4000)
-	if big.body.Height() != 2*l.body.Height() {
-		t.Errorf("at 200 %% the pill is %d high, want %d", big.body.Height(), 2*l.body.Height())
+	if inked == 0 {
+		t.Fatal("the status drew nothing")
+	}
+	third := int(r.Width()) / 3
+	sum := func(s surface, x0, x1 int) (n int) {
+		for y := r.Top; y < r.Bottom; y++ {
+			for x := int(r.Left) + x0; x < int(r.Left)+x1; x++ {
+				n += alpha(s.pix[int(y)*s.w+x])
+			}
+		}
+		return n
+	}
+	midDipped := composite([3]float64{1, shimmerDipTo, 1})
+	lw := int(float64(r.Width()) * shimmerEdges[0])
+	if sum(midDipped, 0, lw) != sum(rest, 0, lw) {
+		t.Error("dimming the middle copy dims the text's left end, which the leading copy holds alone")
+	}
+	if m := sum(midDipped, third, 2*third); m >= sum(rest, third, 2*third)*3/4 {
+		t.Errorf("dimming the middle copy leaves the middle third at %d of %d", m, sum(rest, third, 2*third))
 	}
 }
 
@@ -243,20 +274,20 @@ func TestUIThreadTimeoutBoundsAWedgedJob(t *testing.T) {
 	close(block) // un-wedge; the deferred close then stops the thread
 }
 
-func TestTheDefaultPillShowsItsWholeTextOnA1920WideScreen(t *testing.T) {
-	text := newPillText()
+func TestTheDefaultLabelShowsItsWholeTextOnA1920WideScreen(t *testing.T) {
+	text := newLabelText()
 	if text == nil {
-		t.Skip("no memory DC for the pill's text")
+		t.Skip("no memory DC for the label's text")
 	}
 	defer text.close()
-	parts, accent := presenceLook(defaultPresence, []presenceAgent{{label: ""}}), defaultPresence.accent
+	parts := presenceLook(defaultPresence, []presenceAgent{{label: ""}})
 	for _, scale := range []float64{1, 1.25, 1.5, 2} {
-		maxW := int32(1920 * pillMaxWidth)
-		if art := renderPill(text, parts, scale, accent, maxW); art.status != "winuse is using your computer" {
-			t.Errorf("at %v%% the pill reads %q", scale*100, art.status)
+		maxW := int32(1920 * labelMaxWidth)
+		if art := renderCluster(text, parts, scale, labelDark, maxW); art.label.status != "winuse · working" {
+			t.Errorf("at %v%% the label reads %q", scale*100, art.label.status)
 		}
 	}
-	if art := renderPill(text, parts, 1, accent, 200); !strings.HasSuffix(art.status, "...") || len(art.status) >= len(parts.status) {
+	if art := renderLabel(text, parts, 1, labelLight, 150); !strings.HasSuffix(art.status, "...") || len(art.status) >= len(parts.status) {
 		t.Errorf("on a narrow screen the status is cut with an ellipsis, got %q", art.status)
 	}
 }
