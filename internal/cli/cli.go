@@ -22,6 +22,9 @@ import (
 // With --json among them, the command's output becomes one JSON line
 // (json.go, desktop-parity ticket 07); runCommand runs it either way.
 func Main(args []string) int {
+	if len(args) > 0 && args[0] == win.PointerGuardCommand {
+		return win.RunPointerGuard(args[1:])
+	}
 	args, asJSON, command := extractJSON(hoistGlobalFlags(args))
 	activeJSON = asJSON // note.go: a command with a JSON answer of its own asks for it
 	if asJSON {

@@ -1,12 +1,5 @@
 package win
 
-// The Agent Cursor's place in the z-order (multi-agent ticket 04, ADR 0014
-// Decision 4, like cua's agent cursor): not topmost, but just above the
-// Window its Action targets, so the user's Windows above that Window also
-// cover the cursor, and each Agent's cursor sits with its own Window. The
-// decision is pure (cursorInsertAfter, unit-tested against a faked
-// z-order); placeAbove applies it with SetWindowPos.
-
 import "golang.org/x/sys/windows"
 
 const (
@@ -52,5 +45,20 @@ func placeAbove(anchor uintptr, wins ...*layeredWin) {
 		// non-topmost one keeps its topmost bit otherwise.
 		procSetWindowPos.Call(l.hwnd, hwndNoTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 		procSetWindowPos.Call(l.hwnd, after, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+	}
+}
+
+// Each window inserted at HWND_TOPMOST lands above the ones before it,
+// so wins stack bottom to top in the order given.
+type cursorLayer int
+
+const (
+	aboveAnchor cursorLayer = iota
+	topmost
+)
+
+func placeTopmost(wins ...*layeredWin) {
+	for _, l := range wins {
+		procSetWindowPos.Call(l.hwnd, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 	}
 }

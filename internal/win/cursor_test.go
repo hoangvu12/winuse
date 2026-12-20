@@ -138,8 +138,6 @@ func TestCursorPathArcsLikeCua(t *testing.T) {
 	}
 }
 
-// TestCursorTravelDurationIsCuasFitts (cursor-look 01): max(600,
-// 1.1·clamp(150 + 120·log2(D/W + 1), 300, 1000)) ms, in logical pixels.
 func TestCursorTravelDurationIsCuasFitts(t *testing.T) {
 	o := fpoint{100, 100}
 	at := func(d, side float64) time.Duration {
@@ -151,14 +149,14 @@ func TestCursorTravelDurationIsCuasFitts(t *testing.T) {
 	if at(0, 40) != 0 || at(1, 40) != 0 {
 		t.Error("a hop under two pixels has nothing to animate")
 	}
-	if got := at(100, 40); got != cursorTravelFloor {
-		t.Errorf("100 px to a 40 px button takes %v, want the %v floor", got, cursorTravelFloor)
+	if got := at(20, 40); got != 350*time.Millisecond {
+		t.Errorf("20 px to a 40 px button takes %v, want the 350 ms floor", got)
 	}
 	if got, want := at(400, 40), ms(1.1*(150+120*math.Log2(11))); !near(got, want) || got < 615*time.Millisecond || got > 625*time.Millisecond {
 		t.Errorf("400 px to a 40 px button takes %v, want %v (about 620 ms)", got, want)
 	}
-	if got, want := at(1500, 24), ms(1.1*(150+120*math.Log2(1500.0/24+1))); !near(got, want) {
-		t.Errorf("1500 px to a 24 px button takes %v, want %v (about 955 ms)", got, want)
+	if got, want := at(1000, 40), ms(1.1*(150+120*math.Log2(1000.0/40+1))); !near(got, want) {
+		t.Errorf("1000 px to a 40 px button takes %v, want %v (about 782 ms)", got, want)
 	}
 	if got := at(1500, 0); !near(got, at(1500, cursorTargetDefault)) {
 		t.Errorf("no target size uses a 24 px box: %v", got)
@@ -166,11 +164,11 @@ func TestCursorTravelDurationIsCuasFitts(t *testing.T) {
 	if got := at(1500, 1); !near(got, at(1500, cursorTargetMin)) {
 		t.Errorf("a 1 px target counts as 4 px: %v", got)
 	}
-	if cursorTravelMax != 1100*time.Millisecond {
-		t.Errorf("the longest travel is %v, want 1.1 s", cursorTravelMax)
+	if cursorTravelMax != 880*time.Millisecond {
+		t.Errorf("the longest travel is %v, want 880 ms", cursorTravelMax)
 	}
 	if got := at(100000, 4); got != cursorTravelMax {
-		t.Errorf("a huge hop takes %v, want the 1.1 s cap", got)
+		t.Errorf("a huge hop takes %v, want the 880 ms cap", got)
 	}
 	prev := time.Duration(0)
 	for d := 2.0; d < 50000; d *= 1.3 {
@@ -190,10 +188,6 @@ func TestCursorTravelDurationIsCuasFitts(t *testing.T) {
 	}
 }
 
-// TestABatchGlideIsTheFullOneInHalfTheTime (learn-from 09, ADR 0018
-// amendment): a GlideBatch takes half the full glide's time, never under
-// 300 ms, so 300–550 ms; a hop of nothing and reduced motion's 120 ms move
-// are unchanged; GlideFull is the full glide.
 func TestABatchGlideIsTheFullOneInHalfTheTime(t *testing.T) {
 	o := fpoint{100, 100}
 	for d := 2.0; d < 50000; d *= 1.3 {
@@ -206,8 +200,8 @@ func TestABatchGlideIsTheFullOneInHalfTheTime(t *testing.T) {
 			if want := max(full/2, cursorBatchGlideFloor); got != want {
 				t.Fatalf("GlideBatch at %v px to %v takes %v, want %v", d, side, got, want)
 			}
-			if got < 300*time.Millisecond || got > 550*time.Millisecond {
-				t.Fatalf("GlideBatch at %v px takes %v, want 300–550 ms", d, got)
+			if got < 200*time.Millisecond || got > 440*time.Millisecond {
+				t.Fatalf("GlideBatch at %v px takes %v, want 200–440 ms", d, got)
 			}
 		}
 	}
@@ -373,7 +367,7 @@ func TestFloatIsZeroForEveryAction(t *testing.T) {
 		t.Errorf("a quarter loop in the float = %+v, want the full sway", o)
 	}
 
-	var m cursorModel
+	m := cursorModel{float: true}
 	target := Rect{Left: 400, Top: 300, Right: 440, Bottom: 330}
 	m.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
 	centre := rectCentre(target)
@@ -405,7 +399,7 @@ func TestFloatIsZeroForEveryAction(t *testing.T) {
 		}
 	}
 	// A travel from a floating cursor sets off from where it shows.
-	var n cursorModel
+	n := cursorModel{float: true}
 	n.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
 	n.advance(t0.Add(n.path.dur))
 	later := t0.Add(n.path.dur + 3*time.Second)
@@ -426,6 +420,12 @@ func TestFloatIsZeroForEveryAction(t *testing.T) {
 	}
 	if d, _ := r.nextWake(t0.Add(5 * time.Second)); d != cursorIdleDelay-5*time.Second {
 		t.Errorf("with animations off the resting cursor sleeps until the idle fade, got %v", d)
+	}
+	var still cursorModel
+	still.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
+	still.advance(t0.Add(still.path.dur))
+	if f := still.advance(t0.Add(still.path.dur + cursorFloatHold + cursorFloatIn + time.Second)); f.Tip != centre {
+		t.Errorf("without the opt-in the cursor does not float: %+v", f.Tip)
 	}
 }
 
@@ -917,10 +917,6 @@ func validPremultiplied(p uint32) bool {
 	return p>>16&0xFF <= a && p>>8&0xFF <= a && p&0xFF <= a
 }
 
-// TestArrowPixels (cursor-look 11): the dart is filled flat with the
-// accent inside a white rim a pixel wide outside its outline, over a soft
-// black shadow below — no glow or halo — and every sprite drawn from the
-// master, turned or pressed, keeps its tip where it was.
 func TestArrowPixels(t *testing.T) {
 	for _, scale := range []float64{1, 1.5, 2} {
 		m := newArrowMaster(scale, cursorAccent)
@@ -939,7 +935,7 @@ func TestArrowPixels(t *testing.T) {
 			pts[i].Y += c
 		}
 		rim := cursorArrowRim * scale
-		var fills, rims, shadows int
+		var fills, rims, outside int
 		for y := 0; y < n; y++ {
 			for x := 0; x < n; x++ {
 				p := s.pix[y*n+x]
@@ -959,16 +955,20 @@ func TestArrowPixels(t *testing.T) {
 					if p>>24 != 0xFF || p&0xFF < 0xE8 || p>>8&0xFF < 0xE8 || p>>16&0xFF < 0xE8 {
 						t.Fatalf("scale %v: rim pixel (%d,%d) = %#08x, want white", scale, x, y, p)
 					}
-				case sd > rim+1 && p != 0: // the shadow: black, faint, below
-					shadows++
-					if p&0x00FFFFFF != 0 || float64(p>>24) > cursorArrowShadowOp*255+1 {
-						t.Fatalf("scale %v: shadow pixel (%d,%d) = %#08x, want faint black", scale, x, y, p)
+				case sd > rim+1 && p != 0:
+					outside++
+					if float64(p>>24) > (cursorArrowHaloOp+cursorArrowShadowOp)*255+1 {
+						t.Fatalf("scale %v: pixel (%d,%d) outside the rim = %#08x, want faint", scale, x, y, p)
 					}
 				}
 			}
 		}
-		if fills == 0 || shadows == 0 || (scale >= 2 && rims == 0) {
-			t.Errorf("scale %v: %d fill, %d rim, %d shadow pixels; want some of each", scale, fills, rims, shadows)
+		if fills == 0 || outside == 0 || (scale >= 2 && rims == 0) {
+			t.Errorf("scale %v: %d fill, %d rim, %d halo and shadow pixels; want some of each", scale, fills, rims, outside)
+		}
+		above := s.pix[int(c-(rim+1.5*scale))*n+int(c+3*scale)]
+		if want := mixColor(cursorAccent, cursorRimColor, cursorArrowHaloLift); above == 0 || colourDist(above, want) > 16 {
+			t.Errorf("scale %v: the halo above the tip = %#08x, want %v", scale, above, want)
 		}
 		// The rim is white just outside the outline, along the back too.
 		// Walk in from the wings' midpoint toward the tip to the back's
@@ -986,18 +986,18 @@ func TestArrowPixels(t *testing.T) {
 		if p := s.pix[0]; p != 0 {
 			t.Errorf("scale %v: the box's corner = %#08x, want transparent", scale, p)
 		}
-		// The shadow falls below: under the dart more of it than above.
 		var up, down float64
 		for x := 0; x < n; x++ {
 			for y := 0; y < n; y++ {
 				p := s.pix[y*n+x]
-				if p == 0 || p&0x00FFFFFF != 0 {
+				if p == 0 || polygonSD(pts, float64(x)+0.5, float64(y)+0.5) <= rim+1 {
 					continue
 				}
+				dark := darkness(p)
 				if y > int(r)+int(10*scale) {
-					down += float64(p >> 24)
+					down += dark
 				} else if y < int(r) {
-					up += float64(p >> 24)
+					up += dark
 				}
 			}
 		}
@@ -1341,7 +1341,7 @@ func TestTravelStartsAtOriginWhenHiddenElseFromTheCursor(t *testing.T) {
 }
 
 func TestIdleFadeDecision(t *testing.T) {
-	var m cursorModel
+	m := cursorModel{float: true}
 	target := Rect{Left: 100, Top: 100, Right: 120, Bottom: 120}
 	m.startTravel(t0, Rect{Right: 1000, Bottom: 800}, target, 1, false)
 	m.advance(t0.Add(m.path.dur))
@@ -1424,6 +1424,7 @@ type fakeViewState struct {
 	period     time.Duration
 	destroyed  bool
 	anchors    []uint64 // every raise's anchor, in order
+	layers     []cursorLayer
 }
 
 func (v *fakeCursorView) with(f func(s *fakeViewState)) {
@@ -1463,8 +1464,14 @@ func (v *fakeCursorView) showCaret(bar Rect, opacity float64) {
 }
 func (v *fakeCursorView) hideCaret() { v.with(func(s *fakeViewState) { s.caret = false }) }
 func (v *fakeCursorView) composed()  { v.with(func(s *fakeViewState) { s.composes++ }) }
-func (v *fakeCursorView) raise(anchor uint64) {
-	v.with(func(s *fakeViewState) { s.anchors = append(s.anchors, anchor) })
+
+// darkness is a premultiplied pixel's alpha less its mean colour.
+func darkness(p uint32) float64 {
+	return float64(p>>24) - float64(p>>16&0xFF+p>>8&0xFF+p&0xFF)/3
+}
+
+func (v *fakeCursorView) raise(anchor uint64, layer cursorLayer) {
+	v.with(func(s *fakeViewState) { s.anchors, s.layers = append(s.anchors, anchor), append(s.layers, layer) })
 }
 func (v *fakeCursorView) schedule(d time.Duration) {
 	v.with(func(s *fakeViewState) { s.armed, s.period = true, d })

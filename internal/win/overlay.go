@@ -1,137 +1,118 @@
 package win
 
-// The in-control overlay (ticket 13): a Codex-style on-screen indicator
-// raised over the Window an Action is aimed at — a topmost, layered,
-// click-through, never-activating popup drawing a 4 px accent border
-// around the Window and a pill banner ("winuse is in control — press Esc
-// to stop") at its top centre, with GDI against a colour key (win32.md
-// §9). Everything (window, state, drawing) lives on the UI thread
-// (uithread.go); Show, Hide and HideWhile post jobs to it and wait
-// bounded, so an Action never fails because the indicator misbehaved.
-//
-// Exclusion from capture is two-layered. SetWindowDisplayAffinity
-// (WDA_EXCLUDEFROMCAPTURE, Win10 2004+) keeps the indicator out of other
-// software's captures where the OS supports it — best effort, and
-// deliberately not fallen back to WDA_MONITOR, which would paint a black
-// box over captured pixels instead. Exclusion from winuse's own
-// screenshots does not rely on it: it is unverified that the affinity
-// also hides a layered window from GDI screen-region BitBlt (win32.md
-// flags it), and pre-2004 Windows degrades the value to WDA_MONITOR, so
-// every capture runs inside HideWhile — hidden, captured, restored.
-
 import (
 	"errors"
 	"fmt"
 	"image/color"
+	"log"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// Window styles of the overlay (win32.md §9).
 const (
 	wsPopup = 0x80000000
 
-	wsExLayered     = 0x00080000
-	wsExTransparent = 0x00000020
-	wsExTopmost     = 0x00000008
-	// wsExToolWindow and wsExNoActivate: shared with the enumeration
-	// filter (enum.go).
+	wsExLayered             = 0x00080000
+	wsExTransparent         = 0x00000020
+	wsExTopmost             = 0x00000008
+	wsExNoRedirectionBitmap = 0x00200000
 
-	lwaColorKey = 0x1
-	// wdaExcludeFromCapture keeps a window out of captures entirely
-	// (shown on the monitor); pre-2004 Windows degrades it to
-	// wdaMonitor's black box, which is why winuse never depends on it.
+	lwaAlpha              = 0x2
 	wdaExcludeFromCapture = 0x11
 
 	swHide            = 0
 	hwndTopmost       = ^uintptr(0)
 	swpNoActivate     = 0x0010
 	swpShowWindowFlag = 0x0040
-)
 
-// Messages the overlay's window procedure handles.
-const (
-	wmPaint      = 0xF
-	wmEraseBkgnd = 0x14
-	wmNCHitTest  = 0x84
+	wmNCHitTest = 0x84
+
+	monitorDefaultToNearestRect = 2
 )
 
 var (
-	procInvalidateRect           = user32.NewProc("InvalidateRect")
 	procSetWindowPos             = user32.NewProc("SetWindowPos")
 	procSetLayeredWindowAttrs    = user32.NewProc("SetLayeredWindowAttributes")
 	procSetWindowDisplayAffinity = user32.NewProc("SetWindowDisplayAffinity")
-	procGetClientRect            = user32.NewProc("GetClientRect")
-	procBeginPaint               = user32.NewProc("BeginPaint")
-	procEndPaint                 = user32.NewProc("EndPaint")
-	procGetDpiForWindow          = user32.NewProc("GetDpiForWindow")
-	procFillRect                 = user32.NewProc("FillRect")
+	procSetWindowTextW           = user32.NewProc("SetWindowTextW")
+	procMonitorFromRect          = user32.NewProc("MonitorFromRect")
 	procDrawTextW                = user32.NewProc("DrawTextW")
 	procSetTextColor             = gdi32.NewProc("SetTextColor")
 	procSetBkMode                = gdi32.NewProc("SetBkMode")
-	procRoundRect                = gdi32.NewProc("RoundRect")
-	procCreateSolidBrush         = gdi32.NewProc("CreateSolidBrush")
-	procCreatePen                = gdi32.NewProc("CreatePen")
 	procCreateFontW              = gdi32.NewProc("CreateFontW")
 )
 
-// OverlayClassName is the overlay window's class name. The e2e tests find
-// the indicator on the desktop by it.
+// OverlayClassName is the presence overlay window's class name.
 const OverlayClassName = "winuse.overlay"
 
-// OverlayAccent is the indicator's accent colour: the border framing the
-// controlled Window (and the e2e absence check looks for it in
-// screenshots). Teal, like the ChatGPT-family product colour.
-var OverlayAccent = color.RGBA{R: 0x10, G: 0xA3, B: 0x7F, A: 0xFF}
+// OverlayAccent is the presence overlay's accent for the default Agent (or
+// several at once): the pill's fill and the glow's tint.
+var OverlayAccent = presence.accent
 
-// Drawing constants. The colour key (magenta) reads as fully transparent;
-// the pill is dark with white text for legibility over any content.
-const (
-	overlayKeyColor  = 0x00FF00FF // COLORREF magenta: transparent
-	overlayPillColor = 0x0024211F // COLORREF near-black: the pill banner
-	overlayTextColor = 0x00FFFFFF // COLORREF white: the banner text
+const overlayTextColor = 0x00FFFFFF
 
-	overlayText        = "winuse is in control — press Esc to stop"
-	overlayFontHeight  = 13 // Segoe UI height at 96 DPI
-	overlayPillTop     = 12 // the pill's top below the overlay's top edge
-	overlayPillPadX    = 16 // horizontal padding inside the pill
-	overlayPillPadY    = 8  // vertical padding inside the pill
-	overlayBorderWidth = 4  // the accent border's thickness
-)
+const pointerRestoreDelay = 350 * time.Millisecond
 
-// colorref converts a colour to the Win32 COLORREF (0x00BBGGRR).
-func colorref(c color.RGBA) uint32 {
-	return uint32(c.R) | uint32(c.G)<<8 | uint32(c.B)<<16
-}
-
-// Overlay is the in-control indicator window. All of its state lives on
-// the UI thread; Show, Hide and HideWhile post jobs there. Create one per
-// helper process with NewOverlay and Close it when the helper exits.
+// Overlay is the presence overlay. Its state lives on the UI thread, which
+// it also offers to the Esc hook and the Agent Cursors through Do.
 type Overlay struct {
-	thread *uiThread
-	hwnd   uintptr // created on the UI thread before NewOverlay returns
+	thread              *uiThread
+	hwnd                uintptr
+	excludedFromCapture atomic.Bool
+	guard               pointerGuard
 
-	// shown, paused and rect are owned by the UI thread.
-	shown  bool
-	paused bool // hidden for a capture; restored after
-	rect   Rect
+	model            presenceModel
+	agent            string
+	accents          map[string]color.RGBA
+	headed           bool
+	scene            *presenceScene
+	sceneOff         bool
+	text             *pillText
+	shown            bool
+	leaving          bool
+	paused           bool
+	fade             presenceFade
+	mon              Rect
+	glowKey          [6]int64
+	pillKey          string
+	expiry           *time.Timer
+	unhookForeground func()
 }
 
-// NewOverlay starts the UI thread and creates the hidden overlay window
-// on it. The window is positioned off-screen and stays hidden until the
-// first Show; an overlay that cannot start returns an error and Actions
-// run without it.
+// presenceFade is the overlay's opacity ramp, mirrored on the CPU so an
+// interrupted fade restarts from where DWM has it.
+type presenceFade struct {
+	from, to float64
+	start    time.Time
+	dur      time.Duration
+}
+
+func (f presenceFade) at(now time.Time) float64 {
+	if f.dur <= 0 || !now.Before(f.start.Add(f.dur)) {
+		return f.to
+	}
+	return f.from + (f.to-f.from)*smoothstep(float64(now.Sub(f.start))/float64(f.dur))
+}
+
+// NewOverlay starts the UI thread and creates the hidden overlay window on
+// it. It also restores the system cursors if a pointer guard died with the
+// pointer hidden.
 func NewOverlay() (*Overlay, error) {
+	if LiveDesktopGuard() == nil {
+		repairPointer()
+	}
 	hMod, _, _ := procGetModuleHandleW.Call(0)
-	o := &Overlay{}
+	o := &Overlay{accents: map[string]color.RGBA{}}
 	t, err := startUIThread(func() error {
-		if err := o.registerClass(hMod); err != nil {
+		if err := o.createWindow(hMod); err != nil {
 			return err
 		}
-		return o.createWindow(hMod)
+		o.unhookForeground = onForeground(o.raise)
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -140,130 +121,345 @@ func NewOverlay() (*Overlay, error) {
 	return o, nil
 }
 
-// Close stops the overlay's UI thread. Idempotent.
+// Close hides the overlay, shows the pointer and stops the UI thread.
+// Idempotent.
 func (o *Overlay) Close() {
-	if o.thread != nil {
-		o.thread.close()
+	if o.thread == nil {
+		return
 	}
+	o.guard.close()
+	_ = o.thread.do(func() {
+		if o.expiry != nil {
+			o.expiry.Stop()
+		}
+		if o.unhookForeground != nil {
+			o.unhookForeground()
+		}
+		if o.scene != nil {
+			o.scene.release()
+			o.scene = nil
+		}
+		o.text.close()
+		o.text = nil
+	})
+	o.thread.close()
 }
 
-// Show raises the indicator over r (the target Window's extended frame
-// bounds): the window is moved there, raised to topmost and shown
-// without taking focus.
+// Show opens a Headed bracket near r, the target Window's bounds: the
+// overlay shows for the Agent SetAgent named and the real pointer hides.
 func (o *Overlay) Show(r Rect) error {
 	if err := LiveDesktopGuard(); err != nil {
 		return err
 	}
+	o.guard.hide()
 	return o.thread.do(func() {
-		o.shown = true
-		o.rect = r
-		if !o.paused {
-			o.apply()
-		}
+		o.headed = true
+		o.present(o.agent, o.accentOf(o.agent), r)
 	})
 }
 
-// Hide removes the indicator.
+// Hide closes the Headed bracket: the pointer comes back shortly and the
+// overlay lingers.
 func (o *Overlay) Hide() error {
+	o.guard.showAfter(pointerRestoreDelay)
 	return o.thread.do(func() {
-		o.shown = false
-		if !o.paused {
-			procShowWindow.Call(o.hwnd, swHide)
+		if !o.headed {
+			return
+		}
+		o.headed = false
+		o.model.touch(o.agent, o.accentOf(o.agent), time.Now())
+		o.schedule()
+	})
+}
+
+// Touch shows the overlay for a Headless Action of the Agent label ("" the
+// default Agent) in its colour, on the monitor of near.
+func (o *Overlay) Touch(label string, accent color.RGBA, near Rect) {
+	if LiveDesktopGuard() != nil {
+		return
+	}
+	_ = o.thread.do(func() {
+		o.accents[label] = accent
+		o.present(label, accent, near)
+	})
+}
+
+// Dismiss takes the overlay down at once and shows the pointer.
+func (o *Overlay) Dismiss() {
+	o.guard.showNow()
+	_ = o.thread.do(func() {
+		o.headed = false
+		o.model = presenceModel{}
+		o.leave(time.Now())
+	})
+}
+
+// SetAgent names the Agent the next Headed bracket is for ("" the default
+// Agent); it is also the window's accessible name.
+func (o *Overlay) SetAgent(label string) error {
+	return o.thread.do(func() {
+		o.agent = label
+		if title, err := windows.UTF16PtrFromString(OverlayBannerText(label)); err == nil {
+			procSetWindowTextW.Call(o.hwnd, uintptr(unsafe.Pointer(title)))
 		}
 	})
 }
 
-// Do runs job on the overlay's UI thread — the thread ticket 12 installs
-// the Esc low-level keyboard hook on (SetWindowsHookExW must be called
-// from the pumping thread, and the hook is invoked on it while it
-// pumps). The wait is bounded like every job. Jobs must stay quick and
+// SetAgentAccent records the colour the Agent label is shown in.
+func (o *Overlay) SetAgentAccent(label string, accent color.RGBA) error {
+	return o.thread.do(func() { o.accents[label] = accent })
+}
+
+// OverlayBannerText is the overlay's accessible name.
+func OverlayBannerText(agent string) string {
+	if agent == "" {
+		return "winuse is in control — press Esc to stop"
+	}
+	return "winuse is in control for " + agent + " — press Esc to stop"
+}
+
+// Do runs job on the overlay's UI thread, the thread the Esc hook and the
+// Agent Cursors live on. The wait is bounded; jobs must stay quick, and
 // must never inject input or touch UI Automation (win32.md §8).
 func (o *Overlay) Do(job func()) error {
 	return o.thread.do(job)
 }
 
-// HideWhile runs f with the indicator hidden, restoring its previous
-// visibility afterwards (only if it was visible). winuse's capture
-// methods bracket themselves with it so the indicator never appears in
-// winuse's own screenshots — the deterministic exclusion, independent of
-// display-affinity support.
+// HideWhile runs f with the overlay hidden from captures. When Windows
+// confirmed WDA_EXCLUDEFROMCAPTURE no capture can see it, so it stays on
+// screen; otherwise it is hidden, composed off the screen, and restored.
 func (o *Overlay) HideWhile(f func()) {
+	if o.excludedFromCapture.Load() {
+		f()
+		return
+	}
 	_ = o.thread.do(o.pause)
 	defer func() { _ = o.thread.do(o.resume) }()
 	f()
 }
 
-// pause hides a shown indicator for a capture. Runs on the UI thread.
 func (o *Overlay) pause() {
-	if o.shown && !o.paused {
-		o.paused = true
-		procShowWindow.Call(o.hwnd, swHide)
-	}
-}
-
-// resume restores the indicator after a capture. Runs on the UI thread.
-func (o *Overlay) resume() {
 	if o.paused {
-		o.paused = false
-		if o.shown {
-			o.apply()
+		return
+	}
+	o.paused = true
+	if o.shown {
+		procShowWindow.Call(o.hwnd, swHide)
+		if procDwmFlush.Find() == nil {
+			procDwmFlush.Call()
 		}
 	}
 }
 
-// apply moves the window to its rect, raises it to topmost and shows it,
-// without activation. Runs on the UI thread.
-func (o *Overlay) apply() {
-	procSetWindowPos.Call(o.hwnd, hwndTopmost,
-		uintptr(int32ToU32(o.rect.Left)), uintptr(int32ToU32(o.rect.Top)),
-		uintptr(int32ToU32(o.rect.Width())), uintptr(int32ToU32(o.rect.Height())),
-		swpNoActivate|swpShowWindowFlag)
+func (o *Overlay) resume() {
+	if !o.paused {
+		return
+	}
+	o.paused = false
+	if o.shown {
+		o.place(0, 0, 0, 0, swpNoMove|swpNoSize)
+	}
 }
 
-// registerClass registers the overlay window's class. Runs on the UI
-// thread. A repeated registration in one process (never in practice)
-// succeeds as "already exists".
-func (o *Overlay) registerClass(hMod uintptr) error {
+func (o *Overlay) accentOf(label string) color.RGBA {
+	if a, ok := o.accents[label]; ok {
+		return a
+	}
+	return presence.accent
+}
+
+func (o *Overlay) present(label string, accent color.RGBA, r Rect) {
+	now := time.Now()
+	o.model.touch(label, accent, now)
+	if o.ensureScene() {
+		mon, work, dpi := monitorOf(r)
+		if err := o.render(now, mon, work, dpi); err != nil {
+			log.Printf("drawing the presence overlay: %v", err)
+		}
+	}
+	o.schedule()
+}
+
+func (o *Overlay) ensureScene() bool {
+	if o.sceneOff {
+		return false
+	}
+	if o.scene != nil && o.scene.valid() {
+		return true
+	}
+	if o.scene != nil {
+		o.scene.release()
+	}
+	if o.text == nil {
+		o.text = newPillText()
+	}
+	s, err := newPresenceScene(o.hwnd)
+	if err != nil || o.text == nil {
+		log.Printf("the presence overlay is unavailable: %v", err)
+		o.scene, o.sceneOff = nil, true
+		return false
+	}
+	o.scene, o.glowKey, o.pillKey = s, [6]int64{}, ""
+	return true
+}
+
+func (o *Overlay) render(now time.Time, mon, work Rect, dpi uint32) error {
+	scale := cursorScale(dpi)
+	parts, accent := presenceLook(presence, o.model.prune(now, presence.linger))
+	if mon != o.mon {
+		o.mon = mon
+		o.place(mon.Left, mon.Top, mon.Width(), mon.Height(), 0)
+	}
+	w, h := mon.Width(), mon.Height()
+	if key := [6]int64{int64(w), int64(h), int64(dpi), int64(accent.R), int64(accent.G), int64(accent.B)}; key != o.glowKey {
+		if err := o.scene.setGlow(glowStrips(w, h, scale, accent)); err != nil {
+			return err
+		}
+		o.glowKey = key
+	}
+	maxW := int32(float64(work.Width()) * pillMaxWidth)
+	if key := fmt.Sprint(parts, accent, dpi, maxW, work, mon); key != o.pillKey {
+		art := renderPill(o.text, parts, scale, accent, maxW)
+		x := work.Left - mon.Left + (work.Width()-int32(art.s.w))/2
+		y := work.Top - mon.Top + scaled(pillTop, scale) - art.body.Top
+		if err := o.scene.setPill(art, x, y, scale); err != nil {
+			return err
+		}
+		o.pillKey = key
+	}
+	var errs []error
+	if !o.shown || o.leaving {
+		from := o.fade.at(now)
+		o.fade = presenceFade{from: from, to: 1, start: now, dur: presenceFadeIn}
+		errs = append(errs, o.scene.enter(from, reducedMotion(), scale))
+		o.shown, o.leaving = true, false
+		if !o.paused {
+			o.place(0, 0, 0, 0, swpNoMove|swpNoSize)
+		}
+	}
+	return errors.Join(append(errs, o.scene.commit())...)
+}
+
+func (o *Overlay) schedule() {
+	if o.expiry != nil {
+		o.expiry.Stop()
+		o.expiry = nil
+	}
+	if o.headed || !o.shown {
+		return
+	}
+	d := time.Until(o.model.until(presence.linger))
+	if d <= 0 {
+		o.leave(time.Now())
+		return
+	}
+	o.expiry = time.AfterFunc(d, func() { _ = o.thread.do(o.expire) })
+}
+
+func (o *Overlay) expire() {
+	if o.headed || !o.shown {
+		return
+	}
+	now := time.Now()
+	if len(o.model.prune(now, presence.linger)) == 0 {
+		o.leave(now)
+		return
+	}
+	if o.scene != nil {
+		_, work, dpi := monitorOf(o.mon)
+		if err := o.render(now, o.mon, work, dpi); err != nil {
+			log.Printf("drawing the presence overlay: %v", err)
+		}
+	}
+	o.schedule()
+}
+
+func (o *Overlay) leave(now time.Time) {
+	if !o.shown || o.leaving || o.scene == nil {
+		return
+	}
+	from := o.fade.at(now)
+	o.fade = presenceFade{from: from, to: 0, start: now, dur: presenceFadeOut}
+	o.leaving = true
+	if err := errors.Join(o.scene.leave(from), o.scene.commit()); err != nil {
+		log.Printf("fading the presence overlay out: %v", err)
+	}
+	wait := presenceFadeOut
+	if !dcompAnimates {
+		wait = 0
+	}
+	time.AfterFunc(wait, func() {
+		_ = o.thread.do(func() {
+			if o.leaving {
+				o.shown, o.leaving = false, false
+				procShowWindow.Call(o.hwnd, swHide)
+			}
+		})
+	})
+}
+
+func (o *Overlay) raise() {
+	if o.shown && !o.paused {
+		o.place(0, 0, 0, 0, swpNoMove|swpNoSize)
+	}
+}
+
+func (o *Overlay) place(x, y, w, h int32, flags uintptr) {
+	if o.shown && !o.paused {
+		flags |= swpShowWindowFlag
+	}
+	procSetWindowPos.Call(o.hwnd, hwndTopmost,
+		uintptr(int32ToU32(x)), uintptr(int32ToU32(y)), uintptr(int32ToU32(w)), uintptr(int32ToU32(h)),
+		flags|swpNoActivate)
+}
+
+func (o *Overlay) createWindow(hMod uintptr) error {
 	name, _ := windows.UTF16PtrFromString(OverlayClassName)
 	wc := wndclassExW{
 		Size:      uint32(unsafe.Sizeof(wndclassExW{})),
 		WndProc:   overlayWndProc,
 		Instance:  hMod,
 		ClassName: name,
-		// Background brush NULL: WM_PAINT fills the whole window itself
-		// (with the colour key).
 	}
-	r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
-	if r == 0 && !errors.Is(err, windows.ERROR_CLASS_ALREADY_EXISTS) {
+	if r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 && !errors.Is(err, windows.ERROR_CLASS_ALREADY_EXISTS) {
 		return fmt.Errorf("registering the overlay window class: %w", err)
 	}
-	return nil
-}
-
-// createWindow creates the hidden overlay window, off-screen and 1×1
-// until the first Show, and applies the colour key and the best-effort
-// capture exclusion. Runs on the UI thread.
-func (o *Overlay) createWindow(hMod uintptr) error {
-	cls, _ := windows.UTF16PtrFromString(OverlayClassName)
+	title, _ := windows.UTF16PtrFromString(OverlayBannerText(""))
 	hwnd, _, err := procCreateWindowExW.Call(
-		uintptr(wsExLayered|wsExTransparent|wsExTopmost|wsExToolWindow|wsExNoActivate),
-		uintptr(unsafe.Pointer(cls)), 0, uintptr(wsPopup),
-		uintptr(int32ToU32(-overlayBorderWidth)), uintptr(int32ToU32(-overlayBorderWidth)), 1, 1,
-		0, 0, hMod, 0)
+		uintptr(wsExLayered|wsExTransparent|wsExTopmost|wsExToolWindow|wsExNoActivate|wsExNoRedirectionBitmap),
+		uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(title)), uintptr(wsPopup),
+		0, 0, 1, 1, 0, 0, hMod, 0)
 	if hwnd == 0 {
 		return fmt.Errorf("creating the overlay window: %w", err)
 	}
 	o.hwnd = hwnd
-	// The colour key: every magenta pixel (all of the window except the
-	// border and the pill) is fully transparent, and hit-testing passes
-	// through transparent pixels.
-	if r, _, _ := procSetLayeredWindowAttrs.Call(hwnd, uintptr(overlayKeyColor), 0, lwaColorKey); r == 0 {
+	// A layered window shows nothing until its layering is set; full alpha
+	// leaves every pixel to the DirectComposition content.
+	if r, _, _ := procSetLayeredWindowAttrs.Call(hwnd, 0, 255, lwaAlpha); r == 0 {
 		return errors.New("setting the overlay's layered window attributes failed")
 	}
-	// Best-effort exclusion from other software's captures (Win10 2004+).
-	// winuse's own captures never rely on it; see HideWhile.
 	procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
+	o.excludedFromCapture.Store(windowExcludedFromCapture(hwnd))
 	return nil
+}
+
+func monitorOf(r Rect) (mon, work Rect, dpi uint32) {
+	mon, work, dpi = VirtualScreenRect(), VirtualScreenRect(), 96
+	h, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), monitorDefaultToNearestRect)
+	if h == 0 {
+		return mon, work, dpi
+	}
+	mi := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
+	if ok, _, _ := procGetMonitorInfoW.Call(h, uintptr(unsafe.Pointer(&mi))); ok != 0 {
+		mon, work = mi.Monitor, mi.Work
+	}
+	if procGetDpiForMonitor.Find() == nil {
+		var dx, dy uint32
+		if hr, _, _ := procGetDpiForMonitor.Call(h, mdtEffectiveDPI, uintptr(unsafe.Pointer(&dx)), uintptr(unsafe.Pointer(&dy))); hr == 0 && dx != 0 {
+			dpi = dx
+		}
+	}
+	return mon, work, dpi
 }
 
 // wndclassExW is the Win32 WNDCLASSEXW (80 bytes on amd64 and arm64).
@@ -282,182 +478,31 @@ type wndclassExW struct {
 
 var _ [80]byte = [unsafe.Sizeof(wndclassExW{})]byte{}
 
-// paintStruct is the Win32 PAINTSTRUCT.
-type paintStruct struct {
-	Hdc         uintptr
-	FErase      uint32
-	RcPaint     Rect
-	FRestore    uint32
-	FIncUpdate  uint32
-	RgbReserved [32]uint8
-}
-
-// overlayWndProc is the overlay window's procedure (created once;
-// callbacks are never freed). HTTRANSPARENT plus WS_EX_TRANSPARENT make
-// the window click-through even over its opaque pixels (the pill); it
-// never takes focus (WS_EX_NOACTIVATE, and SWP_NOACTIVATE on every show).
 var overlayWndProc = syscall.NewCallback(func(hwnd, message, wp, lp uintptr) uintptr {
-	switch message {
-	case wmNCHitTest:
+	if message == wmNCHitTest {
 		return htTransparent
-	case wmEraseBkgnd:
-		return 1 // WM_PAINT fills the whole window
-	case wmPaint:
-		paintOverlay(hwnd)
-		return 0
 	}
 	r, _, _ := procDefWindowProcW.Call(hwnd, message, wp, lp)
 	return r
 })
-
-// paintOverlay draws the indicator: the transparent colour-key fill, the
-// accent border framing the Window, and the pill banner at the top
-// centre. Runs on the UI thread, from WM_PAINT.
-func paintOverlay(hwnd uintptr) {
-	var ps paintStruct
-	hdc, _, _ := procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-	if hdc == 0 {
-		return
-	}
-	defer procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-	var cr Rect
-	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&cr)))
-	if cr.Width() <= 0 || cr.Height() <= 0 {
-		return
-	}
-
-	// The colour-key fill: everything not drawn on top of it is
-	// transparent.
-	fillOverlayRect(hdc, cr, overlayKeyColor)
-
-	// The accent border around the controlled Window.
-	for _, strip := range overlayBorderRects(cr) {
-		fillOverlayRect(hdc, strip, colorref(OverlayAccent))
-	}
-
-	// The pill banner: measure the text, place the pill, fill it, then
-	// draw the text centred in it.
-	if font := createOverlayFont(dpiForWindow(hwnd)); font != 0 {
-		old, _, _ := procSelectObject.Call(hdc, font)
-		defer func() {
-			// Deselect before deleting: GDI refuses to delete an object
-			// still selected into a DC.
-			procSelectObject.Call(hdc, old)
-			procDeleteObject.Call(font)
-		}()
-	}
-	procSetBkMode.Call(hdc, bkModeTransparent) // text draws over the solid pill only
-	procSetTextColor.Call(hdc, uintptr(overlayTextColor))
-	agent, _ := overlayAgent.Load().(string)
-	text, _ := windows.UTF16PtrFromString(OverlayBannerText(agent))
-	var tr Rect
-	drawText(hdc, text, &tr, dtCalcRect|dtSingleLine)
-	// Draw into a copy: DrawText must not move the pill rectangle itself.
-	pill := overlayPillRect(cr, tr.Width(), tr.Height())
-	if brush := createSolidBrush(overlayPillColor); brush != 0 {
-		defer procDeleteObject.Call(brush)
-		roundRectOverlay(hdc, pill, brush)
-	}
-	drawText(hdc, text, &pill, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
-}
-
-// overlayAgent is the agent the banner names (multi-agent 06), read when
-// the banner paints; "" names none. One overlay per helper, so one value.
-var overlayAgent atomic.Value
-
-// OverlayBannerText is the banner's text: it names the agent winuse is in
-// control for when several agents may share the desktop (multi-agent
-// ticket 06: the banner names the agent holding the desktop lane).
-func OverlayBannerText(agent string) string {
-	if agent == "" {
-		return overlayText
-	}
-	return "winuse is in control for " + agent + " — press Esc to stop"
-}
-
-// SetAgent sets the agent the banner names ("" names none) and repaints a
-// banner that is shown.
-func (o *Overlay) SetAgent(agent string) error {
-	if old, _ := overlayAgent.Load().(string); old == agent {
-		return nil
-	}
-	overlayAgent.Store(agent)
-	return o.thread.do(func() {
-		if o.shown && !o.paused {
-			procInvalidateRect.Call(o.hwnd, 0, 1)
-		}
-	})
-}
-
-// createSolidBrush creates a solid brush of the COLORREF colour (the
-// caller deletes it).
-func createSolidBrush(c uint32) uintptr {
-	brush, _, _ := procCreateSolidBrush.Call(uintptr(c))
-	return brush
-}
-
-// fillOverlayRect fills r with a solid brush of the COLORREF colour,
-// deleting the brush afterwards.
-func fillOverlayRect(hdc uintptr, r Rect, c uint32) {
-	brush := createSolidBrush(c)
-	if brush == 0 {
-		return
-	}
-	defer procDeleteObject.Call(brush)
-	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&r)), brush)
-}
-
-// roundRectOverlay fills the pill with brush as a rounded rectangle (the
-// corner radius is the pill's height: a capsule).
-func roundRectOverlay(hdc uintptr, r Rect, brush uintptr) {
-	if r.Width() <= 0 || r.Height() <= 0 {
-		return
-	}
-	pen, _, _ := procCreatePen.Call(0 /*PS_SOLID*/, 1, uintptr(overlayPillColor))
-	if pen == 0 {
-		return
-	}
-	defer procDeleteObject.Call(pen)
-	oldPen, _, _ := procSelectObject.Call(hdc, pen)
-	defer procSelectObject.Call(hdc, oldPen)
-	oldBrush, _, _ := procSelectObject.Call(hdc, brush)
-	defer procSelectObject.Call(hdc, oldBrush)
-	procRoundRect.Call(hdc,
-		uintptr(int32ToU32(r.Left)), uintptr(int32ToU32(r.Top)),
-		uintptr(int32ToU32(r.Right)), uintptr(int32ToU32(r.Bottom)),
-		uintptr(int32ToU32(r.Height())), uintptr(int32ToU32(r.Height())))
-}
-
-// createOverlayFont creates the banner font at the window's DPI.
-func createOverlayFont(dpi int32) uintptr {
-	const (
-		defaultCharset = 1
-		fwSemibold     = 600
-	)
-	name, _ := windows.UTF16PtrFromString("Segoe UI")
-	h := int32ToU32(-mulDiv32(overlayFontHeight, dpi, 96))
-	f, _, _ := procCreateFontW.Call(
-		uintptr(h), 0, 0, 0, fwSemibold, 0, 0, 0,
-		defaultCharset, 0, 0, 0, 0, uintptr(unsafe.Pointer(name)))
-	return f
-}
 
 // DrawText flags (DrawTextW docs).
 const (
 	dtCenter          = 0x0001
 	dtVCenter         = 0x0004
 	dtSingleLine      = 0x0020
-	dtCalcRect        = 0x0400
-	dtEndEllipsis     = 0x4000
-	bkModeTransparent = 1 // SetBkMode's TRANSPARENT
+	dtEndEllipsis     = 0x8000
+	dtModifyString    = 0x10000
+	bkModeTransparent = 1
 )
 
-// drawText draws text into r (or, with dtCalcRect, measures it into r).
-// The length ^uintptr(0) (-1) means null-terminated.
+// drawText draws text into r; the length ^uintptr(0) (-1) means
+// null-terminated.
 func drawText(hdc uintptr, text *uint16, r *Rect, flags uint32) {
-	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(text)),
-		^uintptr(0), uintptr(unsafe.Pointer(r)), uintptr(flags))
+	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(text)), ^uintptr(0), uintptr(unsafe.Pointer(r)), uintptr(flags))
 }
+
+var procGetDpiForWindow = user32.NewProc("GetDpiForWindow")
 
 // dpiForWindow returns the window's DPI (96 when the API is missing,
 // pre-1607 Windows, or unreadable).
@@ -470,56 +515,4 @@ func dpiForWindow(hwnd uintptr) int32 {
 		return 96
 	}
 	return int32(r)
-}
-
-func mulDiv32(v, mul, div int32) int32 {
-	return v * mul / div
-}
-
-// overlayBorderRects returns the four accent strips along a client area's
-// edges: the indicator frames the Window it is raised over. Pure function
-// of the client rectangle.
-func overlayBorderRects(cr Rect) [4]Rect {
-	w, h := cr.Width(), cr.Height()
-	if w <= 0 || h <= 0 {
-		return [4]Rect{}
-	}
-	return [4]Rect{
-		{Left: cr.Left, Top: cr.Top, Right: cr.Left + w, Bottom: cr.Top + overlayBorderWidth},
-		{Left: cr.Left, Top: cr.Top + h - overlayBorderWidth, Right: cr.Left + w, Bottom: cr.Top + h},
-		{Left: cr.Left, Top: cr.Top, Right: cr.Left + overlayBorderWidth, Bottom: cr.Top + h},
-		{Left: cr.Left + w - overlayBorderWidth, Top: cr.Top, Right: cr.Left + w, Bottom: cr.Top + h},
-	}
-}
-
-// overlayPillRect returns the pill banner's rectangle inside cr for text
-// measured at (textW, textH): horizontally centred at the top, clipped to
-// the client area so a very narrow Window gets a clipped, ellipsized
-// banner rather than an overflow. Pure function of its inputs.
-func overlayPillRect(cr Rect, textW, textH int32) Rect {
-	w, h := textW+2*overlayPillPadX, textH+2*overlayPillPadY
-	if w > cr.Width() {
-		w = cr.Width()
-	}
-	if h > cr.Height() {
-		h = cr.Height()
-	}
-	if w < 0 {
-		w = 0
-	}
-	if h < 0 {
-		h = 0
-	}
-	left := cr.Left + (cr.Width()-w)/2
-	if left < cr.Left {
-		left = cr.Left
-	}
-	top := cr.Top + overlayPillTop
-	if bottom := cr.Top + cr.Height(); top+h > bottom {
-		top = bottom - h
-	}
-	if top < cr.Top {
-		top = cr.Top
-	}
-	return Rect{Left: left, Top: top, Right: left + w, Bottom: top + h}
 }

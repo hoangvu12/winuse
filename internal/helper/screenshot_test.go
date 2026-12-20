@@ -811,11 +811,9 @@ func TestHeadlessCaptureChainHasNoRegionMethod(t *testing.T) {
 	if got, want := names(captureMethodsHiding(nil, nil, first)), []string{"func", "screen region", "PrintWindow"}; !equalStrings(got, want) {
 		t.Errorf("full chain = %v, want %v", got, want)
 	}
-	// With an indicator or a cursor wired, every headless method is
-	// bracketed like the full chain's.
 	for i, m := range headlessCaptureMethods(&overlaySpy{}, &cursorSpy{share: func(string) {}}, first) {
-		if _, wrapped := m.(hiddenDuringCapture); !wrapped {
-			t.Errorf("headless method %d is not wrapped in the capture bracket", i)
+		if _, wrapped := m.(hiddenDuringCapture); wrapped {
+			t.Errorf("headless method %d is wrapped in the capture bracket", i)
 		}
 	}
 }

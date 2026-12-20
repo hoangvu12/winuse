@@ -1,105 +1,168 @@
 package helper
 
-// The in-control indicator's helper side (ticket 13): the Services
-// overlay seam, the show/hide bracket every Action runs inside, and the
-// capture bracket that keeps the indicator out of winuse's own
-// screenshots. The window itself lives in internal/win (on the UI thread
-// shared with ticket 12's Esc hook); this file is the wiring.
-
 import (
-	"github.com/hoangvu12/winuse/internal/agent"
+	"context"
+	"image/color"
 	"log"
 	"sync"
+	"time"
 
+	"github.com/hoangvu12/winuse/internal/agent"
 	"github.com/hoangvu12/winuse/internal/shot"
 	"github.com/hoangvu12/winuse/internal/win"
 )
 
-// Overlay is the on-screen indicator that winuse is in control while an
-// Action or Batch runs: click-through, never focused, and kept out of
-// winuse's own screenshots. The real implementation is *win.Overlay,
-// wired by the helper's Main; tests fake it to assert the brackets.
+// Overlay is the on-screen sign that winuse is in control: click-through,
+// never focused, and kept out of winuse's own screenshots. The real
+// implementation is *win.Overlay.
 type Overlay interface {
-	// Show raises the indicator over r, the target Window's bounds.
+	// Show opens a Headed bracket near r, the target Window's bounds.
 	Show(r win.Rect) error
-	// Hide removes the indicator.
+	// Hide closes it; the real overlay lingers after it.
 	Hide() error
-	// HideWhile runs f with the indicator hidden, restoring its previous
-	// visibility afterwards. Capture methods bracket themselves with it,
-	// so winuse's own screenshots never contain the indicator — the
-	// deterministic exclusion, independent of the overlay's
-	// display-affinity support (win32.md flags it as unverified that
-	// WDA_EXCLUDEFROMCAPTURE also hides a layered window from GDI BitBlt).
+	// HideWhile runs f with the overlay hidden from captures.
 	HideWhile(f func())
 }
 
-// bracketOverlay nests Show/Hide brackets (finding 12): a Batch shows the
-// indicator once for its whole run, and every step's own bracket rides
-// inside it — the inner hides only decrement, and the actual hide lands
-// when the outermost bracket ends, like the Esc arm scope. A step's Show
-// over the same Window re-positions harmlessly (the inner Show is a
-// no-op while a bracket is open). HideWhile passes straight through: a
-// capture hides and restores the real indicator underneath, whatever the
-// bracket count.
+type presence interface {
+	Touch(label string, accent color.RGBA, near win.Rect)
+	Dismiss()
+	SetAgentAccent(label string, accent color.RGBA) error
+}
+
+var _ presence = (*win.Overlay)(nil)
+
+const followPointerEvery = 15 * time.Millisecond
+
 type bracketOverlay struct {
 	inner Overlay
-	mu    sync.Mutex
-	shown int // open brackets; the real hide runs when it returns to 0
+	pos   func() (x, y int32, ok bool)
+
+	mu       sync.Mutex
+	shown    int
+	who      agent.Identity
+	unfollow func()
+	escUntil time.Time
+	escOn    bool
 }
 
-// newBracketOverlay wraps inner so Show/Hide nest.
 func newBracketOverlay(inner Overlay) *bracketOverlay {
-	return &bracketOverlay{inner: inner}
+	return &bracketOverlay{inner: inner, pos: win.CursorPos}
 }
 
-// Show implements Overlay: the first bracket raises the indicator, inner
-// brackets only count (the caller still learns a Show failure).
-func (o *bracketOverlay) Show(r win.Rect) error {
+func (o *bracketOverlay) Show(r win.Rect) error { return o.open(r, nil) }
+
+func (o *bracketOverlay) open(r win.Rect, follow func() func()) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.shown == 0 {
 		if err := o.inner.Show(r); err != nil {
 			return err
 		}
+		if follow != nil {
+			o.unfollow = follow()
+		}
 	}
 	o.shown++
 	return nil
 }
 
-// Hide implements Overlay: the last open bracket hides the indicator.
 func (o *bracketOverlay) Hide() error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.shown == 0 {
-		return nil // nothing is shown; a stray hide is a no-op
+		return nil
 	}
 	o.shown--
-	if o.shown == 0 {
-		return o.inner.Hide()
+	if o.shown > 0 {
+		return nil
+	}
+	if o.unfollow != nil {
+		o.unfollow()
+		o.unfollow = nil
+	}
+	o.escUntil = time.Now().Add(win.PresenceLinger())
+	return o.inner.Hide()
+}
+
+func (o *bracketOverlay) HideWhile(f func()) { o.inner.HideWhile(f) }
+
+func (o *bracketOverlay) SetAgent(label string) error {
+	if b, ok := o.inner.(agentBanner); ok {
+		return b.SetAgent(label)
 	}
 	return nil
 }
 
-// HideWhile implements Overlay: delegated to the real indicator, which
-// hides for the capture and restores its own visibility afterwards.
-func (o *bracketOverlay) HideWhile(f func()) {
-	o.inner.HideWhile(f)
+func (o *bracketOverlay) holder() agent.Identity {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.who
 }
 
-// showOverlay raises the indicator over the Window an Action is about to
-// control. Best effort: an Action never fails because the indicator could
-// not be shown (the pipeline logs and carries on).
+func (o *bracketOverlay) watchEsc(esc EscWatch) {
+	w, ok := esc.(WaitingEscWatch)
+	p, isPresence := o.inner.(presence)
+	if !ok || !isPresence {
+		return
+	}
+	o.mu.Lock()
+	o.escUntil = time.Now().Add(win.PresenceLinger())
+	if o.escOn {
+		o.mu.Unlock()
+		return
+	}
+	o.escOn = true
+	o.mu.Unlock()
+	go func() {
+		gen := w.BeginWait()
+		defer w.EndWait()
+		t := time.NewTicker(escWaitPoll)
+		defer t.Stop()
+		for range t.C {
+			if w.StoppedSince(gen) {
+				p.Dismiss()
+				o.mu.Lock()
+				o.escOn = false
+				o.mu.Unlock()
+				return
+			}
+			o.mu.Lock()
+			if o.shown == 0 && time.Now().After(o.escUntil) {
+				o.escOn = false
+				o.mu.Unlock()
+				return
+			}
+			o.mu.Unlock()
+		}
+	}()
+}
+
 func (s Services) showOverlay(w win.WindowInfo) {
 	if s.Overlay == nil {
 		return
 	}
-	if err := s.Overlay.Show(w.Bounds); err != nil {
+	b, ok := s.Overlay.(*bracketOverlay)
+	if !ok {
+		if err := s.Overlay.Show(w.Bounds); err != nil {
+			log.Printf("showing the in-control overlay over window %d: %v", w.ID, err)
+		}
+		return
+	}
+	who := b.holder()
+	var follower Cursor
+	if set, ok := s.Cursor.(*cursorSet); ok {
+		follower = set.cursorFor(who, w.ID)
+	}
+	if p, ok := b.inner.(presence); ok {
+		_ = p.SetAgentAccent(presenceLabel(who), s.accentOf(who))
+	}
+	if err := b.open(w.Bounds, func() func() { return followPointer(follower, b.pos) }); err != nil {
 		log.Printf("showing the in-control overlay over window %d: %v", w.ID, err)
 	}
+	b.watchEsc(s.Esc)
 }
 
-// hideOverlay removes the indicator at the end of an Action. Best effort,
-// like showOverlay.
 func (s Services) hideOverlay() {
 	if s.Overlay == nil {
 		return
@@ -109,13 +172,78 @@ func (s Services) hideOverlay() {
 	}
 }
 
-// hiddenDuringCapture wraps one capture method so it runs with the
-// indicator hidden (Overlay.HideWhile), whatever the method — the region
-// BitBlt where a layered window might be composited in, PrintWindow, and
-// and the Windows.Graphics.Capture method (ticket 09). The
-// indicator is restored afterwards only if it was shown, so captures
-// between Actions are bracketed no-ops. The Agent Cursor (ADR 0010) is
-// hidden the same way, inside the indicator's bracket, when one is wired.
+func (s Services) touchPresence(ctx context.Context, w win.WindowInfo) {
+	b, ok := s.Overlay.(*bracketOverlay)
+	if !ok {
+		return
+	}
+	p, ok := b.inner.(presence)
+	if !ok {
+		return
+	}
+	who := AgentOf(ctx)
+	p.Touch(presenceLabel(who), s.accentOf(who), w.Bounds)
+	b.watchEsc(s.Esc)
+}
+
+func presenceLabel(who agent.Identity) string {
+	if who.ID == agent.DefaultID {
+		return ""
+	}
+	return cursorName(who)
+}
+
+func (s Services) accentOf(who agent.Identity) color.RGBA {
+	if set, ok := s.Cursor.(*cursorSet); ok {
+		if c, ok := set.colorOf(who); ok {
+			return c
+		}
+	}
+	if c, ok := win.ParseCursorColor(who.Color); ok {
+		return c
+	}
+	return win.DefaultCursorColor()
+}
+
+func followPointer(c Cursor, pos func() (int32, int32, bool)) func() {
+	if c == nil || pos == nil {
+		return func() {}
+	}
+	x0, y0, ok := pos()
+	if !ok {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(followPointerEvery)
+		defer t.Stop()
+		lx, ly := x0, y0
+		from := win.Rect{Left: x0, Top: y0, Right: x0 + 1, Bottom: y0 + 1}
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+			}
+			x, y, ok := pos()
+			if !ok || (x == lx && y == ly) {
+				continue
+			}
+			lx, ly = x, y
+			to := win.Rect{Left: x, Top: y, Right: x + 1, Bottom: y + 1}
+			cursorBestEffort("following the pointer", func() {
+				if g, ok := c.(glidingCursor); ok {
+					g.Glide(from, to, "", win.GlideBatch)
+				} else {
+					c.Travel(from, to, "")
+				}
+			})
+			from = to
+		}
+	}()
+	return func() { close(done) }
+}
+
 type hiddenDuringCapture struct {
 	overlay Overlay
 	cursor  Cursor
@@ -142,67 +270,41 @@ func (m hiddenDuringCapture) CaptureWindow(hwnd uint64) (shot.Frame, error) {
 	return frame, err
 }
 
-// captureMethods builds the capture chain's method list: first (the
-// Windows.Graphics.Capture method in production, ticket 09), then the GDI
-// fallbacks (spec, Observation details), each wrapped so it runs with the
-// indicator hidden when one is wired.
 func captureMethods(o Overlay, first ...shot.Method) []shot.Method {
 	return captureMethodsHiding(o, nil, first...)
 }
 
-// captureMethodsHiding is captureMethods with the Agent Cursor too: each
-// method runs with the indicator and the cursor hidden, whichever of the
-// two is wired, so winuse's own screenshots contain neither. This is the
-// full chain that --headed captures through, after activation.
+// Only the screen region method copies other windows' pixels; a
+// per-window capture and PrintWindow see the Window alone.
 func captureMethodsHiding(o Overlay, c Cursor, first ...shot.Method) []shot.Method {
-	return hideDuringCapture(o, c, append(append([]shot.Method{}, first...), win.RegionMethod{}, win.PrintWindowMethod{}))
-}
-
-// headlessCaptureMethods is the headless chain (ADR 0011): first, then
-// PrintWindow, hidden the same way. The screen region method is left out:
-// it copies whatever is on top, so it needs the Window in the foreground.
-func headlessCaptureMethods(o Overlay, c Cursor, first ...shot.Method) []shot.Method {
-	return hideDuringCapture(o, c, append(append([]shot.Method{}, first...), win.PrintWindowMethod{}))
-}
-
-// hideDuringCapture wraps each method in the capture bracket when an
-// indicator or a cursor is wired, and leaves them plain otherwise.
-func hideDuringCapture(o Overlay, c Cursor, methods []shot.Method) []shot.Method {
+	var region shot.Method = win.RegionMethod{}
 	if o != nil || c != nil {
-		for i := range methods {
-			methods[i] = hiddenDuringCapture{overlay: o, cursor: c, method: methods[i]}
-		}
+		region = hiddenDuringCapture{overlay: o, cursor: c, method: region}
 	}
-	return methods
+	return append(append([]shot.Method{}, first...), region, win.PrintWindowMethod{})
 }
 
-// agentBanner is the indicator's optional side that names the agent it
-// is in control for (multi-agent 06): *win.Overlay.
+// The screen region method copies whatever is on top, so it needs the
+// Window in the foreground.
+func headlessCaptureMethods(_ Overlay, _ Cursor, first ...shot.Method) []shot.Method {
+	return append(append([]shot.Method{}, first...), win.PrintWindowMethod{})
+}
+
 type agentBanner interface {
 	SetAgent(label string) error
 }
 
-// SetAgent forwards to the wrapped indicator when it names agents.
-func (o *bracketOverlay) SetAgent(label string) error {
-	if b, ok := o.inner.(agentBanner); ok {
-		return b.SetAgent(label)
-	}
-	return nil
-}
-
-// setOverlayAgent makes the banner name the agent that holds the desktop
-// lane; the default agent (one agent, no identity) is not named. Best
-// effort, like showOverlay.
 func (s Services) setOverlayAgent(who agent.Identity) {
-	b, ok := s.Overlay.(agentBanner)
+	if b, ok := s.Overlay.(*bracketOverlay); ok {
+		b.mu.Lock()
+		b.who = who
+		b.mu.Unlock()
+	}
+	banner, ok := s.Overlay.(agentBanner)
 	if !ok {
 		return
 	}
-	label := who.Label
-	if who.ID == agent.DefaultID {
-		label = ""
-	}
-	if err := b.SetAgent(label); err != nil {
+	if err := banner.SetAgent(presenceLabel(who)); err != nil {
 		log.Printf("naming the agent on the in-control overlay: %v", err)
 	}
 }

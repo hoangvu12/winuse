@@ -52,6 +52,9 @@ const (
 	cursorArrowShadowOp    = 0.16
 	cursorArrowShadowOff   = 1.0 // down
 	cursorArrowShadowBlur  = 1.6
+	cursorArrowHaloReach   = 5.0
+	cursorArrowHaloOp      = 0.30
+	cursorArrowHaloLift    = 0.35
 	cursorArrowCornerSteps = 6 // line pieces per rounded corner; the back takes twice
 	// cursorPressMax is the largest the click's press grows the arrow.
 	cursorPressMax = 1.03
@@ -88,10 +91,8 @@ func arrowPoints(scale float64) []fpoint {
 	return pts
 }
 
-// arrowOutset is how far the arrow's pixels reach outside its outline at
-// scale: the rim, and the shadow below it, offset and blurred.
 func arrowOutset(scale float64) float64 {
-	return (cursorArrowRim + cursorArrowShadowOff + cursorArrowShadowBlur) * scale
+	return (cursorArrowRim + math.Max(cursorArrowShadowOff+cursorArrowShadowBlur, cursorArrowHaloReach)) * scale
 }
 
 // arrowReach is the radius about the tip that the arrow's pixels can

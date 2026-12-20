@@ -1,11 +1,8 @@
 package win
 
-// The overlay's offline tests (ticket 13): the layout functions (border
-// strips, pill placement and clipping — pure functions of the client
-// rectangle) and the UI thread's job mechanics. No window is created and
-// nothing is shown: the thread test pumps only thread messages.
-
 import (
+	"image/color"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,79 +11,125 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func TestOverlayBorderRectsFrameTheClientArea(t *testing.T) {
-	cr := Rect{Left: 100, Top: 200, Right: 900, Bottom: 670}
-	strips := overlayBorderRects(cr)
+func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
+	var m presenceModel
+	blue, green := color.RGBA{B: 200, A: 255}, color.RGBA{G: 200, A: 255}
+	m.touch("", blue, t0)
+	m.touch("claude", green, t0.Add(5*time.Second))
+	linger := 10 * time.Second
 
-	// The four strips tile the client area's edges.
-	for i, want := range []Rect{
-		{Left: 100, Top: 200, Right: 900, Bottom: 204}, // top
-		{Left: 100, Top: 666, Right: 900, Bottom: 670}, // bottom
-		{Left: 100, Top: 200, Right: 104, Bottom: 670}, // left
-		{Left: 896, Top: 200, Right: 900, Bottom: 670}, // right
+	if got := m.prune(t0.Add(9*time.Second), linger); len(got) != 2 {
+		t.Fatalf("9 s in both Agents are live, got %+v", got)
+	}
+	if got := m.until(linger); !got.Equal(t0.Add(15 * time.Second)) {
+		t.Errorf("the overlay lasts until %v, want 15 s after the first touch", got.Sub(t0))
+	}
+	live := m.prune(t0.Add(11*time.Second), linger)
+	if len(live) != 1 || live[0].label != "claude" {
+		t.Fatalf("11 s in only claude is live, got %+v", live)
+	}
+	m.touch("claude", green, t0.Add(12*time.Second))
+	if got := m.until(linger); !got.Equal(t0.Add(22 * time.Second)) {
+		t.Errorf("a new touch extends the linger to %v, want 22 s", got.Sub(t0))
+	}
+	if got := m.prune(t0.Add(23*time.Second), linger); len(got) != 0 {
+		t.Errorf("after every linger nothing is live, got %+v", got)
+	}
+}
+
+func TestPresenceLookUsesTheAgentsOwnColourAloneAndTheAccentForSeveral(t *testing.T) {
+	green := color.RGBA{G: 200, A: 255}
+	cfg := defaultPresence
+	parts, accent := presenceLook(cfg, []presenceAgent{{label: "", accent: cursorAccent}})
+	if parts.status != "winuse is using your computer" || parts.hint != "Esc to stop" || accent != cursorAccent {
+		t.Errorf("the default Agent alone: %+v in %v", parts, accent)
+	}
+	parts, accent = presenceLook(cfg, []presenceAgent{{label: "claude", accent: green}})
+	if parts.status != "claude is using your computer" || accent != green {
+		t.Errorf("claude alone: %+v in %v, want its own colour", parts, accent)
+	}
+	parts, accent = presenceLook(cfg, []presenceAgent{{label: "claude", accent: green}, {label: "", accent: cursorAccent}})
+	if parts.status != "claude and winuse are using your computer" || accent != cfg.accent {
+		t.Errorf("two Agents: %+v in %v, want the configured accent", parts, accent)
+	}
+}
+
+func TestPresenceStatusListsUpToThreeNamesThenCounts(t *testing.T) {
+	c := defaultPresence
+	for _, tc := range []struct {
+		names []string
+		want  string
+	}{
+		{[]string{"a"}, "a is using your computer"},
+		{[]string{"a", "b"}, "a and b are using your computer"},
+		{[]string{"a", "b", "c"}, "a, b and c are using your computer"},
+		{[]string{"a", "b", "c", "d", "e"}, "a, b and 3 others are using your computer"},
 	} {
-		if strips[i] != want {
-			t.Errorf("strip %d = %+v, want %+v", i, strips[i], want)
+		if got := presenceStatus(c, tc.names); got != tc.want {
+			t.Errorf("%v: %q, want %q", tc.names, got, tc.want)
 		}
 	}
-	// The top strip sits exactly on the inner edge: the border is the
-	// only thing outside the transparent interior.
-	inner := Rect{
-		Left:   cr.Left + overlayBorderWidth,
-		Top:    cr.Top + overlayBorderWidth,
-		Right:  cr.Right - overlayBorderWidth,
-		Bottom: cr.Bottom - overlayBorderWidth,
+}
+
+func TestPresenceConfigOverridesWhatItSetsAndIgnoresTheRest(t *testing.T) {
+	c := parsePresenceConfig([]byte(`{"accent":"#ff8800","status":"{agent} is driving","stopHint":"Esc to cancel","lingerSeconds":3}`))
+	if c.accent != (color.RGBA{R: 0xFF, G: 0x88, A: 0xFF}) || c.stopHint != "Esc to cancel" || c.linger != 3*time.Second {
+		t.Errorf("parsed %+v", c)
 	}
-	if strips[0].Top != cr.Top || strips[0].Bottom != inner.Top {
-		t.Errorf("top strip %+v does not line up with the client top and the inner rect %+v", strips[0], inner)
+	if got := presenceStatus(c, []string{"a", "b"}); got != "a and b is driving" {
+		t.Errorf("a status without its own plural serves several Agents too: %q", got)
 	}
-	// Degenerate: no strips for an empty area.
-	if overlayBorderRects(Rect{}) != [4]Rect{} {
-		t.Error("an empty client area draws no border")
+	bad := parsePresenceConfig([]byte(`{"accent":"blue","lingerSeconds":-1,"status":"  "}`))
+	if bad != defaultPresence {
+		t.Errorf("bad values keep the defaults: %+v", bad)
+	}
+	if parsePresenceConfig([]byte("not json")) != defaultPresence {
+		t.Error("an unreadable file keeps the defaults")
 	}
 }
 
-func TestOverlayPillRectCentredAtTop(t *testing.T) {
-	cr := Rect{Left: 0, Top: 0, Right: 800, Bottom: 470}
-	got := overlayPillRect(cr, 280, 18)
-
-	wantW, wantH := int32(280+2*overlayPillPadX), int32(18+2*overlayPillPadY)
-	if got.Width() != wantW || got.Height() != wantH {
-		t.Errorf("pill = %dx%d, want %dx%d (text plus padding)", got.Width(), got.Height(), wantW, wantH)
+func TestGlowIsStrongestAtTheEdgesAndClearInside(t *testing.T) {
+	const w, h = 800, 600
+	strips := glowStrips(w, h, 1, cursorAccent)
+	alpha := func(x, y int32) uint32 {
+		for _, s := range strips {
+			if x >= s.x && x < s.x+int32(s.s.w) && y >= s.y && y < s.y+int32(s.s.h) {
+				return s.s.pix[int(y-s.y)*s.s.w+int(x-s.x)] >> 24
+			}
+		}
+		return 0
 	}
-	if wantLeft := (cr.Width() - wantW) / 2; got.Left != wantLeft {
-		t.Errorf("pill left = %d, want %d (horizontally centred)", got.Left, wantLeft)
+	edge, in, mid := alpha(400, 0), alpha(400, 15), alpha(400, 300)
+	if float64(edge) < glowPeak*255*0.9 || in >= edge || in == 0 || mid != 0 {
+		t.Errorf("glow alpha at the edge %d, 15 px in %d, the middle %d", edge, in, mid)
 	}
-	if got.Top != overlayPillTop {
-		t.Errorf("pill top = %d, want %d", got.Top, overlayPillTop)
+	if alpha(0, 0) < edge || alpha(w-1, 300) == 0 || alpha(400, h-1) == 0 {
+		t.Error("every edge glows, the corners most")
+	}
+	var covered int
+	for _, s := range strips {
+		covered += s.s.w * s.s.h
+	}
+	if covered >= w*h/2 {
+		t.Errorf("the strips cover %d pixels: only the edges need any", covered)
 	}
 }
 
-func TestOverlayPillRectClipsToNarrowAndShortWindows(t *testing.T) {
-	// A window narrower than the pill: the pill is clipped to the width
-	// and stays centred, so the banner ellipsizes instead of overflowing.
-	narrow := overlayPillRect(Rect{Left: 0, Top: 0, Right: 200, Bottom: 470}, 280, 18)
-	if narrow.Width() > 200 {
-		t.Errorf("narrow pill width = %d, must not exceed the window's 200", narrow.Width())
+func TestPillLayoutPlacesTheStatusDotAndHintInARowAndCapsTheWidth(t *testing.T) {
+	l := layoutPill(200, 6, 80, 1, 1000)
+	if l.status.Width() != 200 || l.dot.Left <= l.status.Right || l.hint.Left <= l.dot.Right || l.hint.Right >= l.body.Right {
+		t.Errorf("parts %+v %+v %+v in body %+v", l.status, l.dot, l.hint, l.body)
 	}
-	if narrow.Left != 0 || narrow.Right != 200 {
-		t.Errorf("narrow pill = %+v, want it to span the window", narrow)
+	if l.body.Left != l.margin || l.w != l.body.Width()+2*l.margin || l.body.Height() != scaled(pillHeight, 1) {
+		t.Errorf("body %+v in %dx%d with margin %d", l.body, l.w, l.h, l.margin)
 	}
-
-	// A window shorter than the pill's top offset plus height: the pill is
-	// pulled up to the top and clipped to the height.
-	short := overlayPillRect(Rect{Left: 0, Top: 0, Right: 800, Bottom: 30}, 280, 18)
-	if short.Top != 0 {
-		t.Errorf("short pill top = %d, want 0", short.Top)
+	narrow := layoutPill(2000, 6, 80, 1, 500)
+	if narrow.body.Width() != 500 || narrow.hint.Width() != 80 {
+		t.Errorf("a long status is cut so the pill is 500 wide and the hint whole: %+v %+v", narrow.body, narrow.hint)
 	}
-	if short.Height() > 30 {
-		t.Errorf("short pill height = %d, must not exceed the window's 30", short.Height())
-	}
-
-	// A zero-size window yields an empty pill, never a negative one.
-	empty := overlayPillRect(Rect{}, 280, 18)
-	if empty.Width() != 0 || empty.Height() != 0 {
-		t.Errorf("empty-window pill = %+v, want empty", empty)
+	big := layoutPill(400, 12, 160, 2, 4000)
+	if big.body.Height() != 2*l.body.Height() {
+		t.Errorf("at 200 %% the pill is %d high, want %d", big.body.Height(), 2*l.body.Height())
 	}
 }
 
@@ -203,4 +246,22 @@ func TestUIThreadTimeoutBoundsAWedgedJob(t *testing.T) {
 		t.Fatal("do did not return within the timeout while the thread was wedged")
 	}
 	close(block) // un-wedge; the deferred close then stops the thread
+}
+
+func TestTheDefaultPillShowsItsWholeTextOnA1920WideScreen(t *testing.T) {
+	text := newPillText()
+	if text == nil {
+		t.Skip("no memory DC for the pill's text")
+	}
+	defer text.close()
+	parts, accent := presenceLook(defaultPresence, []presenceAgent{{label: "", accent: cursorAccent}})
+	for _, scale := range []float64{1, 1.25, 1.5, 2} {
+		maxW := int32(1920 * pillMaxWidth)
+		if art := renderPill(text, parts, scale, accent, maxW); art.status != "winuse is using your computer" {
+			t.Errorf("at %v%% the pill reads %q", scale*100, art.status)
+		}
+	}
+	if art := renderPill(text, parts, 1, accent, 200); !strings.HasSuffix(art.status, "...") || len(art.status) >= len(parts.status) {
+		t.Errorf("on a narrow screen the status is cut with an ellipsis, got %q", art.status)
+	}
 }

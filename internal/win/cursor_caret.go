@@ -76,6 +76,6 @@ func (u *cursorUI) caret(anchor uint64, x, top, bottom int32) {
 	now := u.now()
 	_, dpi := u.view.monitorAt(fpoint{X: float64(x), Y: float64(top)})
 	u.model.startCaret(now, caretBar(x, top, bottom, cursorScale(dpi)))
-	u.view.raise(anchor)
+	u.raiseTop(anchor, now)
 	u.render(now)
 }
