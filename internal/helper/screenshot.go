@@ -90,7 +90,7 @@ func windowStateScreenshot(s Services, ctx context.Context, w win.WindowInfo, a 
 	}
 	// Recorded only on full success: the agent's @x,y references mean the
 	// screenshot it actually saw (the tree is part of the same answer).
-	s.Shots.Record(AgentOf(ctx).ID, w.ID, m)
+	id := s.Shots.RecordShot(AgentOf(ctx).ID, w.ID, m, shot.Fingerprint(frame.Image))
 	r := frame.Rect
 	out, rerr := s.stateWithNotes(ctx, a, s.stateNoteKeys(w, pageURL), func(a windowRef) (string, *Error) {
 		return renderState(t.tree, a, strconv.FormatUint(w.ID, 10), before, what)
@@ -98,8 +98,8 @@ func windowStateScreenshot(s Services, ctx context.Context, w win.WindowInfo, a 
 	if rerr != nil {
 		return "", rerr
 	}
-	return out + fmt.Sprintf("Screenshot: %s (%dx%d px, scale %s, window at %d,%d %dx%d)\n",
-		path, m.Width, m.Height, formatScale(m.Scale), r.Min.X, r.Min.Y, r.Dx(), r.Dy()), nil
+	return out + fmt.Sprintf("Screenshot: %s (%dx%d px, scale %s, window at %d,%d %dx%d, shot %s)\n",
+		path, m.Width, m.Height, formatScale(m.Scale), r.Min.X, r.Min.Y, r.Dx(), r.Dy(), id), nil
 }
 
 // captureAndSave captures w, scales the frame to fit the model's image
@@ -241,6 +241,11 @@ func zoom(s Services) Command {
 // names the action ("click", "scroll", ...) in the no-screenshot
 // recovery hint.
 func shotPoint(ctx context.Context, s Services, w win.WindowInfo, x, y int, verb string) (image.Point, *Error) {
+	if id := shotIDOf(ctx); id != "" {
+		if serr := s.checkShot(ctx, w, id); serr != nil {
+			return image.Point{}, serr
+		}
+	}
 	m, ok := s.Shots.Lookup(AgentOf(ctx).ID, w.ID)
 	if !ok {
 		return image.Point{}, Fail(fmt.Sprintf("no screenshot is available for window %d", w.ID),

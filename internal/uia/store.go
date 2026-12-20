@@ -92,7 +92,8 @@ type windowState struct {
 	// doubted holds the added Elements a partial fresh read found as a
 	// reference's one match: the refusal named their indexes, and the cache
 	// never answers that reference with them.
-	doubted map[int]bool
+	doubted        map[int]bool
+	actedSinceRead bool
 }
 
 func newStore(addRef, release func(comPtr)) *store {
@@ -400,6 +401,21 @@ func (s *store) doubt(agent string, hwnd uint64, index int) {
 		st.doubted = map[int]bool{}
 	}
 	st.doubted[index] = true
+}
+
+func (s *store) actedSinceRead(agent string, hwnd uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.states[storeKey{agent, hwnd}]
+	return st != nil && st.actedSinceRead
+}
+
+func (s *store) markActed(agent string, hwnd uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if st := s.states[storeKey{agent, hwnd}]; st != nil {
+		st.actedSinceRead = true
+	}
 }
 
 // releaseAll drops every stored Window of every Agent. Called on the

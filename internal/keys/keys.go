@@ -371,8 +371,8 @@ func init() {
 		aliases["NUMPAD_"+d] = spec
 		aliases["NUM_"+d] = spec
 	}
-	// Function keys F1..F20 (Codex's range; F21+ is unsupported).
-	for i := 1; i <= 20; i++ {
+	// Function keys F1..F24 (VK_F1..VK_F24 are contiguous).
+	for i := 1; i <= 24; i++ {
 		f := fmt.Sprintf("F%d", i)
 		aliases[f] = keySpec{name: f, vk: vkF1 + uint16(i-1)}
 	}

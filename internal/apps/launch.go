@@ -38,7 +38,11 @@ func StartApp(spec Spec, opts win.LaunchOptions) (uint32, error) {
 	case IDShortcut:
 		return shellExec(spec.ID, filepath.Dir(spec.ID), opts.Minimized)
 	case IDAppUserModelID:
-		return shellExec("shell:AppsFolder\\"+spec.ID, "", opts.Minimized)
+		id := spec.ID
+		if !hasPrefixFold(id, AppsFolderPrefix) {
+			id = AppsFolderPrefix + id
+		}
+		return shellExec(id, "", opts.Minimized)
 	default:
 		return 0, fmt.Errorf("unknown app kind %d", spec.Kind)
 	}

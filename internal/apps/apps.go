@@ -8,7 +8,8 @@
 // Window it opened.
 //
 // The catalog is assembled from best-effort sources (window enumeration,
-// the UserAssist registry, Start-menu shortcuts, the Start-apps listing);
+// the UserAssist registry, Start-menu shortcuts, the shell's Apps folder,
+// App execution aliases, App Paths and uninstall entries: installed.go);
 // assembly, name matching and output formatting are pure functions so they
 // are tested offline. Win32 launching lives in launch.go.
 package apps
@@ -37,12 +38,10 @@ const (
 	IDAppUserModelID
 )
 
-// MaxRecentApps bounds how many not-running recently used Apps list-apps
-// prints (running Apps are all listed). The UserAssist key tracks every
-// executable ever launched through Explorer; without a bound the listing
-// would bury the Apps an agent cares about. Codex caps list_apps at 40
-// entries (a bug); this cap is explicit and only drops the tail of the
-// recency-ordered recent list.
+// MaxRecentApps bounds how many not-running Apps list-apps prints
+// (running Apps are all listed): recently used ones first, most recent
+// first, then installed ones by name. launch-app resolves every App,
+// listed or not.
 const MaxRecentApps = 30
 
 // App is one App of the catalog. ID is the canonical launch identifier —
@@ -77,7 +76,7 @@ type Sources struct {
 	Running   []App            // Apps with visible Windows
 	Recent    []App            // recently used Apps (UserAssist)
 	StartMenu []StartMenuEntry // installed shortcuts (launch resolution only)
-	Store     []StoreApp       // packaged apps (Get-StartApps)
+	Store     []InstalledApp
 }
 
 // RunningFromWindows groups visible Windows into running Apps: one App per
@@ -116,6 +115,7 @@ func RunningFromWindows(ws []win.WindowInfo) []App {
 // exe directly does not work).
 func Catalog(s Sources) []App {
 	out, recents := merge(s)
+	recents = append(recents, listedInstalled(s.Store, append(append([]App{}, out...), recents...))...)
 	if len(recents) > MaxRecentApps {
 		recents = recents[:MaxRecentApps]
 	}
@@ -136,7 +136,7 @@ func (s Sources) Candidates() []Candidate {
 		out = append(out, Candidate{Name: m.Name, ID: m.Path, Kind: IDShortcut, TargetExe: m.TargetExe})
 	}
 	for _, st := range s.Store {
-		out = append(out, Candidate{Name: st.Name, ID: st.AppID, Kind: IDAppUserModelID})
+		out = append(out, Candidate{Name: st.Name, ID: st.ID, Kind: st.Kind, TargetExe: st.TargetExe, Fallback: st.Fallback})
 	}
 	return out
 }
@@ -156,17 +156,20 @@ func merge(s Sources) (running []App, recents []App) {
 	// is not directly launchable); a recent AUMID entry gets the store's
 	// name.
 	for _, st := range s.Store {
+		if st.Kind != IDAppUserModelID {
+			continue
+		}
 		for i := range running {
 			if running[i].Kind == IDExe && isPackagedExe(running[i].ID) && ciEqual(running[i].Name, st.Name) {
 				running[i].TargetExe = running[i].ID
-				running[i].ID = st.AppID
+				running[i].ID = st.ID
 				running[i].Kind = IDAppUserModelID
 				break
 			}
 		}
 		for i := range recents {
-			if recents[i].Kind == IDAppUserModelID && ciEqual(recents[i].ID, st.AppID) {
-				recents[i].Name = st.Name
+			if recents[i].Kind == IDAppUserModelID && (ciEqual(recents[i].ID, st.ID) || ciEqual(AppsFolderPrefix+recents[i].ID, st.ID)) {
+				recents[i].Name, recents[i].ID, recents[i].TargetExe = st.Name, st.ID, st.TargetExe
 				break
 			}
 		}
@@ -273,6 +276,10 @@ func hasSuffixFold(s, suffix string) bool {
 	return strings.HasSuffix(strings.ToLower(s), strings.ToLower(suffix))
 }
 
+func hasPrefixFold(s, prefix string) bool {
+	return strings.HasPrefix(strings.ToLower(s), strings.ToLower(prefix))
+}
+
 // trimExt strips a file name's extension ("app.EXE" -> "app"); a name that
 // is all extension keeps itself.
 func trimExt(base string) string {
@@ -289,6 +296,7 @@ type Candidate struct {
 	ID        string
 	Kind      IDKind
 	TargetExe string // the exe behind the identity, "" when unknown
+	Fallback  bool   // matched only when no other candidate matches (InstalledApp.Fallback)
 }
 
 // ResolveError kinds.
@@ -354,7 +362,7 @@ func Resolve(app string, cands []Candidate) (Spec, error) {
 	if app == "" {
 		return Spec{}, &ResolveError{Kind: ErrAppNotFound, App: app}
 	}
-	if isAUMID(app) {
+	if isAUMID(app) || hasPrefixFold(app, AppsFolderPrefix) {
 		return Spec{App: app, ID: app, Kind: IDAppUserModelID}, nil
 	}
 	if LooksLikePath(app) {
@@ -368,7 +376,18 @@ func Resolve(app string, cands []Candidate) (Spec, error) {
 		}
 		return spec, nil
 	}
-	matches := matchCandidates(cands, app)
+	var primary, fallback []Candidate
+	for _, c := range cands {
+		if c.Fallback {
+			fallback = append(fallback, c)
+		} else {
+			primary = append(primary, c)
+		}
+	}
+	matches := matchCandidates(primary, app)
+	if len(matches) == 0 {
+		matches = matchCandidates(fallback, app)
+	}
 	switch len(matches) {
 	case 0:
 		return Spec{}, &ResolveError{Kind: ErrAppNotFound, App: app}
@@ -457,7 +476,7 @@ func matchCandidates(cands []Candidate, name string) []Candidate {
 
 	// Fold a store (AUMID) group with the one other group whose executable
 	// lives in WindowsApps: they are the same packaged App seen by two
-	// sources (its running process and the Get-StartApps entry) — even
+	// sources (its running process and the Apps-folder entry) — even
 	// when the process's display name differs from the store's.
 	if len(live) == 2 {
 		a, b := live[0], live[1]

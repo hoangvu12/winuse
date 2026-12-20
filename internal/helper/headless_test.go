@@ -466,6 +466,9 @@ func TestHeadlessRefusalsBeforeAnyPatternCall(t *testing.T) {
 		{"stale index", func(s *headlessSpy) {
 			s.hClickErr = fmt.Errorf("%w: element 2 is gone", uia.ErrStale)
 		}, "element 2 is not available in the cached Window State for window 101; nothing was sent", "fresh Element Indexes", false},
+		{"changed element", func(s *headlessSpy) {
+			s.hClickErr = &uia.ElementChangedError{Index: 2, What: "its UI Automation runtime ID differs"}
+		}, "element 2 changed since the last read (its UI Automation runtime ID differs); read the window again; nothing was sent", "get-window-state 101", false},
 		{"no state", func(s *headlessSpy) { s.hClickErr = fmt.Errorf("%w: window 101", uia.ErrNoState) },
 			"no cached Window State is available for window 101; nothing was sent", "get-window-state 101", false},
 		{"disabled", func(s *headlessSpy) { s.hClickErr = uia.ErrDisabled },

@@ -222,6 +222,7 @@ type Services struct {
 	// Action left open. Nil: unchecked, as in the offline tests.
 	AllWindows func() ([]win.WindowInfo, error)
 	polite     *politeState
+	finish     *finishState
 
 	// The Window Actions (ADR 0011, windowactions.go). Nil values fall
 	// back to the real non-activating Win32 calls; tests fake them so
@@ -400,9 +401,7 @@ func CommandsWith(s Services) map[string]Command {
 	if s.Overlay != nil {
 		s.Overlay = newBracketOverlay(s.Overlay)
 	}
-	// The Start-apps listing is shared by list-apps and launch-app and
-	// cached for the helper's lifetime (it is a ~1 s PowerShell call).
-	store := &apps.StoreSource{Run: apps.GetStartApps}
+	store := apps.NewStoreSource()
 	cmds := map[string]Command{
 		"list-windows":             listWindows(s),
 		"get-window":               getWindow(s),
@@ -471,6 +470,7 @@ func CommandsWith(s Services) map[string]Command {
 	cmds["notification-action"] = notificationAction(s)
 	cmds["notification-dismiss"] = notificationDismiss(s)
 	cmds["open-shell"] = openShell(s)
+	cmds[DoneCommand] = done(s)
 	// The Notes (notes.go, ADR 0024): they read and write notes.json only.
 	for name, cmd := range noteCommands(s) {
 		cmds[name] = cmd
@@ -503,8 +503,9 @@ func CommandsWith(s Services) map[string]Command {
 		// (observe.go, speed observe); another command refuses the flag.
 		cmd = s.observed(name, cmd)
 		if name != StatusCommand {
-			cmd = s.tracked(name, cmd)
+			cmd = s.tracked(name, s.finishWhenIdle(cmd))
 		}
+		cmd = shotArg(cmd)
 		cmd = s.tracedWindow(cmd)      // a traced run names its Window (trace.go, desktop-parity ticket 19)
 		cmd = s.tabTargeted(name, cmd) // a <window>:<tab> target runs on its Tab (tabtarget.go, ADR 0017)
 		if name != "wait" && !observationOnlyCommand(name) {
@@ -856,6 +857,9 @@ func defaultServices(s Services) Services {
 	}
 	if s.ReleaseHeld == nil {
 		s.ReleaseHeld = win.ReleaseHeld
+	}
+	if s.finish == nil {
+		s.finish = newFinishState()
 	}
 	if s.polite == nil {
 		s.polite = &politeState{}

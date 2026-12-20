@@ -12,7 +12,7 @@ winuse list-windows --details       # adds <x,y WxH pid N flags> before the titl
 winuse list-windows --app <name>    # only that App's Windows (with or without --details)
 winuse list-windows --shell         # adds the taskbar and the open shell flyouts (winuse skill shell)
 winuse get-window <window>          # re-resolve one Window and print its line
-winuse list-apps                    # running and recent Apps, with their Windows
+winuse list-apps                    # running, then recent and installed Apps, with their Windows
 winuse launch-app <name|exe path>   # start an App and print the Window it opened
 ```
 
@@ -35,6 +35,13 @@ Action waited or read, just before it would have sent anything. Run
 Window. A minimized Window's frame is off screen, not a place to act.
 `--app` takes an App or executable name; an App with no open Window is an
 error, not an empty list.
+
+`list-apps` lists the running Apps, then up to 30 more: the recently used
+ones, then installed ones by name. The installed Apps come from the Start
+menu's Apps list (classic and Store Apps), and `launch-app` also finds a
+name among the App execution aliases, App Paths and installed programs.
+The catalog is cached and read again when something is installed or
+removed.
 
 If the App has no Window yet, `launch-app` it by name, by the launch
 identifier `list-apps` prints, or by exe path. If it reports no Window, run

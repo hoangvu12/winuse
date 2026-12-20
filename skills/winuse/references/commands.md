@@ -19,7 +19,8 @@ get-window-state <window> [--screenshot] [--skeleton | --root <element>] [--dept
 find <window> [--role <r>] [--name <text>] [--text <text>] [--state <s>] [--first | --limit N | --count] [--max-chars N] [--timeout <s>]
 zoom <window> <x>,<y>,<w>,<h>
 extract <window> [--root <element>] [--as list|table|jsonld] [--limit N] [--max-chars N | --out <file>]   # a Page's list, table or JSON-LD, or a native list or grid, as JSON rows
-click <window> <ref> [--count 1|2|3] [--button left|middle|right] [--post] [--modifiers ctrl,shift,alt]
+click <window> <ref> [--count 1|2|3] [--button left|middle|right] [--post] [--modifiers ctrl,shift,alt] [--shot <id>]
+# --shot <id>: only with @x,y (click, scroll, drag, hover): refused if the Window changed since that screenshot
 # --modifiers: Headless on a Page and for ctrl or shift on a multi-select list item; else --post or --headed
 set-value <window> <ref> <value|on|off|item name> | --stdin | --file <path>   # flags before <ref>: a value ending with winuse flags is refused; -- <value> sets it as written
 perform-secondary-action <window> <ref> <action>   # Raise, Scroll Up/Down/Left/Right, Expand, Collapse, Toggle, Select, ContextMenu
@@ -66,6 +67,7 @@ record-tree <window> <file>         # development only, records a tree fixture f
 skill [<topic> | list | all]        # print the skill from the binary: its core, one topic, the topic list, or all
 skill install <dir>                 # write the skill folder (SKILL.md and references) to <dir>\winuse
 help [<command> | global | all]     # the command index, one command's examples and usage, or everything
+done                                # end of the task: release held keys and buttons, put the pointer back after a hover
 status                              # read-only: versions, helper uptime, lock, integrity, DPI, browsers, agents, Windows build
 trace show <file>                   # summary of a --trace <file> / WINUSE_TRACE session trace
 version

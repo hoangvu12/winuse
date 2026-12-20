@@ -337,6 +337,7 @@ func (s Services) runAction(ctx context.Context, ref string, act func(ctx contex
 		if s.releaseHeld() > 0 {
 			s.flushInput() // the releases reach the target, not the Window given back
 		}
+		s.notePointerKept(ctx, polite)
 		if !own {
 			return
 		}
@@ -418,7 +419,12 @@ func lockedDesktopFailure(desktop string) *Error {
 // line. Stale Element Indexes instruct the agent to read the Window State
 // again (the spec's stale contract, user story 43).
 func elementError(err error, w win.WindowInfo, index int) *Error {
+	var changed *uia.ElementChangedError
 	switch {
+	case errors.As(err, &changed):
+		return &Error{Msg: changed.Error() + "; read the window again",
+			Hint: "run winuse get-window-state " + strconv.FormatUint(w.ID, 10) + " and act on the Element Index it prints now",
+			Exit: 1, Code: protocol.CodeStaleRef}
 	case errors.Is(err, uia.ErrNoState):
 		return noStateError(err, w)
 	case errors.Is(err, uia.ErrStale):

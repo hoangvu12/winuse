@@ -36,6 +36,11 @@ then the error says it was opened and closed.
 - `press-key` sends control keys and chords by name, such as `Return`,
   `Tab`, `Escape`, `Down`, `Control_L+a`, `Control_L+Shift_L+period` and
   `Numpad_0`. Send every control key through `press-key`, never `type-text`.
+  The X keysym (xdotool) names work, any case: `Return`, `BackSpace`,
+  `Escape`, `Control_L`/`Control_R`, `Shift_L`, `Alt_L`, `KP_0`-`KP_9`,
+  `KP_Enter`, `period`, `comma`, `greater`, `Page_Up` or `Prior`, `Next`,
+  `F1`-`F24`; spaces around `+` are ignored. `Super_L` and every other
+  Windows-key name are refused, as `Win` is.
 - `press-key` refuses Alt+F4, Alt+Tab and Ctrl+Shift+Escape, and any chord
   holding one (such as `Control_L+Alt_L+F4`), with nothing sent; use
   `close-window` or `activate-window`. Pass `--force` (in a Batch, on that

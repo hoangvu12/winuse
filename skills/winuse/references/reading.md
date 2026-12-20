@@ -82,11 +82,20 @@ how), ask the user to uncover the Window, take a screenshot, or use
 activates the Window itself.
 
 The screenshot comes after the tree as
-`Screenshot: <path> (WxH px, scale S, window at X,Y WxH)`: the image's size
-and scale, then the Window's frame in physical pixels. `@x,y` points and
-`zoom` regions use the image's pixels; `zoom` reads dense UI the scaled
-screenshot makes illegible. A new screenshot or a helper restart
-invalidates old points.
+`Screenshot: <path> (WxH px, scale S, window at X,Y WxH, shot s4)`: the
+image's size and scale, the Window's frame in physical pixels, and the
+screenshot's ID. `@x,y` points and `zoom` regions use the image's pixels;
+`zoom` reads dense UI the scaled screenshot makes illegible. A new
+screenshot or a helper restart invalidates old points.
+
+Pass the ID with a point, `click 101 @412,88 --shot s4` (also `scroll`,
+`drag` and `hover`), and winuse checks the Window against that screenshot
+first. If the Window only moved, the point is translated. If it was
+resized, minimized, or now shows different content, or the ID is not the
+latest screenshot of that Window by this agent, the Action is refused with
+nothing sent and asks for a new `--screenshot`. Without `--shot` a point
+maps through the latest screenshot as before. `--shot` takes only `@x,y`
+targets, and Batch steps do not take it.
 
 Screenshots and `zoom` capture the Window even behind other Windows and
 leave the foreground alone. They show the Window alone: a menu or popup
@@ -221,7 +230,13 @@ the control.
 
 An Element Index and an `@x,y` point are valid only for the Window State
 and screenshot that printed them; a stale index fails and asks for a fresh
-read. A `name:` or `id:` reference outlasts them: when the Window State you
+read. Before it acts on an index, winuse checks that the Element is still
+the one you read: the same UI Automation identity, the same process, and
+about the same place in the Window (a Window that moved is fine). If not,
+it refuses with `element 14 changed since the last read (it moved or
+resized); read the window again` and nothing sent. After your first Action
+on a read, only the identity and process are checked, since your own
+Action may move things. A `name:` or `id:` reference outlasts them: when the Window State you
 read cannot answer it (the helper restarted, the Window changed, the
 Element went away), winuse looks for it in a fresh read and acts on what it
 finds, saying

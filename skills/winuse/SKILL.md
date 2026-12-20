@@ -70,6 +70,8 @@ ordinary Escape; only the physical key stops winuse.
 | Symptom | Next step |
 |---|---|
 | A stale index or point, shifted UI, a moved Window | A fresh `get-window-state` (and screenshot), then one retry |
+| `element <n> changed since the last read (...)` | Nothing was sent: the index now names another Element. Read, act on the new index |
+| `window <id> was resized` or `shows different content since screenshot <id>`; `unknown screenshot ID` | Nothing was sent: take a new `--screenshot` and pick the point again |
 | `window <id> closed` (`during this command`); `a new window reused its ID; nothing was sent` | `list-windows`, and read the new Window before you act on it |
 | A modal dialog blocks the target (named, with its Window ID) | winuse already waited for it to close: handle that dialog's Window, then return to the owner |
 | `the Element is disabled; nothing was sent` | winuse already waited 1.8 s: read the Window State for what it needs first (a required field), or `wait <window> <ref> enabled --timeout <s>` for something slow |
@@ -89,22 +91,39 @@ Everything else: topic `troubleshooting`.
 
 ## The loop
 
-1. Observe. `winuse get-window-state <window>` prints the Window State.
-2. Act. Send exactly one Action, or one Batch of routine Actions.
-3. Read immediately, without a fixed sleep. `get-window-state` and
-   `--observe` already check for quiet. Verify the effect: quiet is not
-   finished. For slow work use `wait <window> change [--until ...]`; it
-   returns the diff.
+Every task runs the same six steps. A read costs less than an Action taken
+on an old picture of the Window, so skip none.
 
-Any Action, app change or user input can make a reference stale (see
-"Name an Element"). After a failure, read a fresh Window State before you
-reuse one. When you know the next few routine steps (fill a form, then OK),
-send one `winuse batch`. Add `--observe` to an Action or Batch to act and
-read in one call: it prints only the Element Indexes whose line changed since
-your last read (`~` changed, `*` new, `-` gone; the rest are unchanged), or
-the whole State when that is shorter, then a menu or dialog the Action
-opened, whole (topic `batch-and-wait`). After the user's input, `get-window-state <window> --diff` prints the
-same diff.
+1. Find the App. `winuse list-apps` prints the running Apps, then recent
+   and installed ones, with launch IDs and open Windows. Use only what it
+   printed. No Window yet: `winuse launch-app <name>` prints the new one.
+2. Pick one Window. `winuse list-windows` prints `<Window ID> <App>
+   <title>`. With several, choose by title, never the first by default. A
+   dialog, menu or popup is a Window of its own.
+3. Read. `winuse get-window-state <window>` before the first Action and
+   whenever the UI may have moved on. Trust the tree; add `--screenshot`
+   to see a canvas, an image or a near-empty tree. Its `Screenshot:` line
+   ends with an ID such as `shot s4`.
+4. Act once. Name the Element from that read: `3`, `name:` or `id:`. Use
+   `@x,y` only when no Element fits, with `--shot <id>` so winuse refuses
+   the point if the screenshot no longer matches the Window (a move is
+   translated for you). Put in one `winuse batch` only steps you can foresee.
+5. Check. Read again, or add `--observe` to the Action. `ok` means
+   delivered, not done: look for the result itself. If nothing changed, try
+   another route, not the same Action. Slow work: `wait <window> change
+   [--until ...]` returns the diff; never a fixed sleep.
+6. Recover. The `hint:` line and the Recover table name the next step.
+   Read before you retry, retry once, then rethink.
+
+Stop once the Window shows the result, and report what you saw, not what
+you sent. When the task ends, run `winuse done`: it releases keys and
+buttons winuse still holds and puts the pointer back where a hover took it
+from (a Claude Code `Stop` hook can run it: topic `setup`).
+
+With `--observe` an Action or Batch prints only the Element Indexes whose
+line changed (`~` changed, `*` new, `-` gone) and a menu or dialog it
+opened; `get-window-state <window> --diff` does the same (topic
+`batch-and-wait`).
 
 ```
 winuse list-windows                     # <Window ID>  <App>  <title>
@@ -113,6 +132,7 @@ winuse get-window-state 4242
 winuse set-value 4242 id:searchBox "invoice 2026"
 winuse click 4242 name:Search
 winuse wait 4242 change --until text "results"
+winuse done
 ```
 
 ## Read the Window State
@@ -130,15 +150,11 @@ The focused UI element is 1 edit (settable, string) Search ID: searchBox.
 One line per Element: index, role, name, state (`disabled`, `settable`,
 `on`/`off`, `Value:`...; `password` means a secret field whose Value is
 never shown), `ID:` and Secondary Actions; the last line is
-where typed text lands. Trust the tree first; add `--screenshot` for
-canvases, visual questions or a sparse tree, and open the printed
-`Screenshot: <path>` with your file tool. A big Window: `winuse find
-<window> --name save`, or `--skeleton` then `--root <index>`; to print
-less of a full read, `--interactive --compact` (`--interactive` keeps
-every Element you act on, a disabled one with `disabled`, while `find
---state interactive` matches enabled ones only). A read stops before 28000
-characters with a note on what it left out (`--max-chars N` sets the cap,
-`--out <file>` writes it all to a file; topic `reading`).
+where typed text lands. Open the printed `Screenshot: <path>` with your
+file tool. A big Window: `winuse find <window> --name save`, or
+`--skeleton` then `--root <index>`, or `--interactive --compact`. A read
+stops before 28000 characters with a note on what it left out (topic
+`reading`).
 
 ## Name an Element
 
@@ -147,19 +163,18 @@ characters with a note on what it left out (`--max-chars N` sets the cap,
 - `id:okButton`: the value after `ID:`.
 - `@412,88`: a point in the latest screenshot's pixels. A left click,
   `set-value`, `perform-secondary-action` and `scroll` act Headless on the
-  Element under it and name it in a `Note:`.
+  Element under it and name it in a `Note:`. Add `--shot s4` to `click`,
+  `scroll`, `drag` or `hover` to tie the point to that screenshot.
 
 Matching is exact and case-sensitive; a name or ID that matches several
-Elements fails and lists them (a control and its own label are one). One match counts only in a read that saw the
-whole Window: when your read and winuse's fresh one are both partial (a
-partial note, `--skeleton`, a `(truncated: ...)` line) it fails with `1
-match in the part read; the read was partial` and that match's index; narrow
-with `find` or `--root`, or act by the index. A miss there is incomplete,
-not absent. An index or point is valid only for the read
-that printed it; a stale one fails and asks for a fresh read. `name:` and
-`id:` outlast it: winuse finds them in a fresh read and says so in a
-`Note:`, and your indexes still work. Prefer them for an Element you will
-act on again. In full: topic `reading`.
+Elements fails and lists them. In a partial read (a partial note,
+`--skeleton`, `(truncated: ...)`) one match is not proof: narrow with
+`find` or `--root`. An index or point is valid only for the read that
+printed it: before an index Action winuse checks the Element is still the
+one you read (same identity, process and place) and refuses if not.
+`name:` and `id:` outlast a read: winuse finds them again and says so in a
+`Note:`. Prefer them for an Element you will act on again (topic
+`reading`).
 
 ## The commands that matter
 
@@ -168,7 +183,7 @@ act on again. In full: topic `reading`.
 | Fill a field, tick a box, pick a combo or list item | `set-value <window> <ref> <text\|on\|off\|item>` (Headless, read back; flags such as `--observe` go before `<ref>`) |
 | Press a button, open a menu or tree item | `click <window> <ref>` |
 | Type into a named field | `type-text <window> --into <ref> <text>` |
-| Send a key or chord | `press-key <window> Return`, `Control_L+s`, `Escape` |
+| Send a key or chord | `press-key <window> Return`, `Control_L+Shift_L+period`, `KP_0`, `F1`-`F24` (X keysym names; `Super_L` is refused) |
 | Run a classic menu bar command | `invoke-menu <window> "File > Save As..."` |
 | Scroll a list or page | `scroll <window> <ref> down 5`, `scroll <window> <ref> into-view` |
 | Expand, select, open a context menu | `perform-secondary-action <window> <ref> Expand\|Select\|ContextMenu` |
@@ -177,16 +192,11 @@ act on again. In full: topic `reading`.
 | Several routine steps in one call | `batch <window> click id:a then type-text --into id:b hi then press-key Return` |
 | Close a Window politely | `close-window <window>` (says when it stayed open, e.g. to ask about saving) |
 
-Prefer `set-value` over clicking and typing. A dialog (Save As, a message
-box, a file picker) is its own Window, named by the Action's `Note:`; act
-on that id. An Action on a disabled Element, on a Window behind a modal
-dialog, or on a `name:`/`id:` that matches nothing yet waits up to 1.8 s
-for that to pass, then runs, with a `Note: waited 0.4 s for element 14 to
-enable`: no `wait ... enabled` is needed before a button that enables right
-after your last Action, only before something slower. Only a refusal that
-sent nothing waits; `--no-wait` fails at once, and a Batch's steps never
-wait. Every command: `winuse help`; one command's usage and
-examples: `winuse <command> --help`.
+Prefer `set-value` over clicking and typing. An Action on a disabled
+Element, a Window behind a modal dialog, or a `name:`/`id:` that matches
+nothing yet waits up to 1.8 s for that to pass, with a `Note: waited 0.4 s
+...`; `--no-wait` fails at once, and a Batch's steps never wait. Every
+command: `winuse help`; one command: `winuse <command> --help`.
 
 ## Headless first; Headed only by your choice
 
@@ -222,10 +232,9 @@ JSON line with `delivery` and `retry` fields (topic `troubleshooting`).
 
 ## Gotchas
 
-- PowerShell reads a bare `>` as a redirect: quote `invoke-menu` paths.
-  PowerShell 5.1 strips double quotes inside arguments: put longer
-  JavaScript in a file, `winuse eval <window> --file x.js`, and quoted or
-  long text too, `type-text`/`set-value ... --file x.txt` (topic `input`).
+- PowerShell: quote `invoke-menu` paths (a bare `>` redirects); put
+  quoted or long text and JavaScript in a file, `--file x.txt` (topic
+  `input`).
 - Send control keys with `press-key`, never inside `type-text`.
 - Never copy a value between Apps through the clipboard: it replaces what
   the user copied. Read it from the Window State and `set-value` or
@@ -252,5 +261,5 @@ JSON line with `delivery` and `retry` fields (topic `troubleshooting`).
 | `multi-agent` | More than one agent on the desktop |
 | `notes` | Leaving a Note for the next agent, or removing a wrong one |
 | `troubleshooting` | Every result phrase and note, refusals, timeouts, `--json`, `--trace`, `winuse status` |
-| `setup` | winuse missing, SmartScreen, building from source, installing the skill |
+| `setup` | winuse missing, SmartScreen, building from source, installing the skill, `winuse done` as a `Stop` hook |
 | `commands` | Every command's syntax on one page (`winuse help` has the same, per command) |

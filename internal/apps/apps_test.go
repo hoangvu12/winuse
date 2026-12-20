@@ -56,11 +56,11 @@ func TestCatalogRunningRecentAndStore(t *testing.T) {
 			// A nameless AUMID recent the store will name.
 			{ID: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", Kind: IDAppUserModelID, LastUsed: now, UseCount: 1},
 		},
-		Store: []StoreApp{
+		Store: []InstalledApp{
 			// The running packaged Calculator adopts the AUMID.
-			{Name: "Calculator", AppID: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"},
+			{Name: "Calculator", ID: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", Kind: IDAppUserModelID},
 			// Names the nameless WindowsTerminal recent entry.
-			{Name: "Windows Terminal", AppID: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"},
+			{Name: "Windows Terminal", ID: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", Kind: IDAppUserModelID},
 		},
 	}
 
@@ -355,7 +355,7 @@ func TestResolveFoldsOneAppSeenBySeveralSources(t *testing.T) {
 }
 
 func TestResolveFoldsStoreAndRunningByName(t *testing.T) {
-	// A packaged App running (its process exe) plus the Get-StartApps entry:
+	// A packaged App running (its process exe) plus the Apps-folder entry:
 	// same display name, one App. The AUMID wins and adopts the running exe.
 	cands := []Candidate{
 		{Name: "Calculator", ID: `C:\Program Files\WindowsApps\Microsoft.WindowsCalculator_8wekyb3d8bbwe\CalculatorApp.exe`, Kind: IDExe},

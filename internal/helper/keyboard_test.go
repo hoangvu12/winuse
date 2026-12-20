@@ -200,7 +200,7 @@ func TestPressKeyParsesBeforeThePipeline(t *testing.T) {
 	}{
 		{"unknown key", "NotAKey", "unsupported key: NotAKey", "keysym"},
 		{"unknown key in a chord", "Control_L+NotAKey", "unsupported key: NotAKey", "keysym"},
-		{"too-high function key", "F21", "unsupported key: F21", "keysym"},
+		{"too-high function key", "F25", "unsupported key: F25", "keysym"},
 		{"windows key", "Win", "unsupported key: Win (the Windows key is never sent)", "never sends the Windows key"},
 		{"windows key alias", "Meta_L", "unsupported key: Meta_L (the Windows key is never sent)", "never sends the Windows key"},
 		{"windows key in a chord", "Win+e", "unsupported key: Win (the Windows key is never sent)", "never sends the Windows key"},

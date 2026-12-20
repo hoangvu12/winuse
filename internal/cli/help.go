@@ -667,6 +667,12 @@ const usageTail = `);
   skill install <dir>         write the skill's folder (SKILL.md and its
                                topics) to <dir>\winuse, for a skills folder
                                such as ~\.claude\skills or ~\.agents\skills
+  done                        end the agent's turn: release the keys and
+                               mouse buttons winuse still holds and put the
+                               pointer back where the user had it before a
+                               hover, unless they moved it since. An agent
+                               idle for the helper's idle period is cleaned
+                               up the same way
   status                      print one line each: the winuse and helper
                                versions and the helper's uptime, whether the
                                desktop is locked, the integrity level, DPI
@@ -929,6 +935,8 @@ var commandGroups = []struct {
 			`winuse skill install "$env:USERPROFILE\.claude\skills"`}},
 		{"status", "versions, helper, lock, browsers, agents", []string{
 			"winuse status"}},
+		{"done", "end the turn: release keys, give the pointer back", []string{
+			"winuse done"}},
 		{"trace", "summarize a --trace file", []string{
 			"winuse --trace run.jsonl click 4242 3",
 			"winuse trace show run.jsonl"}},

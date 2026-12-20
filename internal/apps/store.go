@@ -1,118 +1,119 @@
 package apps
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"os/exec"
-	"strings"
+	"os"
+	"path/filepath"
 	"sync"
+	"testing"
 	"time"
-
-	"github.com/hoangvu12/winuse/internal/win"
 )
 
-// StoreApp is a packaged (Store) App from the Start-apps listing.
-type StoreApp struct {
-	Name  string // display name
-	AppID string // App User Model ID (contains "!")
-}
-
-// storeTimeout bounds one Get-StartApps run so a stuck PowerShell cannot
-// eat the whole list-apps budget.
-const storeTimeout = 6 * time.Second
-
-// GetStartApps lists packaged Start apps by running PowerShell's
-// Get-StartApps once — the interim shortcut for enumerating the Apps
-// folder (a COM enumeration can replace it later). It costs about a
-// second, so callers cache the result (see StoreSource). Real subprocess;
-// read-only, no window, no input.
-func GetStartApps(ctx context.Context) ([]StoreApp, error) {
-	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
-		"[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress")
-	win.NoConsoleWindow(cmd) // the helper has no console: no Terminal window
-	out, err := cmd.Output()
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, err
-	}
-	return ParseStartApps(out)
-}
-
-// ParseStartApps parses `Get-StartApps | ConvertTo-Json` output: one JSON
-// object or an array of {Name, AppID}. Only packaged Apps are kept (their
-// AppID is an App User Model ID and contains "!"); classic Apps' entries
-// add nothing over the Start-menu shortcut walk.
-func ParseStartApps(data []byte) ([]StoreApp, error) {
-	data = bytes.TrimSpace(data)
-	if len(data) == 0 {
-		return nil, nil
-	}
-	var rows []startAppJSON
-	if data[0] == '[' {
-		if err := json.Unmarshal(data, &rows); err != nil {
-			return nil, err
-		}
-	} else {
-		var one startAppJSON
-		if err := json.Unmarshal(data, &one); err != nil {
-			return nil, err
-		}
-		rows = append(rows, one)
-	}
-	seen := map[string]bool{}
-	var out []StoreApp
-	for _, r := range rows {
-		if r.Name == "" || !strings.Contains(r.AppID, "!") {
-			continue
-		}
-		key := strings.ToLower(r.AppID)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, StoreApp{Name: r.Name, AppID: r.AppID})
-	}
-	return out, nil
-}
-
-type startAppJSON struct {
-	Name  string `json:"Name"`
-	AppID string `json:"AppID"`
-}
-
-// StoreSource caches the Start-apps listing: Get-StartApps is a ~1 s
-// subprocess, so it is computed lazily on first use and remembered for the
-// helper's lifetime. A failed run is retried on the next call.
+// StoreSource caches the installed Apps in memory and in a file, together
+// with the change signals read before the scan. The cache is reused while
+// the signals are the same and it is younger than catalogMaxAge; otherwise
+// the next call scans again. A failed scan is not cached.
 type StoreSource struct {
-	// Run lists the apps (GetStartApps by default; tests stub it).
-	Run func(ctx context.Context) ([]StoreApp, error)
+	// Scan reads the installed Apps and Signals the change signals;
+	// NewStoreSource sets ScanInstalled and ReadChangeSignals.
+	Scan    func() ([]InstalledApp, error)
+	Signals func() ChangeSignals
+	// File is where the catalog persists across helpers; "" keeps it in
+	// memory only.
+	File string
+	Now  func() time.Time
 
-	mu   sync.Mutex
-	apps []StoreApp
-	done bool
+	mu     sync.Mutex
+	cached *catalogFile
 }
 
-// Apps returns the listing, running it once if needed. Errors mean the
-// listing is unavailable (PowerShell missing or blocked); callers treat
-// that as best-effort and carry on without packaged Apps.
-func (s *StoreSource) Apps(ctx context.Context) ([]StoreApp, error) {
+type catalogFile struct {
+	Version int            `json:"version"`
+	At      time.Time      `json:"at"`
+	Signals ChangeSignals  `json:"signals"`
+	Apps    []InstalledApp `json:"apps"`
+}
+
+const catalogVersion = 1
+
+// NewStoreSource is the helper's catalog: the native scan, cached in
+// %LOCALAPPDATA%\winuse\app-catalog.json (in memory only inside a test
+// binary, which must not write the user's cache).
+func NewStoreSource() *StoreSource {
+	s := &StoreSource{Scan: ScanInstalled, Signals: ReadChangeSignals}
+	if d := os.Getenv("LOCALAPPDATA"); d != "" && !testing.Testing() {
+		s.File = filepath.Join(d, "winuse", "app-catalog.json")
+	}
+	return s
+}
+
+func (s *StoreSource) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Apps returns the installed Apps, scanning when the cache is missing,
+// stale or its signals changed. Errors mean the catalog is unavailable;
+// callers carry on without installed Apps.
+func (s *StoreSource) Apps(ctx context.Context) ([]InstalledApp, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.done {
-		return s.apps, nil
-	}
-	if s.Run == nil {
+	if s.Scan == nil {
 		return nil, nil
 	}
-	apps, err := s.Run(ctx)
-	if err != nil {
-		return nil, err // not cached: the next call retries
+	var sig ChangeSignals
+	if s.Signals != nil {
+		sig = s.Signals()
 	}
-	s.apps, s.done = apps, true
+	if s.cached == nil {
+		s.cached = s.load()
+	}
+	if c := s.cached; c != nil && c.Signals.Same(sig) && s.now().Sub(c.At) < catalogMaxAge {
+		return c.Apps, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	apps, err := s.Scan()
+	if err != nil {
+		return nil, err
+	}
+	s.cached = &catalogFile{Version: catalogVersion, At: s.now(), Signals: sig, Apps: apps}
+	s.save(s.cached)
 	return apps, nil
+}
+
+func (s *StoreSource) load() *catalogFile {
+	if s.File == "" {
+		return nil
+	}
+	data, err := os.ReadFile(s.File)
+	if err != nil {
+		return nil
+	}
+	var c catalogFile
+	if json.Unmarshal(data, &c) != nil || c.Version != catalogVersion {
+		return nil
+	}
+	return &c
+}
+
+func (s *StoreSource) save(c *catalogFile) {
+	if s.File == "" {
+		return
+	}
+	data, err := json.Marshal(c)
+	if err != nil {
+		return
+	}
+	if os.MkdirAll(filepath.Dir(s.File), 0o755) != nil {
+		return
+	}
+	tmp := s.File + ".tmp"
+	if os.WriteFile(tmp, data, 0o644) == nil {
+		_ = os.Rename(tmp, s.File)
+	}
 }
