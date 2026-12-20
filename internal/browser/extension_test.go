@@ -271,19 +271,20 @@ func TestDiscoverUpdatesAnOutdatedExtension(t *testing.T) {
 	if strings.Contains(ep.WSURL, old.Info.Addr()) {
 		t.Errorf("endpoint %q is the old host's", ep.WSURL)
 	}
-	b, err := os.ReadFile(filepath.Join(f.sys.ExtensionDir(), "manifest.json"))
+	b, err := os.ReadFile(filepath.Join(f.sys.ExtensionDir(), "background.js"))
 	if err != nil || bridge.StampedBuild(b) != bridge.Build() {
-		t.Errorf("the extension folder was not rewritten: %s, %v", b, err)
+		t.Errorf("the extension folder was not rewritten: %v", err)
 	}
 }
 
 // TestSelfUpdateJudgesTheLoadedExtension reproduces a bug seen live:
 // Chrome ran extension 0.1.0 while its folder held newer files, and ext
 // status said connected with no update, because the extension read its
-// build from the folder at every connect (build.json). The build now comes
-// from the manifest the browser loaded, so after the folder is rewritten
-// under the running extension and it reconnects, ext status and discovery
-// still see it outdated and reload it.
+// build from the folder at every connect (build.json). Later Brave ran an
+// old service worker under a rewritten folder's manifest, across restarts.
+// The build now comes from the worker code that runs, so after the folder
+// is rewritten under the running extension and it reconnects, ext status
+// and discovery still see it outdated and reload it.
 func TestSelfUpdateJudgesTheLoadedExtension(t *testing.T) {
 	for _, route := range []string{"ext status", "discovery"} {
 		t.Run(route, func(t *testing.T) {
@@ -292,6 +293,7 @@ func TestSelfUpdateJudgesTheLoadedExtension(t *testing.T) {
 			dir := f.sys.ExtensionDir()
 			// An older winuse wrote the folder, unstamped, and Chrome loaded it.
 			writeFile(t, filepath.Join(dir, "manifest.json"), `{"manifest_version":3,"name":"winuse","version":"0.1.0"}`)
+			writeFile(t, filepath.Join(dir, "background.js"), "const HOST = \"com.hoangvu12.winuse\";\n")
 			old := f.connect("chrome", "ab12cd34", &bridgetest.Extension{Dir: dir})
 			// A newer winuse rewrites the folder; nothing reloads the extension.
 			if err := bridge.WriteExtension(dir); err != nil {
@@ -362,8 +364,8 @@ then run: winuse browser ext status chrome --wait 120 (exit 0 once it is connect
 			t.Errorf("%s not written", file)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "manifest.json")); bridge.StampedBuild(b) != bridge.Build() {
-		t.Errorf("manifest not stamped with build %s:\n%s", bridge.Build(), b)
+	if b, _ := os.ReadFile(filepath.Join(dir, "background.js")); bridge.StampedBuild(b) != bridge.Build() {
+		t.Errorf("background.js not stamped with build %s", bridge.Build())
 	}
 	var hm struct {
 		Name    string   `json:"name"`

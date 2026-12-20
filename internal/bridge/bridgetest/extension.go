@@ -110,15 +110,16 @@ type Command struct {
 type Extension struct {
 	Browser  string // the extension's hello; default chrome
 	Instance string // default ab12cd34
-	// Version and Build are what the manifest the browser loaded says
-	// (chrome.runtime.getManifest()), which the hello and Winuse.status
+	// Version is what the manifest the browser loaded says and Build what
+	// its background.js was stamped with, which the hello and Winuse.status
 	// report. Default bridge.Version() and bridge.Build(), or Dir's.
 	Version string
 	Build   string
 	// Dir, when set, is the unpacked folder the extension is loaded from:
-	// Start reads Version and Build from its manifest.json once, as the
-	// browser does on a load, so rewriting the folder later changes nothing
-	// until a reload. A manifest without a stamp gives Build "".
+	// Start reads Version from its manifest.json and Build from its
+	// background.js once, as the browser does on a load, so rewriting the
+	// folder later changes nothing until a reload. An unstamped
+	// background.js gives Build "".
 	Dir        string
 	BrowserPID int // the process the host records as its browser
 	BrowserExe string
@@ -380,8 +381,9 @@ func Start(t testing.TB, dir string, e *Extension) *Extension {
 	return e
 }
 
-// load is the browser loading the extension: Version and Build come from
-// the manifest in Dir, else they default to the embedded extension's.
+// load is the browser loading the extension: Version comes from the
+// manifest in Dir and Build from its background.js, else they default to
+// the embedded extension's.
 func (e *Extension) load(t testing.TB) {
 	t.Helper()
 	e.loaded = true
@@ -394,7 +396,11 @@ func (e *Extension) load(t testing.TB) {
 			Version string `json:"version"`
 		}
 		json.Unmarshal(b, &m)
-		e.Version, e.Build = m.Version, bridge.StampedBuild(b)
+		js, err := os.ReadFile(filepath.Join(e.Dir, "background.js"))
+		if err != nil {
+			t.Fatalf("bridgetest: loading the extension: %v", err)
+		}
+		e.Version, e.Build = m.Version, bridge.StampedBuild(js)
 		return
 	}
 	if e.Version == "" {

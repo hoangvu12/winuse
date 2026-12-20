@@ -41,6 +41,12 @@
 // the icon is clicked again.
 
 const HOST = "com.hoangvu12.winuse";
+// winuse writes its build hash here (internal/bridge WriteExtension).
+// The browser can keep running a stored copy of an older service worker
+// under a newer manifest, even across restarts, so the build is read from
+// the code that runs and not from the manifest. An unstamped file reports
+// "", which winuse reloads.
+const BUILD = "";
 const IDLE_DETACH_MS = 5 * 60 * 1000;
 const QUICK_RECONNECT_AFTER_MS = 5000;
 const GROUP_TITLE = "winuse";
@@ -226,7 +232,7 @@ async function connect() {
     if (Date.now() - since > QUICK_RECONNECT_AFTER_MS) setTimeout(connect, 1000);
   });
   port.postMessage({
-    hello: { browser: browserName(), instance, version: chrome.runtime.getManifest().version, build: loadedBuild() },
+    hello: { browser: browserName(), instance, version: chrome.runtime.getManifest().version, build: BUILD },
   });
   lastError = "";
   pingSent = pongGot = 0;
@@ -260,19 +266,6 @@ function hostGone(why) {
   partial.clear();
   detachAll();
   updateBadge();
-}
-
-// loadedBuild is the build winuse stamped into the manifest the browser
-// loaded ("version_name": "<version> build <hash>"; internal/bridge
-// WriteExtension). The browser reads the manifest only when it loads or
-// reloads the extension, so this names the code that is running even after
-// a newer winuse rewrote the folder (a restarted worker may even run a
-// newer background.js under the old manifest). No stamp gives "", which
-// winuse treats as outdated and reloads.
-function loadedBuild() {
-  const name = chrome.runtime.getManifest().version_name || "";
-  const i = name.indexOf(" build ");
-  return i < 0 ? "" : name.slice(i + " build ".length);
 }
 
 function browserName() {
@@ -351,7 +344,7 @@ async function handle(c, m) {
   // Status and reload work while turned off: the off switch survives a
   // reload, and winuse must be able to tell the user why nothing works.
   if (m.method === "Winuse.status") {
-    return { browser: browserName(), version: chrome.runtime.getManifest().version, build: loadedBuild(), instance, paused };
+    return { browser: browserName(), version: chrome.runtime.getManifest().version, build: BUILD, instance, paused };
   }
   if (m.method === "Winuse.reload") {
     // A new winuse rewrote this folder: reload from it.

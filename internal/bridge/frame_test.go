@@ -262,11 +262,10 @@ func TestExtensionIdentity(t *testing.T) {
 		"active: false",
 		"chrome.runtime.reload()",
 		"{ targetId: parent, sessionId: m.sessionId }",
-		// The build comes from the loaded manifest, split as StampedBuild does.
-		"chrome.runtime.getManifest().version_name",
-		`name.indexOf("` + buildMark + `")`,
-		"build: loadedBuild() }",
-		"build: loadedBuild(), instance, paused }",
+		// The build is the one stamped into the running code (WriteExtension).
+		"\n" + buildPrefix + buildSuffix + "\n",
+		"build: BUILD }",
+		"build: BUILD, instance, paused }",
 		// Background tabs (ADR 0017): the hold and the user's tab guard,
 		// mirrored by bridgetest's HoldTab and OpenFromTab.
 		`case "` + MethodHoldTab + `":` + "\n      return holdTab(p);",
@@ -322,32 +321,20 @@ func TestWriteExtensionAndHostManifest(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "build.json")); !os.IsNotExist(err) {
 		t.Errorf("the old build.json was kept: %v", err)
 	}
+	js, _ := os.ReadFile(filepath.Join(dir, "background.js"))
+	if got := StampedBuild(js); got != Build() || len(Build()) != 12 {
+		t.Errorf("stamped build %q, want %q", got, Build())
+	}
+	ejs, _ := extensionFiles.ReadFile("extension/background.js")
+	if !bytes.Equal(bytes.Replace(js, []byte(Build()), nil, 1), ejs) {
+		t.Error("the written background.js differs from the embedded one beyond the stamp")
+	}
 	b, _ := os.ReadFile(filepath.Join(dir, "manifest.json"))
-	if got := StampedBuild(b); got != Build() || len(Build()) != 12 {
-		t.Errorf("stamped build %q, want %q in\n%s", got, Build(), b)
+	if eb, _ := extensionFiles.ReadFile("extension/manifest.json"); !bytes.Equal(b, eb) {
+		t.Errorf("the written manifest differs from the embedded one:\n%s", b)
 	}
-	// The written manifest is the embedded one plus the stamp: the key, and
-	// so the extension id, is unchanged.
-	var written, embedded map[string]any
-	if err := json.Unmarshal(b, &written); err != nil {
-		t.Fatal(err)
-	}
-	eb, _ := extensionFiles.ReadFile("extension/manifest.json")
-	json.Unmarshal(eb, &embedded)
-	if written["version_name"] != Version()+" build "+Build() {
-		t.Errorf("version_name = %v", written["version_name"])
-	}
-	delete(written, "version_name")
-	wb, _ := json.Marshal(written)
-	if eb, _ := json.Marshal(embedded); string(wb) != string(eb) || embedded["key"] == nil {
-		t.Errorf("the written manifest differs from the embedded one beyond the stamp:\n%s", b)
-	}
-	if bytes.Contains(b, []byte("\r")) || !bytes.HasSuffix(b, []byte("}\n")) {
-		t.Errorf("manifest line endings: %q", b)
-	}
-	// Today's 0.1.x installs have no stamp, and any other manifest neither.
-	if StampedBuild(eb) != "" || StampedBuild([]byte(`{"version_name":"0.1.0"}`)) != "" || StampedBuild([]byte("not json")) != "" {
-		t.Error("an unstamped manifest gave a build")
+	if StampedBuild(ejs) != "" || StampedBuild([]byte("not js")) != "" {
+		t.Error("an unstamped background.js gave a build")
 	}
 	var hm struct {
 		Name    string   `json:"name"`

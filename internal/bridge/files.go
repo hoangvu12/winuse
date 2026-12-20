@@ -30,7 +30,7 @@ type Info struct {
 	Browser  string `json:"browser"` // the extension's own guess, from the user agent brands
 	Instance string `json:"instance"`
 	Version  string `json:"version"`
-	Build    string `json:"build"` // the build stamped in the manifest the browser loaded; "" before the stamp
+	Build    string `json:"build"` // the build stamped in the worker code that runs; "" before the stamp
 
 	// Gone is when the extension went away (Unix seconds), 0 while the host
 	// runs. A gone file names no host; it tells winuse that the extension
