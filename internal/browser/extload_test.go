@@ -45,6 +45,7 @@ type fakeBrowser struct {
 	keys              map[uint64][]string
 	picked            string
 	asked             []string
+	loaded            *bridgetest.Extension
 	visited           []string
 	closed            []uint64
 	nextID            uint64
@@ -188,7 +189,7 @@ func (fb *fakeBrowser) Click(_ context.Context, window uint64, index int) error 
 		picked := fb.picked
 		fb.mu.Unlock()
 		if picked == fb.f.sys.ExtensionDir() {
-			fb.f.connect(fb.name, "ab12cd34", nil)
+			fb.loaded = fb.f.connect(fb.name, "ab12cd34", nil)
 		}
 	default:
 		return errors.New("not clickable")
@@ -351,8 +352,13 @@ func TestExtLoadAsksTheUserOnceBeforeLoading(t *testing.T) {
 	if len(fb.asked) != 2 || len(fb.visited) != 1 {
 		t.Fatalf("after a yes: asked %d times, visited %q", len(fb.asked), fb.visited)
 	}
-	if !NewManager(f.sys).sys.loadConsent()["chrome"] {
-		t.Error("the yes was not remembered")
+
+	fb.loaded.Close()
+	if _, err := NewManager(f.sys).ExtLoad(context.Background(), "chrome", fb); err != nil {
+		t.Fatal(err)
+	}
+	if len(fb.asked) != 2 || len(fb.visited) != 2 {
+		t.Errorf("a load after the user's yes: asked %d times, visited %q; want no new question and a second load", len(fb.asked), fb.visited)
 	}
 }
 
