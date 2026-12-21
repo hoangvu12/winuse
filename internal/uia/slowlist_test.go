@@ -184,20 +184,44 @@ func TestWalkSlowListUnderTheCapIsWhole(t *testing.T) {
 	}
 }
 
-// TestWalkSlowListWhoseFirstStepTimesOutStops: when not even one child
-// answers, the provider is not answering at all: the walk stops with the
-// time note, as a timed-out chunk always did.
-func TestWalkSlowListWhoseFirstStepTimesOutStops(t *testing.T) {
+func busyFirstSteps(src *stepSource, n int) {
+	src.stepErr = func(*fakeNode, int) error {
+		if src.steps > n {
+			return nil
+		}
+		src.elapsed += 2 * time.Second
+		return ErrChunkTimedOut
+	}
+}
+
+func TestWalkSlowListWaitsForABusyFirstStep(t *testing.T) {
+	root, list := listWindow(4)
+	src := newStepSource(root)
+	slowChunk(src.fakeSource, list)
+	busyFirstSteps(src, 2)
+	res, _ := Walk[*fakeNode](src, WalkConfig{Budget: 8 * time.Second, Now: src.now})
+	if got, want := walkNames(res), "W|Items|"+itemNames(1, 4)+"|After the list"; got != want {
+		t.Errorf("elements = %q, want %q", got, want)
+	}
+	if len(res.Notes) != 0 {
+		t.Errorf("Notes = %q", res.Notes)
+	}
+}
+
+func TestWalkSlowListWhoseFirstStepNeverAnswersStopsAtTheBudget(t *testing.T) {
 	root, list := listWindow(12)
 	src := newStepSource(root)
 	slowChunk(src.fakeSource, list)
-	src.stepErr = func(*fakeNode, int) error { return ErrChunkTimedOut }
-	res, _ := Walk[*fakeNode](src, fullConfig())
+	busyFirstSteps(src, 1000)
+	res, _ := Walk[*fakeNode](src, WalkConfig{Budget: 8 * time.Second, Now: src.now})
 	if got := walkNames(res); got != "W|Items" {
 		t.Errorf("elements = %q, want the walk stopped at the list", got)
 	}
-	if len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "time limit") || len(res.Slow) != 0 {
+	if len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "exceeded the 8s time limit") || len(res.Slow) != 0 {
 		t.Errorf("Notes = %q, Slow = %+v", res.Notes, res.Slow)
+	}
+	if src.elapsed < 8*time.Second {
+		t.Errorf("stopped after %s, before the 8s budget", src.elapsed)
 	}
 }
 

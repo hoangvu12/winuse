@@ -94,3 +94,18 @@ huge list --skeleton        -        -        5598 ms  5885 ms  -               
 - **The App's other Window reads 14 times faster on B** (fixture main Window 905 to 65 ms p50; one A call failed with the same timeout). On A the abandoned 20,000-item request keeps the fixture's UI thread busy, so its next read waits; B abandons nothing.
 - **Cost:** B's huge-list read is 3.4 s slower than A's cut-short one: 2 s of chunk timeout plus about 3.5 ms per stepped item. A lower cap for a stepped list (for example 200 items) would bring it near 2.7 s; agents read a long list through `find` or `--root` anyway. Not changed: a decision for the issue's owner.
 - Ordinary reads did not move: list-windows, the fixture's `--skeleton` and `find` are within noise.
+
+### First-step stop removed, 2026-12-21
+
+The e2e lane failed `TestHugeListDoesNotEndTheRead` on a slower runner: the read ended at 4.2 s with "the tree read exceeded the 8s time limit" and never reached the button. The timed-out chunk is not abandoned on the App's side: the fixture's UI thread stays at full CPU building it (200,000 items: still busy 20 s later, WM_NULL unanswered), so the first step waits behind it, and the first-step stop above took that for a hung App. A hung App fails the root read before the walk starts, so the stop guarded a rare case and cut the common one.
+
+The walk now asks for the first child again while its budget lasts. On this PC, one read per size (`get-window-state <huge list> --max-chars 0`):
+
+| Items | Before | After |
+|---|---|---|
+| 20,000 | 3.9 s, button reached | 4.0 s, button reached |
+| 40,000 | 4.5 s, "exceeded the 8s time limit", no button | 6.4 s, button reached |
+| 60,000 | 4.5 s, "exceeded the 8s time limit", no button | 8.2 s, out of time for real |
+| 200,000 | 4.4 s, "exceeded the 8s time limit", no button | 8.2 s, out of time for real |
+
+A provider that never answers now spends the 8 s budget instead of about 4 s. Tests: `TestWalkSlowListWaitsForABusyFirstStep` and `TestWalkSlowListWhoseFirstStepNeverAnswersStopsAtTheBudget` replace `TestWalkSlowListWhoseFirstStepTimesOutStops`.
