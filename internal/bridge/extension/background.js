@@ -517,7 +517,7 @@ async function done(agent, p) {
     } else if (rec.created && !closesItsWindow(w)) {
       openIn.set(w, openIn.get(w) - 1);
       out.closed.push(id);
-      await chrome.tabs.remove(rec.tabId).catch(() => {});
+      await closeAgentTab(rec.tabId).catch(() => {});
       continue;
     } else {
       out.released.push(id);
@@ -624,7 +624,7 @@ async function browserCall(c, m, agent) {
       const rec = owners.get(p.targetId);
       if (rec && rec.agent !== agent) throw ownedError(rec);
       const tab = await tabFor(p.targetId);
-      await chrome.tabs.remove(tab.id);
+      await closeAgentTab(tab.id);
       return { success: true };
     }
   }
@@ -846,7 +846,16 @@ function keepUsersTab(windowId, tabId) {
   const s = selected.get(windowId) || [];
   const back = s[1] === tabId ? s[0] : s[1];
   if (back === undefined || back === tabId) return;
-  chrome.tabs.update(back, { active: true }).catch(() => {});
+  return chrome.tabs.update(back, { active: true }).catch(() => {});
+}
+
+// closeAgentTab closes a tab winuse was asked to close. When it is the
+// selected one, the tab the user had selected before it is selected first,
+// so the browser does not pick a neighbour in its place.
+async function closeAgentTab(tabId) {
+  const tab = await chrome.tabs.get(tabId);
+  if (tab.active) await keepUsersTab(tab.windowId, tabId);
+  await chrome.tabs.remove(tabId);
 }
 
 // The colours chrome.tabGroups accepts.
