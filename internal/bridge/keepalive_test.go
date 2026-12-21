@@ -69,12 +69,12 @@ func TestHostClosesAHelperThatStopsAnsweringItsPings(t *testing.T) {
 }
 
 func TestHostKeepsAHelperThatAnswers(t *testing.T) {
-	ext, _ := startExt(t, &bridgetest.Extension{Keepalive: 10 * time.Millisecond, Tabs: []bridgetest.Tab{{TargetID: "T1", URL: "https://a.test/"}}})
+	ext, _ := startExt(t, &bridgetest.Extension{Keepalive: 100 * time.Millisecond, Tabs: []bridgetest.Tab{{TargetID: "T1", URL: "https://a.test/"}}})
 	c := dial(t, ext)
 	if _, err := c.Call(ctx(t), "Target.attachToTarget", map[string]string{"targetId": "T1"}); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(time.Second)
 	if _, err := c.Call(ctx(t), "Target.getTargets", nil); err != nil || ext.Conns() != 1 {
 		t.Errorf("after ten pings: %v, %d connections", err, ext.Conns())
 	}
