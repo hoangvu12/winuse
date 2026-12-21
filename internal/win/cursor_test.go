@@ -323,8 +323,95 @@ func TestAClickSendsARingOut(t *testing.T) {
 	}
 	r := shownAt(at)
 	r.startClick(t0, at, 1, true)
-	if f := r.advance(t0.Add(50 * time.Millisecond)); f.Ring || f.Size != 1 || f.Round != 0 {
-		t.Errorf("with animations off a click neither rings nor lands: %+v", f)
+	first := r.advance(t0.Add(8 * time.Millisecond))
+	later := r.advance(t0.Add(cursorRingStillSpan - 8*time.Millisecond))
+	if !first.Ring || first.RingRadius != later.RingRadius || first.RingOp != later.RingOp || first.Burst || first.Press != 0 || first.Size != 1 || first.Round != 0 {
+		t.Errorf("with animations off a click shows a still ring around the arrow and nothing moves: %+v then %+v", first, later)
+	}
+	if f := r.advance(t0.Add(cursorRingStillSpan)); f.Ring {
+		t.Errorf("with animations off the still ring is gone after %v: %+v", cursorRingStillSpan, f)
+	}
+}
+
+func TestAClickPressesTheDotAndFlicksABurstOut(t *testing.T) {
+	at := Rect{Left: 400, Top: 300, Right: 440, Bottom: 320}
+	const scale = 1.5
+	m := shownAt(at)
+	m.scale = scale
+	m.startClick(t0, at, scale, false)
+	deepest, prevIn := 0.0, 0.0
+	for el := time.Millisecond; el < cursorRingSpan; el += cursorFrameInterval {
+		f := m.advance(t0.Add(el))
+		deepest = math.Max(deepest, f.Press)
+		if f.Press > 0.05 && f.Round != 1 {
+			t.Fatalf("%v in: the press shows on the dot, not the arrow: %+v", el, f)
+		}
+		if f.Burst != (el < cursorBurstSpan) {
+			t.Fatalf("%v in: the burst lasts %v: %+v", el, cursorBurstSpan, f)
+		}
+		if f.Burst {
+			if f.BurstIn <= prevIn || f.BurstOut <= f.BurstIn || f.BurstOut > cursorRingTo*scale || f.BurstIn < cursorDotRadius*scale {
+				t.Fatalf("%v in: the strokes fly outward from off the dot and never past where the ring ends: %+v", el, f)
+			}
+			prevIn = f.BurstIn
+		}
+	}
+	if deepest < 0.95 {
+		t.Errorf("the dot is pressed to %v of the depth, want all of it", deepest)
+	}
+	if f := m.advance(t0.Add(cursorPressDown + cursorPressUp)); f.Press != 0 || f.Round != 1 {
+		t.Errorf("the dot is back at its size before the arrow regrows: %+v", f)
+	}
+	side := 2 * int(math.Ceil(cursorDotRadius*scale+6))
+	ink := func(press float64) (n int) {
+		s := newSurface(int32(side), int32(side))
+		s.drawCursorShape(newCursorShape(scale, 1, 1, press), fpoint{X: float64(side) / 2, Y: float64(side) / 2}, scale, 1, agentFill, s.bounds())
+		for _, p := range s.pix {
+			if p>>24 == 0xFF && colourDist(p, agentFill) < 40 {
+				n++
+			}
+		}
+		return n
+	}
+	if rest, pressed := ink(0), ink(1); float64(pressed) > 0.75*float64(rest) || pressed == 0 {
+		t.Errorf("the pressed dot covers %d px of the Agent's colour, the dot at rest %d: want it clearly smaller", pressed, rest)
+	}
+}
+
+func TestEachPressOfADoubleClickGetsItsOwnRingAndBurst(t *testing.T) {
+	at := Rect{Left: 400, Top: 300, Right: 440, Bottom: 320}
+	m := shownAt(at)
+	m.startClick(t0, at, 1, false)
+	m.startClick(t0.Add(time.Millisecond), at, 1, false)
+	starts := 0
+	prev := math.Inf(1)
+	var last time.Duration
+	for el := 2 * time.Millisecond; el < 2*cursorPressGap+cursorRingSpan+50*time.Millisecond; el += cursorFrameInterval {
+		f := m.advance(t0.Add(el))
+		if f.Ring && f.RingRadius < prev {
+			starts++
+		}
+		if f.Ring {
+			prev, last = f.RingRadius, el
+		}
+		if f.Ring && !f.Burst && f.RingRadius < cursorRingFrom+2 {
+			t.Fatalf("%v in: a ring starts without its burst: %+v", el, f)
+		}
+	}
+	if starts != 2 {
+		t.Errorf("two clicks started %d rings, want one each, the second after the first", starts)
+	}
+	if want := cursorPressGap + cursorRingSpan; last < want-2*cursorFrameInterval || last > want {
+		t.Errorf("the second ring ends %v in, want a full ring after the second press at %v", last, cursorPressGap)
+	}
+}
+
+func TestTheTagDipsTowardTheTipWithThePress(t *testing.T) {
+	pill := Rect{Left: 13, Top: 16, Right: 73, Bottom: 38}
+	held := tagPoseFor(cursorFrame{Size: cursorLandFrom, Round: 1}, pill, 1)
+	pressed := tagPoseFor(cursorFrame{Size: cursorLandFrom, Round: 1, Press: 1}, pill, 1)
+	if pressed.Grow >= held.Grow || pressed.Grow < held.Grow-0.2 || pressed.Stretch != 1 || pressed.Thin != 1 {
+		t.Errorf("at the bottom of the press the tag is a little smaller than while the dot holds: %+v against %+v", pressed, held)
 	}
 }
 
@@ -782,7 +869,7 @@ func TestArrowPixels(t *testing.T) {
 		c := float64(r)
 		draw := func(size, round float64) *surface {
 			s := &surface{w: n, h: n, pix: make([]uint32, n*n)}
-			s.drawCursorShape(newCursorShape(scale, size, round), fpoint{X: c, Y: c}, scale, 1, agentFill, Rect{Right: int32(n), Bottom: int32(n)})
+			s.drawCursorShape(newCursorShape(scale, size, round, 0), fpoint{X: c, Y: c}, scale, 1, agentFill, Rect{Right: int32(n), Bottom: int32(n)})
 			return s
 		}
 		s := draw(1, 0)
@@ -844,7 +931,7 @@ func TestArrowPixels(t *testing.T) {
 		if weight(draw(0.93, 0)) >= weight(s) {
 			t.Errorf("scale %v: sized to 93 %% the arrow shrinks toward its tip", scale)
 		}
-		dot := newCursorShape(scale, 1, 1)
+		dot := newCursorShape(scale, 1, 1, 0)
 		d := draw(1, 1)
 		at := func(p fpoint) uint32 { return d.pix[int(c+p.Y)*n+int(c+p.X)] }
 		if p := at(fpoint{X: 0.5, Y: 0.5}); p>>24 != 0xFF || colourDist(p, agentFill) > 3 {
@@ -868,7 +955,7 @@ func TestArrowPixels(t *testing.T) {
 func TestDrawRingAndNeedle(t *testing.T) {
 	const w, h = 120, 120
 	s := &surface{w: w, h: h, pix: make([]uint32, w*h)}
-	s.drawRing(fpoint{X: 60, Y: 60}, 30.5, 1.5, 0.8, cursorAccent)
+	s.drawRing(fpoint{X: 60, Y: 60}, 30.5, 1.5, 0.8, 0.8, cursorAccent)
 	if p := s.pix[60*w+90]; p>>24 < 178 || colourDist(p, cursorAccent) > 3 {
 		t.Errorf("on the ring = %#08x, want the colour at about 0.8", p)
 	}

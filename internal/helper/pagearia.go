@@ -193,7 +193,7 @@ func (p ariaPick) click(ctx context.Context, in *page.Input, list page.ARIAList,
 		return err
 	}
 	if shown {
-		p.s.cursorClick(ctx, p.w, rect)
+		p.s.cursorClick(ctx, p.w, rect, 1)
 	}
 	if !p.o.WaitARIAChosen(ctx, oo, p.ch.Editable, p.before, opt, opt.Name) {
 		return &page.VerifyError{Msg: fmt.Sprintf("the option %q was clicked, but element %d does not show it chosen afterwards (the page may take its choice another way, such as by keys)", opt.Name, p.index)}

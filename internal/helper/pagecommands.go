@@ -376,7 +376,7 @@ func (s Services) runPageWindow(ctx context.Context, ref string, run pageWindowR
 		if shown && !rippled {
 			rippled = true
 			cursorTrace(ctx, "delivered")
-			s.cursorClick(ctx, pw.w, rect)
+			s.cursorClick(ctx, pw.w, rect, 1)
 		}
 	}
 	if run.acts {

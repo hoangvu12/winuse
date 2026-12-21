@@ -249,7 +249,7 @@ var tagAtRest = tagPose{Grow: 1, Stretch: 1, Thin: 1}
 
 func tagPoseFor(f cursorFrame, pill Rect, scale float64) tagPose {
 	p := tagAtRest
-	p.Grow = 1 - cursorTagSquash*(1-f.Size)
+	p.Grow = 1 - cursorTagSquash*(1-f.Size) - cursorTagDip*f.Press
 	rest := cursorNeedleRest * scale
 	along := math.Abs(f.Heading.X)*float64(pill.Width()) + math.Abs(f.Heading.Y)*float64(pill.Height())
 	if f.Needle <= 0 || along <= 0 {
@@ -353,8 +353,12 @@ func effectsRect(f cursorFrame, scale float64) Rect {
 			Right: int32(math.Ceil(p.X + g)), Bottom: int32(math.Ceil(p.Y + g)),
 		}
 	}
+	stroke := (cursorRingWidth+cursorRingRim)*scale + 2
 	if f.Ring {
-		add(around(f.RingAt, f.RingRadius+cursorRingWidth*scale+2))
+		add(around(f.RingAt, f.RingRadius+stroke))
+	}
+	if f.Burst {
+		add(around(f.RingAt, f.BurstOut+stroke))
 	}
 	if f.Needle > 0 {
 		g := arrowOutset(scale) + 1

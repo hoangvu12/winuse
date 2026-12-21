@@ -504,7 +504,7 @@ func (w *cursorWin) readySprites(scale float64) {
 }
 
 type spriteKey struct {
-	size, round int
+	size, round, press int
 }
 
 type arrowImage struct {
@@ -514,7 +514,7 @@ type arrowImage struct {
 }
 
 func arrowImageFor(f cursorFrame, look cursorLook) arrowImage {
-	return arrowImage{sprite: spriteFor(f.Size, f.Round), flying: f.Needle > 0, tag: tagPoseFor(f, look.Pill, look.Scale)}
+	return arrowImage{sprite: spriteFor(f.Size, f.Round, f.Press), flying: f.Needle > 0, tag: tagPoseFor(f, look.Pill, look.Scale)}
 }
 
 const cursorSpriteCap = 256
@@ -529,16 +529,17 @@ func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	n := int(2*w.spriteR) + 1
 	s := surface{w: n, h: n, pix: make([]uint32, n*n)}
 	c := float64(w.spriteR)
-	sh := newCursorShape(w.spriteScale, 1+float64(k.size)*cursorSizeStep, float64(k.round)*cursorDotStep)
+	sh := newCursorShape(w.spriteScale, 1+float64(k.size)*cursorSizeStep, float64(k.round)*cursorDotStep, float64(k.press)*cursorPressStep)
 	s.drawCursorShape(sh, fpoint{X: c, Y: c}, w.spriteScale, 1, w.accent, Rect{Right: int32(n), Bottom: int32(n)})
 	w.sprites[k] = s.pix
 	return s.pix
 }
 
-func spriteFor(size, round float64) spriteKey {
+func spriteFor(size, round, press float64) spriteKey {
 	return spriteKey{
 		size:  int(math.Round((size - 1) / cursorSizeStep)),
 		round: int(math.Round(clamp01(round) / cursorDotStep)),
+		press: int(math.Round(press / cursorPressStep)),
 	}
 }
 
@@ -621,14 +622,7 @@ func (w *cursorWin) showEffects(f cursorFrame, scale float64) {
 	}
 	s := &w.effects.pix
 	s.clear()
-	off := fpoint{X: float64(-r.Left), Y: float64(-r.Top)}
-	all := Rect{Right: r.Width(), Bottom: r.Height()}
-	if f.Ring {
-		s.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
-	}
-	if f.Needle > 0 {
-		s.drawFlight(f, f.Tip.add(off), scale, w.accent, all)
-	}
+	s.drawEffects(f, fpoint{X: float64(-r.Left), Y: float64(-r.Top)}, scale, w.accent)
 	w.effects.touch()
 	w.effects.present(r.Left, r.Top, 1)
 }

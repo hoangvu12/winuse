@@ -219,6 +219,25 @@ func landing(elapsed time.Duration) (size, round float64, done bool) {
 	return cursorLandFrom + (1-cursorLandFrom)*g, 1 - smoothstep(float64(el)/float64(cursorRegrowUnround)), false
 }
 
+func pressAt(elapsed time.Duration) float64 {
+	switch {
+	case elapsed < cursorPressDown:
+		return smoothstep(float64(elapsed) / float64(cursorPressDown))
+	case elapsed < cursorPressDown+cursorPressUp:
+		return 1 - spring(float64(elapsed-cursorPressDown)/float64(cursorPressUp), cursorRegrowDamping, cursorRegrowFreq)
+	}
+	return 0
+}
+
+func burstAt(elapsed time.Duration) (in, out, opacity float64, flying bool) {
+	if elapsed >= cursorBurstSpan {
+		return 0, 0, 0, false
+	}
+	t := float64(elapsed) / float64(cursorBurstSpan)
+	in = cursorBurstFrom + (cursorBurstTo-cursorBurstFrom)*(1-(1-t)*(1-t)*(1-t))
+	return in, in + cursorBurstLength*(1-cursorBurstShrink*t), 1 - t*t, true
+}
+
 func ringAt(elapsed time.Duration) (radius, opacity float64) {
 	t := clamp01(float64(elapsed) / float64(cursorRingSpan))
 	grow := 1 - (1-t)*(1-t)*(1-t)
@@ -250,10 +269,16 @@ type cursorFrame struct {
 	NeedleWidth float64
 	Heading     fpoint
 
+	Press float64
+
 	Ring       bool
 	RingAt     fpoint
 	RingRadius float64
 	RingOp     float64
+
+	Burst             bool
+	BurstIn, BurstOut float64
+	BurstOp           float64
 
 	Caret    bool
 	CaretBar Rect
@@ -278,6 +303,7 @@ type cursorModel struct {
 	ring      bool
 	ringAt    fpoint
 	ringStart time.Time
+	queued    int
 
 	caret      bool
 	caretBar   Rect
@@ -340,16 +366,26 @@ func (m *cursorModel) startClick(now time.Time, target Rect, scale float64, redu
 		m.appear = now
 	}
 	m.reduced = reduced
-	if !reduced {
-		m.land, m.landStart = true, now
-		m.ring, m.ringAt, m.ringStart = true, m.tipAt(now), now
+	switch {
+	case reduced || !m.ring || now.Sub(m.ringStart) >= cursorPressGap:
+		m.queued = 0
+		m.press(now)
+	case m.queued < cursorPressQueue:
+		m.queued++
 	}
 	m.lastActive = now
 }
 
+func (m *cursorModel) press(at time.Time) {
+	m.ring, m.ringAt, m.ringStart = true, m.tipAt(at), at
+	if !m.reduced {
+		m.land, m.landStart = true, at
+	}
+}
+
 func (m *cursorModel) hide() {
 	m.shown, m.fading, m.travel, m.arrived, m.land, m.caret = false, false, false, true, false, false
-	m.ring = false
+	m.ring, m.queued = false, 0
 }
 
 func (m *cursorModel) shift(d fpoint) {
@@ -367,6 +403,10 @@ func (m *cursorModel) tipAt(now time.Time) fpoint {
 
 func (m *cursorModel) advance(now time.Time) cursorFrame {
 	f := cursorFrame{Size: 1}
+	if next := m.ringStart.Add(cursorPressGap); m.ring && m.queued > 0 && !now.Before(next) {
+		m.queued--
+		m.press(next)
+	}
 	el := now.Sub(m.start)
 	if m.travel {
 		t := m.path.progress(el)
@@ -392,11 +432,17 @@ func (m *cursorModel) advance(now time.Time) cursorFrame {
 	}
 	if m.ring {
 		rel := now.Sub(m.ringStart)
-		if rel >= cursorRingSpan {
+		switch {
+		case m.reduced && rel < cursorRingStillSpan:
+			f.Ring, f.RingAt, f.RingRadius, f.RingOp = true, m.ringAt, cursorRingStillRadius*m.scale, cursorRingOpacity
+		case m.reduced || rel >= cursorRingSpan:
 			m.ring = false
-		} else {
+		default:
 			r, op := ringAt(rel)
 			f.Ring, f.RingAt, f.RingRadius, f.RingOp = true, m.ringAt, r*m.scale, op
+			f.Press = pressAt(rel)
+			in, out, bop, flying := burstAt(rel)
+			f.Burst, f.BurstIn, f.BurstOut, f.BurstOp = flying, in*m.scale, out*m.scale, bop
 		}
 	}
 	if m.caret {

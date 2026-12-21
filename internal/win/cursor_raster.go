@@ -240,11 +240,11 @@ type cursorShape struct {
 	round float64
 }
 
-func newCursorShape(scale, size, round float64) cursorShape {
+func newCursorShape(scale, size, round, press float64) cursorShape {
 	if size <= 0 || math.IsNaN(size) {
 		size = 1
 	}
-	return cursorShape{pts: arrowPoints(scale * size), r: cursorDotRadius * scale, round: clamp01(round)}
+	return cursorShape{pts: arrowPoints(scale * size), r: cursorDotRadius * scale * (1 - cursorPressDepth*press), round: clamp01(round)}
 }
 
 func (c cursorShape) sd(x, y float64) float64 {
@@ -304,7 +304,7 @@ func (s *surface) drawCursorShape(sh cursorShape, tip fpoint, scale, op float64,
 }
 
 func (s *surface) drawFlight(f cursorFrame, tip fpoint, scale float64, fill color.RGBA, box Rect) {
-	sh := newCursorShape(scale, f.Size, f.Round)
+	sh := newCursorShape(scale, f.Size, f.Round, f.Press)
 	head, tail := f.NeedleWidth/2, cursorNeedleTail*scale
 	s.paintInk(box, scale, f.Opacity, fill, func(x, y float64) float64 {
 		x, y = x-tip.X, y-tip.Y
@@ -312,8 +312,22 @@ func (s *surface) drawFlight(f cursorFrame, tip fpoint, scale float64, fill colo
 	})
 }
 
-func (s *surface) drawRing(at fpoint, radius, width, op float64, c color.RGBA) {
-	g := radius + width + 1
+func (s *surface) drawEffects(f cursorFrame, off fpoint, scale float64, accent color.RGBA) {
+	c := mixColor(accent, cursorRimColor, cursorRingLift)
+	rim := cursorRingRim * scale
+	if f.Ring {
+		s.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*scale, rim, f.RingOp, c)
+	}
+	if f.Burst {
+		s.drawBurst(f.RingAt.add(off), f.BurstIn, f.BurstOut, cursorBurstWidth*scale, rim, f.BurstOp, c)
+	}
+	if f.Needle > 0 {
+		s.drawFlight(f, f.Tip.add(off), scale, accent, s.bounds())
+	}
+}
+
+func (s *surface) strokeLine(at fpoint, reach, rim, op float64, c color.RGBA, dist func(x, y float64) float64) {
+	g := reach + rim + 1
 	box := Rect{
 		Left: int32(math.Floor(at.X - g)), Top: int32(math.Floor(at.Y - g)),
 		Right: int32(math.Ceil(at.X + g)), Bottom: int32(math.Ceil(at.Y + g)),
@@ -321,13 +335,38 @@ func (s *surface) drawRing(at fpoint, radius, width, op float64, c color.RGBA) {
 	x0, y0, x1, y1 := s.clipBox(box)
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
-			d := math.Abs(math.Hypot(float64(x)+0.5-at.X, float64(y)+0.5-at.Y)-radius) - width/2
-			if cov := clamp01(0.5 - d); cov > 0 {
-				i := y*s.w + x
-				s.pix[i] = over(s.pix[i], premultiply(c, op*cov))
+			d := dist(float64(x)+0.5-at.X, float64(y)+0.5-at.Y)
+			under := clamp01(0.5 - (d - rim))
+			if under <= 0 {
+				continue
 			}
+			line := clamp01(0.5 - d)
+			p := over(premultiply(cursorRimColor, op*cursorRingRimOpacity*(under-line)), premultiply(c, op*line))
+			i := y*s.w + x
+			s.pix[i] = over(s.pix[i], p)
 		}
 	}
+}
+
+func (s *surface) drawRing(at fpoint, radius, width, rim, op float64, c color.RGBA) {
+	s.strokeLine(at, radius+width, rim, op, c, func(x, y float64) float64 {
+		return math.Abs(math.Hypot(x, y)-radius) - width/2
+	})
+}
+
+func (s *surface) drawBurst(at fpoint, in, out, width, rim, op float64, c color.RGBA) {
+	var dirs [cursorBurstStrokes]fpoint
+	for i := range dirs {
+		a := (cursorBurstTurn + 360*float64(i)/cursorBurstStrokes) * math.Pi / 180
+		dirs[i] = fpoint{X: math.Cos(a), Y: math.Sin(a)}
+	}
+	s.strokeLine(at, out+width, rim, op, c, func(x, y float64) float64 {
+		d := math.Inf(1)
+		for _, dir := range dirs {
+			d = math.Min(d, segmentDist(dir.scaled(in), dir.scaled(out), x, y))
+		}
+		return d - width/2
+	})
 }
 
 // drawPill draws the name tag into r as Mural draws a collaborator's tag

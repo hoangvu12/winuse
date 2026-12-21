@@ -86,7 +86,18 @@ stretches into a needle in flight and lands as a dot.
    50 ms); at speed a needle along the hop up to about 100 px; a dot on
    landing held 160 ms, then the arrow springing back out of the tip about
    12 % past its size; a thin ring in the agent's colour on a click; a
-   drag is the dot the whole way. With Windows' animation effects off a
+   drag is the dot the whole way. *Amended (badge lane, the user could
+   not feel the click):* winuse clicks without real input, so the App
+   never draws its pressed state and the cursor has to say it. On a click
+   the dot is pressed to 80 % of its size in 32 ms and springs back in
+   96 ms; the ring is 2 px wide with a white rim, starts at 90 % opacity
+   and grows from 6 to 26 px over 350 ms; six short strokes flick outward
+   ahead of it and are gone in 200 ms; a tag that shows dips toward the
+   tip with the press. Each click of a double or triple click plays this
+   in turn, 140 ms apart, a new press replacing the last one's ring. With
+   animation effects off a click shows a still ring for 150 ms and
+   nothing else. The values are the `cursorPress*`, `cursorRing*`,
+   `cursorBurst*` and `cursorTagDip` constants. With Windows' animation effects off a
    hop is a plain short move. *Amended (badge lane, the user's review):*
    the black arrow was hard to follow, so the arrow, the needle and the
    dot are filled in the agent's colour. A named agent's tag (ADR 0018

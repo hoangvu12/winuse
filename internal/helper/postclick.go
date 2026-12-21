@@ -106,7 +106,7 @@ func (s Services) runPosted(ctx context.Context, ref string, run postedRun) (str
 	}
 	n, err := run.post(target, cx, cy, sx, sy)
 	if shown && n > 0 {
-		s.cursorClick(ctx, w, rect)
+		s.cursorClick(ctx, w, rect, 1)
 	}
 	if esc.Stopped() {
 		return "", escStopError()

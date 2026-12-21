@@ -35,7 +35,7 @@ func sheetWin(t *testing.T, accent color.RGBA) *cursorWin {
 }
 
 func (w *cursorWin) frame(look cursorLook, size, round float64) (*surface, fpoint) {
-	return w.frameOf(look, arrowImage{sprite: spriteFor(size, round), tag: tagAtRest})
+	return w.frameOf(look, arrowImage{sprite: spriteFor(size, round, 0), tag: tagAtRest})
 }
 
 func (w *cursorWin) frameOf(look cursorLook, im arrowImage) (*surface, fpoint) {
@@ -59,14 +59,7 @@ func paintFrame(img *image.RGBA, w *cursorWin, look cursorLook, f cursorFrame) {
 	}
 	if r := effectsRect(f, look.Scale); r.Width() > 0 {
 		fx := &surface{w: int(r.Width()), h: int(r.Height()), pix: make([]uint32, r.Width()*r.Height())}
-		off := fpoint{X: float64(-r.Left), Y: float64(-r.Top)}
-		all := Rect{Right: r.Width(), Bottom: r.Height()}
-		if f.Ring {
-			fx.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*look.Scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
-		}
-		if f.Needle > 0 {
-			fx.drawFlight(f, f.Tip.add(off), look.Scale, w.accent, all)
-		}
+		fx.drawEffects(f, fpoint{X: float64(-r.Left), Y: float64(-r.Top)}, look.Scale, w.accent)
 		paste(img, fx, int(r.Left), int(r.Top))
 	}
 	s, at := w.frameOf(look, arrowImageFor(f, look))
@@ -107,11 +100,15 @@ func fillRect(img *image.RGBA, r image.Rectangle, c color.RGBA) {
 
 // caption writes text (white, the tag's font) centred in r.
 func caption(img *image.RGBA, cw *cursorWin, text string, r image.Rectangle, scale float64) {
+	captionIn(img, cw, text, r, scale, cursorTextColor)
+}
+
+func captionIn(img *image.RGBA, cw *cursorWin, text string, r image.Rectangle, scale float64, c color.RGBA) {
 	if !cw.arrow.resize(int32(r.Dx()), int32(r.Dy())) {
 		return
 	}
 	cw.arrow.pix.clear()
-	cw.drawLine(text, Rect{Right: int32(r.Dx()), Bottom: int32(r.Dy())}, cursorPillFontPx, scale, cursorTextColor, dtCenter)
+	cw.drawLine(text, Rect{Right: int32(r.Dx()), Bottom: int32(r.Dy())}, cursorPillFontPx, scale, c, dtCenter)
 	paste(img, &surface{w: cw.arrow.pix.w, h: cw.arrow.pix.h, pix: cw.arrow.pix.pix}, r.Min.X, r.Min.Y)
 	cw.lookOK = false
 }
@@ -271,6 +268,7 @@ func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Re
 		shift := func(p fpoint) fpoint { return fpoint{X: c.X + 2*(p.X-f.Tip.X), Y: c.Y + 2*(p.Y-f.Tip.Y)} }
 		g.Tip, g.RingAt = c, shift(f.RingAt)
 		g.NeedleLen, g.NeedleWidth, g.RingRadius = 2*f.NeedleLen, 2*f.NeedleWidth, 2*f.RingRadius
+		g.BurstIn, g.BurstOut = 2*f.BurstIn, 2*f.BurstOut
 		paintFrame(cardImg, def, large, g)
 		draw.Draw(img, image.Rect(x, y, x+cardW, y+cardH), cardImg, image.Point{}, draw.Src)
 		fillRect(img, image.Rect(x, y+cardH-30, x+cardW, y+cardH), sheetDark)
@@ -498,12 +496,17 @@ func BenchmarkCursorFrame(b *testing.B) {
 			w.composeArrow(keys[i%len(keys)])
 		}
 	})
-	b.Run("ring", func(b *testing.B) {
-		s := &surface{w: 80, h: 80, pix: make([]uint32, 80*80)}
-		for i := range b.N {
-			s.drawRing(fpoint{X: 40, Y: 40}, cursorRingFrom+float64(i%20), cursorRingWidth, 0.5, cursorAccent)
-		}
-	})
+	for _, scale := range []float64{1, 2} {
+		b.Run(fmt.Sprintf("click effects at %v00 %%", scale), func(b *testing.B) {
+			frames := clickFrames(scale, 1, cursorRingSpan)
+			for i := range b.N {
+				f := frames[i%len(frames)]
+				r := effectsRect(f, scale)
+				s := newSurface(max(r.Width(), 1), max(r.Height(), 1))
+				s.drawEffects(f, fpoint{X: float64(-r.Left), Y: float64(-r.Top)}, scale, cursorAccent)
+			}
+		})
+	}
 	b.Run("needle", func(b *testing.B) {
 		s := &surface{w: 140, h: 60, pix: make([]uint32, 140*60)}
 		f := cursorFrame{Opacity: 1, Size: 0.8, Round: 0.5, Needle: 1, NeedleLen: 100, NeedleWidth: 7.6, Heading: fpoint{X: 1}}

@@ -165,7 +165,7 @@ func (s Services) pressShortcut(ctx context.Context, w win.WindowInfo, chord key
 	}
 	label := cursorLabel("press "+chord.String(), res.Name)
 	if rect, shown := s.cursorTravelRect(ctx, w, win.Rect{}, label); shown {
-		s.cursorClick(ctx, w, rect)
+		s.cursorClick(ctx, w, rect, 1)
 	}
 	return shortcutOutput(res.Name), nil, true
 }

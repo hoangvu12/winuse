@@ -460,7 +460,7 @@ func (s Services) tabHeadless(ctx context.Context, tw tabWindow, tab *page.Tab, 
 	}
 	out, e, delivered := act(ctx)
 	if shown && delivered {
-		s.cursorClick(ctx, tw.w, rect)
+		s.cursorClick(ctx, tw.w, rect, 1)
 	}
 	if esc.Stopped() {
 		return "", escStopError()

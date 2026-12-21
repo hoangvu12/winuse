@@ -294,13 +294,14 @@ func (s Services) pageElementName(ctx context.Context, w win.WindowInfo, index i
 
 // pageRun is one Page Action's own part of runPage.
 type pageRun struct {
-	noun   string // the Action in messages: "the click was delivered"
-	done   string // its past participle: "element 4 cannot be clicked"
-	verb   string // the Agent Cursor label's verb
-	w      win.WindowInfo
-	index  int
-	origin *page.Origin
-	target elementTarget
+	noun    string // the Action in messages: "the click was delivered"
+	done    string // its past participle: "element 4 cannot be clicked"
+	verb    string // the Agent Cursor label's verb
+	presses int
+	w       win.WindowInfo
+	index   int
+	origin  *page.Origin
+	target  elementTarget
 	// check runs after the staleness check and before the aim: a
 	// refusal there sends nothing (set-value's field check).
 	check func(ctx context.Context) error
@@ -365,7 +366,7 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 	}
 	if run.act == nil {
 		if shown {
-			s.cursorClick(ctx, w, rect)
+			s.cursorClick(ctx, w, rect, run.presses)
 		}
 		if esc.Stopped() {
 			return "", escStopError()
@@ -380,7 +381,7 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 	defer s.holdChoosers(ctx, w, o)() // file chooser interception for this Action (ticket 06)
 	s.watchNewTabs(ctx, o)
 	defer s.guardUsersTab(ctx)() // a Tab target's: a new Tab never keeps the user's place (ADR 0017)
-	rippled := s.rippleOnDelivery(ctx, w, rect, shown, in)
+	rippled := s.rippleOnDelivery(ctx, w, rect, shown, in, run.presses)
 	markPageLogs(ctx, o.Client, o.TopSession(), o.TargetID, w.ID) // logs.go: the requests that fail from here are noted
 	err = run.act(ctx, in, aim)
 	rippled()
@@ -536,7 +537,7 @@ func pageMouseButton(b win.MouseButton) page.MouseButton {
 // before activating the Window, so it never activates and then refuses.
 func (s Services) pageClick(ctx context.Context, w win.WindowInfo, index int, o *page.Origin, target elementTarget, button win.MouseButton, count int, headed bool, mods win.Modifiers) (string, *Error) {
 	opts := page.AimOptions{Scroll: true, Enabled: true, Visible: true, HitTest: true}
-	run := pageRun{noun: "click", done: "clicked", verb: pageClickVerb(button, count), w: w, index: index, origin: o, target: target, aim: opts}
+	run := pageRun{noun: "click", done: "clicked", verb: pageClickVerb(button, count), presses: count, w: w, index: index, origin: o, target: target, aim: opts}
 	if bt := tabTargetOf(ctx); bt != nil && !bt.active {
 		if rerr := nativePickerRefusal(ctx, bt, index, o, target); rerr != nil {
 			return "", rerr
@@ -843,7 +844,7 @@ func (s Services) runPageInput(ctx context.Context, w win.WindowInfo, o *page.Or
 	defer s.holdChoosers(ctx, w, o)() // Enter or Space on a file input opens a chooser too
 	s.watchNewTabs(ctx, o)
 	defer s.guardUsersTab(ctx)() // a Tab target's: Enter on a link opens a Tab too (ADR 0017)
-	rippled := s.rippleOnDelivery(ctx, w, rect, shown, in)
+	rippled := s.rippleOnDelivery(ctx, w, rect, shown, in, 1)
 	markPageLogs(ctx, o.Client, o.TopSession(), o.TargetID, w.ID) // logs.go
 	err = p.act(ctx, in)
 	rippled()
@@ -868,7 +869,7 @@ func (s Services) runPageInput(ctx context.Context, w win.WindowInfo, o *page.Or
 // read-back (browser-ux 03). The returned func, called after the act,
 // ripples once if something reached the Page but nothing acted yet (a
 // hover's bare move), as before.
-func (s Services) rippleOnDelivery(ctx context.Context, w win.WindowInfo, rect win.Rect, shown bool, in *page.Input) (after func()) {
+func (s Services) rippleOnDelivery(ctx context.Context, w win.WindowInfo, rect win.Rect, shown bool, in *page.Input, presses int) (after func()) {
 	if !shown {
 		return func() { cursorTrace(ctx, "acted") }
 	}
@@ -877,7 +878,7 @@ func (s Services) rippleOnDelivery(ctx context.Context, w win.WindowInfo, rect w
 		if !done {
 			done = true
 			cursorTrace(ctx, "delivered")
-			s.cursorClick(ctx, w, rect)
+			s.cursorClick(ctx, w, rect, presses)
 		}
 	}
 	in.OnDelivered = ripple

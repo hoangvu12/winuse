@@ -173,7 +173,7 @@ func (s Services) runKeyHeadless(ctx context.Context, w win.WindowInfo, run keyR
 	if shown && !errors.As(err, &notSent) {
 		// Delivered, or may have been: the ripple. A route that sent
 		// nothing shows none.
-		s.cursorClick(ctx, w, rect)
+		s.cursorClick(ctx, w, rect, 1)
 	}
 	if esc.Stopped() {
 		return "", escStopError()

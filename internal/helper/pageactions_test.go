@@ -467,16 +467,16 @@ func TestPageClickSendsTrustedInputAndShowsTheCursor(t *testing.T) {
 	}
 	// document (100, 200) + CSS (10, 20, 50x10) x 1.5
 	rect := win.Rect{Left: 115, Top: 230, Right: 190, Bottom: 245}
-	if len(r.cursor.targets) != 1 || r.cursor.targets[0] != rect || len(r.cursor.clicks) != 1 || r.cursor.clicks[0] != rect {
-		t.Errorf("cursor %v, clicks %v", r.cursor.targets, r.cursor.clicks)
+	if len(r.cursor.targets) != 1 || r.cursor.targets[0] != rect || len(r.cursor.clicks) != 2 || r.cursor.clicks[0] != rect || r.cursor.clicks[1] != rect {
+		t.Errorf("cursor %v, clicks %v, want one travel and a press shown for each click of the double click", r.cursor.targets, r.cursor.clicks)
 	}
 	if r.cursor.labels[0] != `double click "Sign in"` {
 		t.Errorf("label %q", r.cursor.labels[0])
 	}
-	// The ripple plays when the first press is accepted, before the
+	// The ripples play when the first press is accepted, before the
 	// release reaches the Page, not after the whole Action (browser-ux 03).
-	if got := r.ripplesAtRelease; len(got) != 2 || got[0] != 1 || got[1] != 1 {
-		t.Errorf("ripples when each release arrived = %v, want [1 1]", got)
+	if got := r.ripplesAtRelease; len(got) != 2 || got[0] != 2 || got[1] != 2 {
+		t.Errorf("ripples when each release arrived = %v, want both presses shown by the first release, [2 2]", got)
 	}
 	if r.scrolled != 1 {
 		t.Errorf("scrollIntoViewIfNeeded ran %d times", r.scrolled)

@@ -181,6 +181,7 @@ const (
 	cursorTagSmear  = 0.45
 	cursorTagThin   = 0.5
 	cursorTagSquash = 0.35
+	cursorTagDip    = 0.1
 
 	cursorFlightShrink     = 0.8
 	cursorFlightShrinkTime = 20 * time.Millisecond
@@ -197,12 +198,32 @@ const (
 	cursorPaceKnee    = 120.0
 	cursorPaceDefault = "default"
 
-	cursorRingFrom    = 9.0
-	cursorRingTo      = 28.0
-	cursorRingWidth   = 1.2
-	cursorRingOpacity = 0.55
-	cursorRingLift    = 0.1
-	cursorRingSpan    = 260 * time.Millisecond
+	cursorPressDepth = 0.2
+	cursorPressStep  = 0.05
+	cursorPressDown  = 32 * time.Millisecond
+	cursorPressUp    = 96 * time.Millisecond
+	cursorPressGap   = 140 * time.Millisecond
+	cursorPressQueue = 2
+
+	cursorRingFrom        = 6.0
+	cursorRingTo          = 26.0
+	cursorRingWidth       = 2.0
+	cursorRingRim         = 0.8
+	cursorRingRimOpacity  = 0.7
+	cursorRingOpacity     = 0.9
+	cursorRingLift        = 0.1
+	cursorRingSpan        = 350 * time.Millisecond
+	cursorRingStillRadius = 12.0
+	cursorRingStillSpan   = 150 * time.Millisecond
+
+	cursorBurstStrokes = 6
+	cursorBurstTurn    = 30.0
+	cursorBurstFrom    = 10.0
+	cursorBurstTo      = 21.0
+	cursorBurstLength  = 5.0
+	cursorBurstShrink  = 0.6
+	cursorBurstWidth   = 1.8
+	cursorBurstSpan    = 200 * time.Millisecond
 
 	cursorAppearDuration = 200 * time.Millisecond
 	cursorAppearFrom     = 0.6

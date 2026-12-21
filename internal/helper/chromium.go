@@ -52,11 +52,12 @@ func chromiumWindow(w win.WindowInfo) bool {
 
 // chromiumRun is one Chromium route Action on a resolved Window.
 type chromiumRun struct {
-	label  string                  // the Agent Cursor's label
-	target win.Rect                // where the cursor travels; empty: the Window
-	send   func() (int, error)     // the messages; how many were sent
-	done   func() (string, *Error) // the output once sent (the read-back for text)
-	retry  func(id string) string  // the --headed retry
+	label   string                  // the Agent Cursor's label
+	target  win.Rect                // where the cursor travels; empty: the Window
+	send    func() (int, error)     // the messages; how many were sent
+	done    func() (string, *Error) // the output once sent (the read-back for text)
+	retry   func(id string) string  // the --headed retry
+	presses int
 }
 
 // runChromium runs a Chromium route Action: the Headless refusals (a
@@ -82,7 +83,7 @@ func (s Services) runChromium(ctx context.Context, w win.WindowInfo, run chromiu
 	}
 	n, err := run.send()
 	if shown && n > 0 {
-		s.cursorClick(ctx, w, rect)
+		s.cursorClick(ctx, w, rect, run.presses)
 	}
 	if esc.Stopped() {
 		return "", escStopError()
@@ -200,11 +201,12 @@ func (s Services) chromiumClick(ctx context.Context, ref string, target elementT
 		sx, sy, rect = x, y, r
 	}
 	out, rerr := s.runChromium(ctx, w, chromiumRun{
-		label:  strings.TrimPrefix(clickDescription(button, count), "a "),
-		target: rect,
-		retry:  func(id string) string { return "click " + id + " " + at + clickOptions(button, count) },
-		send:   func() (int, error) { return s.ChromiumClick(w.ID, sx, sy, button, count) },
-		done:   func() (string, *Error) { return chromiumClickOutput, nil },
+		label:   strings.TrimPrefix(clickDescription(button, count), "a "),
+		target:  rect,
+		retry:   func(id string) string { return "click " + id + " " + at + clickOptions(button, count) },
+		send:    func() (int, error) { return s.ChromiumClick(w.ID, sx, sy, button, count) },
+		presses: count,
+		done:    func() (string, *Error) { return chromiumClickOutput, nil },
 	})
 	return out, rerr, true
 }

@@ -410,7 +410,7 @@ func (s Services) runHeadless(ctx context.Context, ref string, actor HeadlessAct
 		// An act that refuses sends nothing, so the ripple waits for the
 		// act; a click's Invoke reads nothing back, so it follows the
 		// delivery closely (browser-ux 03).
-		s.cursorClick(ctx, w, rect)
+		s.cursorClick(ctx, w, rect, 1)
 	}
 	if esc.Stopped() {
 		return "", escStopError()
@@ -520,11 +520,16 @@ func (s Services) cursorTravel(ctx context.Context, actor HeadlessActor, w win.W
 }
 
 // cursorClick plays the Agent Cursor's click effect over the Element.
-func (s Services) cursorClick(ctx context.Context, w win.WindowInfo, rect win.Rect) {
+func (s Services) cursorClick(ctx context.Context, w win.WindowInfo, rect win.Rect, presses int) {
 	if s.Cursor == nil {
 		return
 	}
-	cursorBestEffort("clicking", func() { s.cursorFor(ctx, w).Click(rect) })
+	cursorBestEffort("clicking", func() {
+		c := s.cursorFor(ctx, w)
+		for range max(presses, 1) {
+			c.Click(rect)
+		}
+	})
 }
 
 // cursorBestEffort runs one cursor call so that it can never fail the
