@@ -1,4 +1,4 @@
-Status: research, decision note. Written 2026-12-21. No code changed.
+Status: research, decision note. Written 2026-12-21. Since then, the non-activating maximize has shipped (ADR 0011 amendment) and the WebView2 child-window route was measured and rejected.
 
 # How winuse can run every Action in the background
 
@@ -13,6 +13,27 @@ Evidence tags: **[M]** measured on this PC, **[C]** source read, **[D]** docs, *
 - **No DLL injection.** Grafts 1 and 2 below are dropped. Both load winuse code into the user's apps, and games and security software may ban or block that. They stay in this note only as a record of what was found.
 - **Pen/touch was measured and rejected.** See "Pen/touch measured" below.
 - What remains is C's broker contract plus Graft 3 without pen/touch.
+
+## Results since (2026-12-21)
+
+- **Non-activating maximize: shipped.** `maximize-window` is Headless. A normal Window gets B's `WS_MAXIMIZE` style and the work-area rectangle; a minimized one gets A's maximized placement, then the non-activating restore. A's sequence was not used for normal Windows because minimizing an app that minimizes to the tray hides it. Measured on WPF and WinForms fixtures, Notepad, Calculator and Chrome with no foreground change (`maximize-probe/`, ADR 0011's amendment). The resize must be synchronous: on the e2e runner an asynchronous one landed after a quick `restore-window` and became the Window's normal size.
+- **WebView2 child windows: rejected.** See "WebView2 measured" below.
+
+## WebView2 measured
+
+[M] `webview2-probe/`, run on this PC. A WinForms fixture hosted WebView2 (runtime 159, its own profile in temp) and opened without activating. A driver sent winuse's Chromium-route sequences to one child window at a time while the user's window held the foreground, and recorded every foreground change.
+
+The fixture's window tree: the host's `WindowsForms10.Window` → `Chrome_WidgetWin_0` (the host's process) → `Chrome_WidgetWin_1` (msedgewebview2) → `Chrome_RenderWidgetHostHWND` and `Intermediate D3D Window`.
+
+| Target | Typing (activation pair + VK_PACKET) | Click, right click (mouse messages only) | Foreground |
+|---|---|---|---|
+| `Chrome_WidgetWin_0` | nothing typed | nothing | **taken by the host** (`run-all-targets.txt`) |
+| `Chrome_WidgetWin_1` | trusted keydown and input | trusted click and contextmenu | **taken by the host**, with keys and with clicks alone (3 of 3) |
+| `Chrome_RenderWidgetHostHWND` | nothing typed | trusted click and contextmenu | **taken by the host**, with clicks alone |
+
+The foreground stayed the user's for 1.5 s after the page loaded and moved to the host about 30 ms after the first message, every run. Chromium asks its WebView2 host for focus on a mousedown or an activation, and the host activates its top-level window. Unlike a top-level Chrome or Electron Window, no message route into WebView2 keeps the foreground. The fixture was started from the foreground app's process tree, so it had the right to take the foreground; a host the user started may be refused by the foreground lock and flash its taskbar button instead, which is still interference.
+
+So WebView2 Pages are reached only through a Browser Connection: `launch-app --cdp` starts a WebView2 App with a debugging port. `internal/win/chromium.go` keeps WebView2 out of the message route.
 
 ## Pen/touch measured
 
@@ -39,7 +60,7 @@ There is no single technique that makes everything background. Windows has one c
 
 What does work:
 
-1. **A wider set of routes that run outside the app.** Some gaps close without touching the app's process: non-activating maximize, WebView2's Chromium child windows, Java Access Bridge, CDP IME, and system APIs for shell settings.
+1. **A wider set of routes that run outside the app.** Some gaps close without touching the app's process: non-activating maximize (shipped), Java Access Bridge, CDP IME, and system APIs for shell settings.
 2. **An opt-in "input virtualizer" inside the app.** This is the only route found to hover, drag, WPF clicks and context menus on the user's *already-running* apps. A small DLL loaded into one app answers those state checks with virtual values while winuse sends it messages. The user's real cursor and foreground stay put. It worked in probes on WPF and WinForms windows, but only when the DLL was loaded into the probe's own process. **Loading it into another process has not been measured yet.** The price is running winuse code inside the user's apps.
 3. **A strict contract.** Each Action takes one route that has been certified for that app, framework, control, Action and window state. The route runs once and its result is read back. When no certified route exists, winuse refuses and sends nothing. A delivery whose effect is unclear never triggers a second route.
 
@@ -109,7 +130,7 @@ This is the only route the panel found to hover, drag, double, right and middle 
   - A: minimize with `SW_SHOWMINNOACTIVE` and `WPF_RESTORETOMAXIMIZED`, then `ShowWindow(SW_SHOWNOACTIVATE)`. The window ended `zoomed=true` and the other window stayed active [M] (`evidence/A/out.txt` row D, hidden desktop). Cost: a brief minimize flicker.
   - B: set the `WS_MAXIMIZE` style, then `SetWindowPos(SWP_NOACTIVATE|SWP_FRAMECHANGED)`. The window reported `zoomed=1` and the foreground was unchanged, on Win32 and WPF [M] (`evidence/B/probe_max_bg.out.txt`). One voter warned that the style hack can leave the app's own window state inconsistent.
   - Prefer A's sequence, because it uses the system's real maximized state. Measure both on real apps before choosing.
-- **WebView2 child windows** (B). `internal/win/chromium.go:39-41` limits the Chromium message route to top-level `Chrome_WidgetWin_1`. Embedded WebView2 hosts are child windows and are not covered. Not measured yet [I].
+- ~~**WebView2 child windows** (B). `internal/win/chromium.go:39-41` limits the Chromium message route to top-level `Chrome_WidgetWin_1`. Embedded WebView2 hosts are child windows and are not covered. Not measured yet [I].~~ **Measured and rejected:** see "WebView2 measured" above.
 - **Java Access Bridge** `doAccessibleActions` and `setTextContents` for Java controls (C) [D].
 - **CDP `Input.imeSetComposition`** for IME composition on pages (C) [D]. `Input.insertText` is already implemented (`internal/helper/pageactions.go:973`).
 - **System APIs instead of shell flyouts.** `IAudioEndpointVolume` for volume and `Windows.Devices.Radios` for radios (B and C). `UserNotificationListener` can read and dismiss notifications, but it needs package identity, which means a sparse MSIX (B) [D].
@@ -144,9 +165,7 @@ This is the only route the panel found to hover, drag, double, right and middle 
 
 ## Experiments, in order
 
-1. **Cheap, no injection:**
-   - Non-activating maximize: both sequences, on Notepad, a WinForms app and a WPF app on the input desktop. Check foreground, focus and restore size.
-   - The WebView2 child-window route, on a fixture WebView2 app.
+1. ~~**Cheap, no injection.**~~ Done on 2026-12-21: the non-activating maximize shipped, and the WebView2 child-window route was rejected (see "Results since").
 2. ~~**The deciding experiment for the in-process tier.**~~ Dropped: the user decided against DLL injection. Load the hook DLL with `SetWindowsHookEx` into a separate fixture WPF app and a separate fixture WinForms app, never the user's apps. Then:
    - Measure hover, right click with its context menu, a drag and typing, while another fixture holds the foreground.
    - Record foreground, focus, cursor and capture *during* the Action.

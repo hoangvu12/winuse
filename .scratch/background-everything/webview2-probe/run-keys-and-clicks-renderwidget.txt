@@ -1,0 +1,18 @@
+     7 ms  user foreground=0x81E0920 zeron [Window Class] cursor=1918,541
+    73 ms  page ready: {"ev":"ready","dpr":1.0499999523162842,"btn":[40.000003814697266,119.9851303100586,160.00001525878906,49.98512268066406]}
+    73 ms  after the fixture showed: foreground=0x81E0920 zeron [Window Class] (user's: True)
+  1580 ms  1.5 s after ready: foreground=0x81E0920 zeron [Window Class] (user's: True)
+  1580 ms  --- sending starts
+  1581 ms  top 0x32107FE Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1]
+  1581 ms    child 0x530916 Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1] parent=0x32107FE visible=True rect=128,151 884x561
+  1582 ms    child 0x6EE078A Wv2Probe [Chrome_WidgetWin_0] parent=0x530916 visible=True rect=128,151 884x561
+  1582 ms    child 0x3B045E msedgewebview2 [Chrome_WidgetWin_1] parent=0x6EE078A visible=True rect=128,151 884x561
+  1582 ms    child 0xD20372 msedgewebview2 [Chrome_RenderWidgetHostHWND] parent=0x3B045E visible=True rect=128,151 885x562
+  1582 ms    child 0xD704B4 msedgewebview2 [Intermediate D3D Window] parent=0x3B045E visible=True rect=128,151 884x561
+  1596 ms  button centre on screen 254,303 (dpr 1.0499999523162842)
+  1597 ms  === target 0xD20372 msedgewebview2 [Chrome_RenderWidgetHostHWND]
+  2157 ms    typing 'ab' sent=True; page saw: {"ev":"window-focus"} | {"ev":"window-blur"}
+  2674 ms    click at client 126,152 sent=True; page saw: {"ev":"window-focus"} | {"ev":"mousedown","trusted":true,"button":0,"detail":1} | {"ev":"click","trusted":true,"button":0,"detail":1}
+  3194 ms    right click sent=True; page saw: {"ev":"mousedown","trusted":true,"button":2,"detail":1} | {"ev":"contextmenu","trusted":true,"button":2,"detail":0}
+  3203 ms  foreground changes during the drive: 1610 ms -> 0x32107FE Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1]
+  3203 ms  end: foreground=0x32107FE Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1] user's=False cursor moved=False

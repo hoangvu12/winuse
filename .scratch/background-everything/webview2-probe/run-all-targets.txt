@@ -1,0 +1,24 @@
+     7 ms  user foreground=0x81E0920 zeron [Window Class] cursor=1918,541
+   503 ms  page ready: {"ev":"ready","dpr":1.0499999523162842,"btn":[40.000003814697266,119.9851303100586,160.00001525878906,49.98512268066406]}
+   503 ms  after the fixture showed: foreground=0x81E0920 zeron [Window Class] (user's: True)
+   504 ms  top 0xC110A72 Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1]
+   505 ms    child 0x13B0BC2 Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1] parent=0xC110A72 visible=True rect=128,151 884x561
+   505 ms    child 0x4308EE Wv2Probe [Chrome_WidgetWin_0] parent=0x13B0BC2 visible=True rect=128,151 884x561
+   506 ms    child 0x14D0A3E msedgewebview2 [Chrome_WidgetWin_1] parent=0x4308EE visible=True rect=128,151 884x561
+   507 ms    child 0x5B0B78 msedgewebview2 [Chrome_RenderWidgetHostHWND] parent=0x14D0A3E visible=True rect=128,151 885x562
+   507 ms    child 0xA403E0 msedgewebview2 [Intermediate D3D Window] parent=0x14D0A3E visible=True rect=128,151 1x1
+   522 ms  button centre on screen 254,303 (dpr 1.0499999523162842)
+   524 ms  === target 0x4308EE Wv2Probe [Chrome_WidgetWin_0]
+  1082 ms    typing 'ab' sent=True; page saw: {"ev":"window-focus"} | {"ev":"window-blur"} | {"ev":"window-focus"}
+  1587 ms    click at client 126,152 sent=True; page saw: 
+  2094 ms    right click sent=True; page saw: 
+  2094 ms  === target 0x14D0A3E msedgewebview2 [Chrome_WidgetWin_1]
+  2621 ms    typing 'cd' sent=True; page saw: {"ev":"keydown","key":"Unidentified","trusted":true} | {"ev":"input","value":"c","trusted":true} | {"ev":"keydown","key":"Unidentified","trusted":true} | {"ev":"input","value":"cd","trusted":true} | {"ev":"window-blur"}
+  3131 ms    click at client 126,152 sent=True; page saw: {"ev":"window-focus"} | {"ev":"mousedown","trusted":true,"button":0,"detail":1} | {"ev":"click","trusted":true,"button":0,"detail":1}
+  3646 ms    right click sent=True; page saw: {"ev":"mousedown","trusted":true,"button":2,"detail":1} | {"ev":"contextmenu","trusted":true,"button":2,"detail":0}
+  3649 ms  === target 0x5B0B78 msedgewebview2 [Chrome_RenderWidgetHostHWND]
+  4164 ms    typing 'ef' sent=True; page saw: {"ev":"window-blur"}
+  4688 ms    click at client 126,152 sent=True; page saw: {"ev":"window-focus"} | {"ev":"mousedown","trusted":true,"button":0,"detail":1} | {"ev":"click","trusted":true,"button":0,"detail":1}
+  5209 ms    right click sent=True; page saw: {"ev":"mousedown","trusted":true,"button":2,"detail":1} | {"ev":"contextmenu","trusted":true,"button":2,"detail":0}
+  5219 ms  foreground changes during the drive: 535 ms -> 0xC110A72 Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1]
+  5219 ms  end: foreground=0xC110A72 Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1] user's=False cursor moved=False

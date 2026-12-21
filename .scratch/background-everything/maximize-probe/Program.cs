@@ -107,9 +107,8 @@ static class Program
 
         var methods = new (string, Action<IntPtr>)[]
         {
-            ("M1 placement min+RESTORETOMAXIMIZED, then ShowWindow(SW_SHOWNOACTIVATE)", h => { MinRestoreToMax(h); N.ShowWindow(h, 4); }),
-            ("M1a same, then ShowWindowAsync(SW_SHOWNOACTIVATE)", h => { MinRestoreToMax(h); N.ShowWindowAsync(h, 4); }),
-            ("M2 WS_MAXIMIZE style + SetWindowPos(work area, NOACTIVATE|FRAMECHANGED)", StyleMaximize),
+            ("M3 style maximize, then SetWindowPlacement(SW_SHOWNA) with the normal rect moved +40,+40", h => StyleMaximizeKeepingNormal(h, 40)),
+            ("M3b style maximize, then SetWindowPlacement(SW_SHOWNA) with the normal rect as it was", h => StyleMaximizeKeepingNormal(h, 0)),
         };
 
         foreach (var (name, h) in targets)
@@ -155,6 +154,18 @@ static class Program
         N.SetWindowLongPtr(h, -16, new IntPtr(style | 0x01000000));
         var w = mi.rcWork;
         N.SetWindowPos(h, IntPtr.Zero, w.Left, w.Top, w.Right - w.Left, w.Bottom - w.Top, 0x0010 | 0x0004 | 0x0020);
+    }
+
+    static void StyleMaximizeKeepingNormal(IntPtr h, int shift)
+    {
+        var p = new N.WINDOWPLACEMENT { length = Marshal.SizeOf<N.WINDOWPLACEMENT>() };
+        N.GetWindowPlacement(h, ref p);
+        StyleMaximize(h);
+        Note($"    after the style maximize: {State(h)}");
+        p.showCmd = 8;
+        p.rcNormalPosition.Left += shift; p.rcNormalPosition.Right += shift;
+        p.rcNormalPosition.Top += shift; p.rcNormalPosition.Bottom += shift;
+        Note($"    SetWindowPlacement(SW_SHOWNA, normal={p.rcNormalPosition.Left},{p.rcNormalPosition.Top},{p.rcNormalPosition.Right},{p.rcNormalPosition.Bottom}) = {N.SetWindowPlacement(h, ref p)}");
     }
 
     static string Rect(IntPtr h) { N.GetWindowRect(h, out var r); return $"{r.Left},{r.Top},{r.Right},{r.Bottom}"; }

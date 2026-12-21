@@ -1,0 +1,18 @@
+     7 ms  user foreground=0x81E0920 zeron [Window Class] cursor=1918,541
+    70 ms  page ready: {"ev":"ready","dpr":1.0499999523162842,"btn":[40.000003814697266,119.9851303100586,160.00001525878906,49.98512268066406]}
+    71 ms  after the fixture showed: foreground=0x81E0920 zeron [Window Class] (user's: True)
+  1581 ms  1.5 s after ready: foreground=0x81E0920 zeron [Window Class] (user's: True)
+  1582 ms  --- sending starts
+  1582 ms  top 0x1A2C0874 Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1]
+  1583 ms    child 0x1520A3E Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1] parent=0x1A2C0874 visible=True rect=128,151 884x561
+  1583 ms    child 0xD604B4 Wv2Probe [Chrome_WidgetWin_0] parent=0x1520A3E visible=True rect=128,151 884x561
+  1584 ms    child 0x17605FE msedgewebview2 [Chrome_WidgetWin_1] parent=0xD604B4 visible=True rect=128,151 884x561
+  1584 ms    child 0x1004C8 msedgewebview2 [Chrome_RenderWidgetHostHWND] parent=0x17605FE visible=True rect=128,151 885x562
+  1584 ms    child 0x30B07B0 msedgewebview2 [Intermediate D3D Window] parent=0x17605FE visible=True rect=128,151 884x561
+  1596 ms  button centre on screen 254,303 (dpr 1.0499999523162842)
+  1597 ms  === target 0x17605FE msedgewebview2 [Chrome_WidgetWin_1]
+  2149 ms    typing 'ab' sent=True; page saw: {"ev":"window-focus"} | {"ev":"window-blur"} | {"ev":"window-focus"} | {"ev":"keydown","key":"Unidentified","trusted":true} | {"ev":"input","value":"a","trusted":true} | {"ev":"keydown","key":"Unidentified","trusted":true} | {"ev":"input","value":"ab","trusted":true} | {"ev":"window-blur"}
+  2658 ms    click at client 126,152 sent=True; page saw: {"ev":"window-focus"} | {"ev":"mousedown","trusted":true,"button":0,"detail":1} | {"ev":"click","trusted":true,"button":0,"detail":1}
+  3165 ms    right click sent=True; page saw: {"ev":"mousedown","trusted":true,"button":2,"detail":1} | {"ev":"contextmenu","trusted":true,"button":2,"detail":0}
+  3180 ms  foreground changes during the drive: 1612 ms -> 0x1A2C0874 Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1]
+  3180 ms  end: foreground=0x1A2C0874 Wv2Probe [WindowsForms10.Window.8.app.0.1f550a4_r3_ad1] user's=False cursor moved=False
