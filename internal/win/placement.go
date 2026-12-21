@@ -30,6 +30,7 @@ var (
 
 const (
 	swShowMinNoActive     = 7 // SW_SHOWMINNOACTIVE: minimize, the active Window stays active
+	swShowNA              = 8 // SW_SHOWNA: show in the current state, without activating
 	swMaximize            = 3 // SW_MAXIMIZE (SW_SHOWMAXIMIZED): maximize and activate
 	wsMaximize            = 0x01000000
 	swpNoZOrder           = 0x0004 // SWP_NOZORDER
@@ -76,15 +77,15 @@ func MaximizeNoActivate(hwnd uint64) error {
 	if err := LiveDesktopGuard(); err != nil {
 		return err
 	}
+	p := windowPlacement{length: uint32(unsafe.Sizeof(windowPlacement{}))}
+	if r, _, err := procGetWindowPlacement.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&p))); r == 0 {
+		return fmt.Errorf("reading the placement of window %d failed: %v", hwnd, err)
+	}
 	if IsMinimized(hwnd) {
-		p := windowPlacement{length: uint32(unsafe.Sizeof(windowPlacement{}))}
-		if r, _, err := procGetWindowPlacement.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&p))); r == 0 {
-			return fmt.Errorf("reading the placement of window %d failed: %v", hwnd, err)
-		}
 		p.flags |= wpfRestoreToMaximized
 		p.showCmd = swShowMinNoActive
-		if r, _, err := procSetWindowPlacement.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&p))); r == 0 {
-			return fmt.Errorf("SetWindowPlacement failed for window %d: %v", hwnd, err)
+		if err := setPlacement(hwnd, &p); err != nil {
+			return err
 		}
 		return RestoreNoActivate(hwnd)
 	}
@@ -99,7 +100,21 @@ func MaximizeNoActivate(hwnd uint64) error {
 	if windowLong(windows.HWND(hwnd), index)&wsMaximize == 0 {
 		return fmt.Errorf("window %d did not take the WS_MAXIMIZE style", hwnd)
 	}
-	return setWindowPos(hwnd, work.Left, work.Top, work.Width(), work.Height(), swpNoActivate|swpNoZOrder|swpFrameChanged)
+	if err := setWindowPos(hwnd, work.Left, work.Top, work.Width(), work.Height(), swpNoActivate|swpNoZOrder|swpFrameChanged); err != nil {
+		return err
+	}
+	// Windows Server 2022 records the maximized rectangle as the normal
+	// one; Windows 11 does not. Writing the old one back makes
+	// restore-window return the Window to its size on both.
+	p.showCmd = swShowNA
+	return setPlacement(hwnd, &p)
+}
+
+func setPlacement(hwnd uint64, p *windowPlacement) error {
+	if r, _, err := procSetWindowPlacement.Call(uintptr(hwnd), uintptr(unsafe.Pointer(p))); r == 0 {
+		return fmt.Errorf("SetWindowPlacement failed for window %d: %v", hwnd, err)
+	}
+	return nil
 }
 
 func showAsync(hwnd uint64, cmd uintptr, name string) error {
