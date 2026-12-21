@@ -353,7 +353,7 @@ type cursorView interface {
 	// measureLabel is text's width in pixels in the tag's face at px
 	// logical pixels at scale.
 	measureLabel(text string, px, scale float64) int32
-	showCursor(tip fpoint, opacity, size, round float64, tagOnly bool, look cursorLook)
+	showCursor(f cursorFrame, look cursorLook)
 	hideCursor()
 	showEffects(f cursorFrame, scale float64)
 	hideEffects()
@@ -560,7 +560,7 @@ func (u *cursorUI) traceFrame(now, began time.Time, animating bool) {
 // show hands one frame to the view.
 func (u *cursorUI) show(f cursorFrame) {
 	if f.Cursor {
-		u.view.showCursor(f.Tip, f.Opacity, f.Size, f.Round, f.Needle > 0, u.look)
+		u.view.showCursor(f, u.look)
 	} else {
 		u.view.hideCursor()
 	}

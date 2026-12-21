@@ -180,8 +180,8 @@ func TestEachAgentGetsItsOwnCursorColourAndName(t *testing.T) {
 	if want := (color.RGBA{R: 0x11, G: 0x22, B: 0x33, A: 0xFF}); painter.accent != want {
 		t.Errorf("WINUSE_CURSOR_COLOR #112233 gave %v", painter.accent)
 	}
-	if got := reviewer.labels; len(got) != 1 || got[0] != `click "Save"` || reviewer.names[0] != "" {
-		t.Errorf("reviewer's labels = %q under %q, want no name while it is the only Agent", got, reviewer.names)
+	if got := reviewer.labels; len(got) != 1 || got[0] != `click "Save"` || reviewer.names[0] != "reviewer" {
+		t.Errorf("reviewer's labels = %q under %q, want its name from its first Action, the only Agent or not", got, reviewer.names)
 	}
 	if got := reviewer.anchors; len(got) != 2 || got[0] != 101 || got[1] != 202 {
 		t.Errorf("reviewer's anchors = %v, want each Action's Window", got)
@@ -299,8 +299,8 @@ func TestAHeadlessClickShowsItsAgentsCursor(t *testing.T) {
 	if strings.Join(c.log, " ") != "travel click" {
 		t.Errorf("reviewer's cursor did %v, want travel then click", c.log)
 	}
-	if len(c.labels) != 1 || c.labels[0] != `click "Save"` || c.names[0] != "" || c.anchors[0] != 101 {
-		t.Errorf("labels %q anchors %v, want reviewer's click above window 101", c.labels, c.anchors)
+	if len(c.labels) != 1 || c.labels[0] != `click "Save"` || c.names[0] != "reviewer" || c.anchors[0] != 101 {
+		t.Errorf("labels %q names %q anchors %v, want reviewer's named click above window 101", c.labels, c.names, c.anchors)
 	}
 	if f.base.log != nil {
 		t.Errorf("the default cursor moved for reviewer: %v", f.base.log)

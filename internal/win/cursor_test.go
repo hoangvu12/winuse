@@ -773,6 +773,8 @@ func validPremultiplied(p uint32) bool {
 	return p>>16&0xFF <= a && p>>8&0xFF <= a && p&0xFF <= a
 }
 
+var agentFill = CursorPalette[1]
+
 func TestArrowPixels(t *testing.T) {
 	for _, scale := range []float64{1, 1.5, 2} {
 		r := arrowReach(scale)
@@ -780,7 +782,7 @@ func TestArrowPixels(t *testing.T) {
 		c := float64(r)
 		draw := func(size, round float64) *surface {
 			s := &surface{w: n, h: n, pix: make([]uint32, n*n)}
-			s.drawCursorShape(newCursorShape(scale, size, round), fpoint{X: c, Y: c}, scale, 1, Rect{Right: int32(n), Bottom: int32(n)})
+			s.drawCursorShape(newCursorShape(scale, size, round), fpoint{X: c, Y: c}, scale, 1, agentFill, Rect{Right: int32(n), Bottom: int32(n)})
 			return s
 		}
 		s := draw(1, 0)
@@ -801,8 +803,8 @@ func TestArrowPixels(t *testing.T) {
 				switch {
 				case sd < -1:
 					fills++
-					if d := colourDist(p, cursorArrowFill); p>>24 != 0xFF || d > 3 {
-						t.Fatalf("scale %v: fill pixel (%d,%d) = %#08x, want the ink %v", scale, x, y, p, cursorArrowFill)
+					if d := colourDist(p, agentFill); p>>24 != 0xFF || d > 3 {
+						t.Fatalf("scale %v: fill pixel (%d,%d) = %#08x, want the Agent's colour %v", scale, x, y, p, agentFill)
 					}
 				case sd > 0.75 && sd < rim-0.75:
 					rims++
@@ -845,15 +847,15 @@ func TestArrowPixels(t *testing.T) {
 		dot := newCursorShape(scale, 1, 1)
 		d := draw(1, 1)
 		at := func(p fpoint) uint32 { return d.pix[int(c+p.Y)*n+int(c+p.X)] }
-		if p := at(fpoint{X: 0.5, Y: 0.5}); p>>24 != 0xFF || colourDist(p, cursorArrowFill) > 3 {
-			t.Errorf("scale %v: the dot on the tip = %#08x, want the ink", scale, p)
+		if p := at(fpoint{X: 0.5, Y: 0.5}); p>>24 != 0xFF || colourDist(p, agentFill) > 3 {
+			t.Errorf("scale %v: the dot on the tip = %#08x, want the Agent's colour", scale, p)
 		}
 		if p := at(fpoint{X: 8 * scale, Y: 8 * scale}); p>>24 > 0x60 {
 			t.Errorf("scale %v: the rounded cursor still shows in the arrow's body: %#08x", scale, p)
 		}
 		ink := 0.0
 		for _, p := range d.pix {
-			if p>>24 == 0xFF && colourDist(p, cursorArrowFill) < 40 {
+			if p>>24 == 0xFF && colourDist(p, agentFill) < 40 {
 				ink++
 			}
 		}
@@ -877,13 +879,13 @@ func TestDrawRingAndNeedle(t *testing.T) {
 	const tw, th = 260, 60
 	tail := &surface{w: tw, h: th, pix: make([]uint32, tw*th)}
 	needle := cursorFrame{Opacity: 1, Size: 0.8, Needle: 1, NeedleLen: 180, NeedleWidth: 10, Heading: fpoint{X: 1}}
-	tail.drawFlight(needle, fpoint{X: 230, Y: 30}, 1, Rect{Right: tw, Bottom: th})
+	tail.drawFlight(needle, fpoint{X: 230, Y: 30}, 1, agentFill, Rect{Right: tw, Bottom: th})
 	ink := func(x, y int) bool {
 		p := tail.pix[y*tw+x]
-		return p>>24 == 0xFF && colourDist(p, cursorArrowFill) < 40
+		return p>>24 == 0xFF && colourDist(p, agentFill) < 40
 	}
 	if !ink(225, 30) || !ink(225, 33) || !ink(100, 30) || ink(100, 33) {
-		t.Error("the needle is ink along its middle, thick at the head and thin toward its tail")
+		t.Error("the needle is the Agent's colour along its middle, thick at the head and thin toward its tail")
 	}
 	if p := tail.pix[30*tw+30]; p>>24 == 0xFF {
 		t.Errorf("past the tail's end = %#08x, want it gone", p)
@@ -1079,10 +1081,10 @@ func (v *fakeCursorView) monitorAt(fpoint) (Rect, uint32) {
 func (v *fakeCursorView) measureLabel(s string, px, scale float64) int32 {
 	return int32(7 * px / cursorPillFontPx * scale * float64(len([]rune(s))))
 }
-func (v *fakeCursorView) showCursor(tip fpoint, op, size, round float64, tagOnly bool, look cursorLook) {
+func (v *fakeCursorView) showCursor(f cursorFrame, look cursorLook) {
 	v.with(func(s *fakeViewState) {
-		s.cursor, s.tip, s.opacity, s.look = true, tip, op, look
-		s.size, s.round, s.tagOnly = size, round, tagOnly
+		s.cursor, s.tip, s.opacity, s.look = true, f.Tip, f.Opacity, look
+		s.size, s.round, s.tagOnly = f.Size, f.Round, f.Needle > 0
 	})
 }
 func (v *fakeCursorView) hideCursor() { v.with(func(s *fakeViewState) { s.cursor = false }) }
@@ -1409,5 +1411,112 @@ func TestNewAgentCursorIsRefusedOffline(t *testing.T) {
 	}
 	if _, err := NewAgentCursor(nil); err == nil {
 		t.Error("a nil UI thread is an error")
+	}
+}
+
+func hopFrames(reduced bool) (frames []cursorFrame, landed time.Duration) {
+	m := cursorModel{idle: time.Hour}
+	start := Rect{Left: 200, Top: 120, Right: 240, Bottom: 140}
+	target := Rect{Left: 1380, Top: 380, Right: 1460, Bottom: 412}
+	m.startClick(t0.Add(-time.Second), start, 1, true)
+	m.appear = t0.Add(-time.Hour)
+	m.startGlide(t0, start, target, 1, reduced, GlideFull)
+	landed = m.path.dur
+	for el := time.Duration(0); el <= landed+cursorLandHold+cursorRegrow+40*time.Millisecond; el += cursorFrameInterval {
+		frames = append(frames, m.advance(t0.Add(el)))
+	}
+	return frames, landed
+}
+
+func TestTheTagSmearsInFlightSquashesOnLandingAndRestsWhole(t *testing.T) {
+	pill := Rect{Left: 13, Top: 16, Right: 73, Bottom: 38}
+	frames, landed := hopFrames(false)
+	at := func(el time.Duration) tagPose { return tagPoseFor(frames[el/cursorFrameInterval], pill, 1) }
+	if p := at(0); p != tagAtRest {
+		t.Errorf("before the hop the tag is at rest: %+v", p)
+	}
+	mid := frames[landed/2/cursorFrameInterval]
+	if p := at(landed / 2); p.Stretch <= 1.2 || p.Thin >= 1 || p.Heading != mid.Heading || mid.Needle != 1 {
+		t.Errorf("mid-hop the tag stretches along the needle's heading and thins across it: %+v for %+v", p, mid)
+	}
+	if p := at(landed + cursorLandHold/2); p.Grow >= 0.9 || p.Stretch != 1 || p.Thin != 1 {
+		t.Errorf("while the dot holds the tag is squashed and no longer smeared: %+v", p)
+	}
+	over := 0.0
+	for el := landed + cursorLandHold; el < landed+cursorLandHold+cursorRegrow; el += cursorFrameInterval {
+		over = math.Max(over, at(el).Grow)
+	}
+	if over <= 1 {
+		t.Errorf("the tag springs back past its size with the arrow, at most %v", over)
+	}
+	if p := tagPoseFor(frames[len(frames)-1], pill, 1); p != tagAtRest {
+		t.Errorf("after the spring the tag is at rest: %+v", p)
+	}
+	still, _ := hopFrames(true)
+	for i, f := range still {
+		if p := tagPoseFor(f, pill, 1); p != tagAtRest {
+			t.Fatalf("with animations off the tag only moves, frame %d: %+v", i, p)
+		}
+	}
+}
+
+func TestTheSmearedTagTrailsBehindItsLeadingEndInsideTheWindow(t *testing.T) {
+	for _, scale := range []float64{1, 2} {
+		look := cursorLook{Scale: scale, Name: "claude", Pill: Rect{
+			Left: scaled(cursorPillOffsetX, scale), Top: scaled(cursorPillOffsetY, scale),
+			Right: scaled(cursorPillOffsetX+60, scale), Bottom: scaled(cursorPillOffsetY+cursorPillHeight, scale),
+		}}
+		l := layoutCursorWindow(look)
+		base := newSurface(l.W, l.H)
+		base.drawPill(l.Pill, scale, agentFill)
+		inked := func(s *surface) Rect {
+			r := Rect{Left: l.W, Top: l.H}
+			for y := range s.h {
+				for x := range s.w {
+					if p := s.pix[y*s.w+x]; p>>24 == 0xFF && colourDist(p, agentFill) < 8 {
+						r = Rect{Left: min(r.Left, int32(x)), Top: min(r.Top, int32(y)), Right: max(r.Right, int32(x)+1), Bottom: max(r.Bottom, int32(y)+1)}
+					}
+				}
+			}
+			return r
+		}
+		rest := inked(&base)
+		for _, h := range []fpoint{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}} {
+			f := cursorFrame{Size: arrowGrowMax(), Needle: 1, NeedleLen: cursorNeedleMax * scale, NeedleWidth: cursorNeedleRest * (1 - cursorNeedleThin) * scale, Heading: h}
+			pose := tagPoseFor(f, look.Pill, scale)
+			out := newSurface(l.W, l.H)
+			out.drawTag(base.pix, pillShadowBounds(l.Pill, scale), l.Pill, l.Tip, pose)
+			got := inked(&out)
+			along := func(r Rect) (lead, trail float64) {
+				switch h {
+				case fpoint{X: 1}:
+					return float64(r.Right), float64(r.Width())
+				case fpoint{X: -1}:
+					return float64(-r.Left), float64(r.Width())
+				case fpoint{Y: 1}:
+					return float64(r.Bottom), float64(r.Height())
+				}
+				return float64(-r.Top), float64(r.Height())
+			}
+			leadRest, lenRest := along(rest)
+			lead, length := along(got)
+			still := tagPose{Grow: pose.Grow, Stretch: 1, Thin: 1}
+			plain := newSurface(l.W, l.H)
+			plain.drawTag(base.pix, pillShadowBounds(l.Pill, scale), l.Pill, l.Tip, still)
+			leadStill, _ := along(inked(&plain))
+			if math.Abs(lead-leadStill) > 2 || length < lenRest+0.3*cursorNeedleMax*scale*cursorTagSmear {
+				t.Errorf("scale %v heading %+v: the tag's leading end sits at %v (unsmeared %v, at rest %v) and it is %v long (at rest %v): want the end held and a trail", scale, h, lead, leadStill, leadRest, length, lenRest)
+			}
+			edge := 0
+			for x := range out.w {
+				edge += int(out.pix[x]>>24) + int(out.pix[(out.h-1)*out.w+x]>>24)
+			}
+			for y := range out.h {
+				edge += int(out.pix[y*out.w]>>24) + int(out.pix[y*out.w+out.w-1]>>24)
+			}
+			if edge != 0 {
+				t.Errorf("scale %v heading %+v: the smeared tag reaches the window's edge, where it would be cut", scale, h)
+			}
+		}
 	}
 }

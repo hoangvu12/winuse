@@ -268,7 +268,7 @@ func needleSD(dir fpoint, length, head, tail, x, y float64) float64 {
 	return math.Hypot(x-t*dx, y-t*dy) - (head + (tail-head)*t)
 }
 
-func (s *surface) paintInk(box Rect, scale, op float64, sd func(x, y float64) float64) {
+func (s *surface) paintInk(box Rect, scale, op float64, fill color.RGBA, sd func(x, y float64) float64) {
 	rim, blur := cursorArrowRim*scale, cursorArrowShadowBlur*scale
 	ox, oy := cursorArrowShadowX*scale, cursorArrowShadowY*scale
 	x0, y0, x1, y1 := s.clipBox(box)
@@ -285,7 +285,7 @@ func (s *surface) paintInk(box Rect, scale, op float64, sd func(x, y float64) fl
 				p = over(p, premultiply(cursorRimColor, cov))
 			}
 			if cov := clamp01(0.5 - d); cov > 0 {
-				p = over(p, premultiply(cursorArrowFill, cov))
+				p = over(p, premultiply(fill, cov))
 			}
 			if p == 0 {
 				continue
@@ -299,14 +299,14 @@ func (s *surface) paintInk(box Rect, scale, op float64, sd func(x, y float64) fl
 	}
 }
 
-func (s *surface) drawCursorShape(sh cursorShape, tip fpoint, scale, op float64, box Rect) {
-	s.paintInk(box, scale, op, func(x, y float64) float64 { return sh.sd(x-tip.X, y-tip.Y) })
+func (s *surface) drawCursorShape(sh cursorShape, tip fpoint, scale, op float64, fill color.RGBA, box Rect) {
+	s.paintInk(box, scale, op, fill, func(x, y float64) float64 { return sh.sd(x-tip.X, y-tip.Y) })
 }
 
-func (s *surface) drawFlight(f cursorFrame, tip fpoint, scale float64, box Rect) {
+func (s *surface) drawFlight(f cursorFrame, tip fpoint, scale float64, fill color.RGBA, box Rect) {
 	sh := newCursorShape(scale, f.Size, f.Round)
 	head, tail := f.NeedleWidth/2, cursorNeedleTail*scale
-	s.paintInk(box, scale, f.Opacity, func(x, y float64) float64 {
+	s.paintInk(box, scale, f.Opacity, fill, func(x, y float64) float64 {
 		x, y = x-tip.X, y-tip.Y
 		return sh.sd(x, y)*(1-f.Needle) + needleSD(f.Heading, f.NeedleLen, head, tail, x, y)*f.Needle
 	})
@@ -349,6 +349,64 @@ func (s *surface) drawPill(r Rect, scale float64, accent color.RGBA) {
 	})
 	s.fillSDF(box, cursorRimColor, 1, func(x, y float64) float64 { return roundRectSD(l, t, rt, b, rad, x, y) - rim })
 	s.fillSDF(r, accent, 1, func(x, y float64) float64 { return roundRectSD(l, t, rt, b, rad, x, y) })
+}
+
+func bilinear(pix []uint32, w, h int, x, y float64) uint32 {
+	x, y = x-0.5, y-0.5
+	x0, y0 := math.Floor(x), math.Floor(y)
+	fx, fy := x-x0, y-y0
+	var ch [4]float64
+	for _, c := range [4]struct {
+		dx, dy int
+		w      float64
+	}{{0, 0, (1 - fx) * (1 - fy)}, {1, 0, fx * (1 - fy)}, {0, 1, (1 - fx) * fy}, {1, 1, fx * fy}} {
+		px, py := int(x0)+c.dx, int(y0)+c.dy
+		if px < 0 || py < 0 || px >= w || py >= h || c.w == 0 {
+			continue
+		}
+		p := pix[py*w+px]
+		for i := range ch {
+			ch[i] += c.w * float64(p>>(8*uint(i))&0xFF)
+		}
+	}
+	var out uint32
+	for i, v := range ch {
+		out |= uint32(math.Round(v)) << (8 * uint(i))
+	}
+	return out
+}
+
+func (s *surface) drawTag(base []uint32, from, pill Rect, tip fpoint, p tagPose) {
+	h := p.Heading
+	c0 := rectCentre(pill)
+	reach := (math.Abs(h.X)*float64(pill.Width()) + math.Abs(h.Y)*float64(pill.Height())) / 2
+	c1 := tip.add(c0.add(tip.scaled(-1)).scaled(p.Grow)).add(h.scaled(-(p.Stretch - 1) * reach * p.Grow))
+	forward := func(v fpoint) fpoint {
+		along := v.X*h.X + v.Y*h.Y
+		return v.scaled(p.Thin).add(h.scaled((p.Stretch - p.Thin) * along)).scaled(p.Grow)
+	}
+	back := func(v fpoint) fpoint {
+		along := v.X*h.X + v.Y*h.Y
+		return v.scaled(1 / p.Thin).add(h.scaled((1/p.Stretch - 1/p.Thin) * along)).scaled(1 / p.Grow)
+	}
+	box := Rect{Left: math.MaxInt32, Top: math.MaxInt32, Right: math.MinInt32, Bottom: math.MinInt32}
+	for _, corner := range []fpoint{
+		{X: float64(from.Left), Y: float64(from.Top)}, {X: float64(from.Right), Y: float64(from.Top)},
+		{X: float64(from.Left), Y: float64(from.Bottom)}, {X: float64(from.Right), Y: float64(from.Bottom)},
+	} {
+		q := c1.add(forward(corner.add(c0.scaled(-1))))
+		box.Left, box.Top = min(box.Left, int32(math.Floor(q.X))), min(box.Top, int32(math.Floor(q.Y)))
+		box.Right, box.Bottom = max(box.Right, int32(math.Ceil(q.X))), max(box.Bottom, int32(math.Ceil(q.Y)))
+	}
+	x0, y0, x1, y1 := s.clipBox(box)
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			q := c0.add(back(fpoint{X: float64(x) + 0.5 - c1.X, Y: float64(y) + 0.5 - c1.Y}))
+			if px := bilinear(base, s.w, s.h, q.X, q.Y); px != 0 {
+				s.pix[y*s.w+x] = over(s.pix[y*s.w+x], px)
+			}
+		}
+	}
 }
 
 // clipBox clips r to the surface.

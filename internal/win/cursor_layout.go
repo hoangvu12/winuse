@@ -240,6 +240,39 @@ func pillShadowBounds(pill Rect, scale float64) Rect {
 	return Rect{Left: pill.Left - g, Top: pill.Top - g, Right: pill.Right + g, Bottom: pill.Bottom + g + off}
 }
 
+type tagPose struct {
+	Grow, Stretch, Thin float64
+	Heading             fpoint
+}
+
+var tagAtRest = tagPose{Grow: 1, Stretch: 1, Thin: 1}
+
+func tagPoseFor(f cursorFrame, pill Rect, scale float64) tagPose {
+	p := tagAtRest
+	p.Grow = 1 - cursorTagSquash*(1-f.Size)
+	rest := cursorNeedleRest * scale
+	along := math.Abs(f.Heading.X)*float64(pill.Width()) + math.Abs(f.Heading.Y)*float64(pill.Height())
+	if f.Needle <= 0 || along <= 0 {
+		return p
+	}
+	p.Heading = f.Heading
+	p.Stretch = 1 + cursorTagSmear*f.Needle*math.Max(f.NeedleLen-rest, 0)/along
+	p.Thin = 1 - cursorTagThin*f.Needle*(1-f.NeedleWidth/rest)
+	return p
+}
+
+func tagReach(pill Rect, scale float64) Rect {
+	r := pillShadowBounds(pill, scale)
+	grow := 1 + cursorTagSquash*(arrowGrowMax()-1)
+	trail := cursorTagSmear * (cursorNeedleMax - cursorNeedleRest) * scale
+	stretch := trail / float64(min(pill.Width(), pill.Height()))
+	outset := float64(max(pill.Left-r.Left, r.Bottom-pill.Bottom))
+	pad := int32(math.Ceil((trail+stretch*outset)*grow)) + 2
+	grown := func(v int32) int32 { return int32(math.Round(float64(v) * grow)) }
+	r = unionRect(r, Rect{Left: grown(r.Left), Top: grown(r.Top), Right: grown(r.Right), Bottom: grown(r.Bottom)})
+	return Rect{Left: r.Left - pad, Top: r.Top - pad, Right: r.Right + pad, Bottom: r.Bottom + pad}
+}
+
 // cursorLook is everything the cursor window's pixels depend on; the
 // window is re-rendered only when it changes, and merely moved while the
 // cursor travels.
@@ -262,13 +295,13 @@ type cursorWindowLayout struct {
 }
 
 // layoutCursorWindow computes the window geometry for look: the union of
-// the arrow's box and the tag with its shadow, so the window is only as
-// large as what it shows.
+// the arrow's box and the tag's reach, so the window is only as large as
+// what it shows.
 func layoutCursorWindow(look cursorLook) cursorWindowLayout {
 	b := arrowBounds(look.Scale)
 	hasPill := look.Name != "" && look.Pill.Width() > 0 && look.Pill.Height() > 0
 	if hasPill {
-		b = unionRect(b, pillShadowBounds(look.Pill, look.Scale))
+		b = unionRect(b, tagReach(look.Pill, look.Scale))
 	}
 	l := cursorWindowLayout{
 		W: b.Width(), H: b.Height(),

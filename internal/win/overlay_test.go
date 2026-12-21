@@ -36,46 +36,30 @@ func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	}
 }
 
-func TestPresenceLookNamesTheLiveAgentsAndDotsThemWhenSeveral(t *testing.T) {
+func TestPresenceLookGivesEachLiveAgentItsNameAndColourAndCountsTheRest(t *testing.T) {
 	cfg := defaultPresence
-	if parts := presenceLook(cfg, []presenceAgent{{label: ""}}); parts.status != "winuse · working" || parts.key != "Esc" || parts.how != "to stop" || parts.dots != nil {
+	if parts := presenceLook(cfg, []presenceAgent{{label: "", color: cursorAccent}}); len(parts.agents) != 1 || parts.agents[0] != (agentChip{"winuse", cursorAccent}) || parts.key != "Esc" || parts.how != "to stop" || parts.more != "" {
 		t.Errorf("the default Agent alone: %+v", parts)
 	}
-	if parts := presenceLook(cfg, []presenceAgent{{label: "claude", color: CursorPalette[1]}}); parts.status != "claude · working" || parts.dots != nil {
-		t.Errorf("claude alone: %+v", parts)
-	}
 	parts := presenceLook(cfg, []presenceAgent{{label: "claude", color: CursorPalette[1]}, {label: "", color: cursorAccent}})
-	if parts.status != "claude and winuse · working" || len(parts.dots) != 2 || parts.dots[0] != CursorPalette[1] || parts.dots[1] != cursorAccent {
+	if len(parts.agents) != 2 || parts.agents[0] != (agentChip{"claude", CursorPalette[1]}) || parts.agents[1] != (agentChip{"winuse", cursorAccent}) || parts.more != "" {
 		t.Errorf("two Agents: %+v", parts)
 	}
-}
-
-func TestPresenceStatusListsUpToThreeNamesThenCounts(t *testing.T) {
-	c := defaultPresence
-	for _, tc := range []struct {
-		names []string
-		want  string
-	}{
-		{[]string{"a"}, "a · working"},
-		{[]string{"a", "b"}, "a and b · working"},
-		{[]string{"a", "b", "c"}, "a, b and c · working"},
-		{[]string{"a", "b", "c", "d", "e"}, "a, b and 3 others · working"},
-	} {
-		if got := presenceStatus(c, tc.names); got != tc.want {
-			t.Errorf("%v: %q, want %q", tc.names, got, tc.want)
-		}
+	five := []presenceAgent{{label: "a"}, {label: "b"}, {label: "c"}, {label: "d"}, {label: "e"}}
+	if parts := presenceLook(cfg, five[:3]); len(parts.agents) != 3 || parts.more != "" {
+		t.Errorf("three Agents are all named: %+v", parts)
+	}
+	if parts := presenceLook(cfg, five); len(parts.agents) != 2 || parts.agents[1].name != "b" || parts.more != "+3" {
+		t.Errorf("five Agents: the first two named and the rest counted: %+v", parts)
 	}
 }
 
 func TestPresenceConfigOverridesWhatItSetsAndIgnoresTheRest(t *testing.T) {
-	c := parsePresenceConfig([]byte(`{"accent":"#ff8800","status":"{agent} is driving","stopHint":"Esc to cancel","lingerSeconds":3}`))
+	c := parsePresenceConfig([]byte(`{"accent":"#ff8800","stopHint":"Esc to cancel","lingerSeconds":3}`))
 	if c.accent != (color.RGBA{R: 0xFF, G: 0x88, A: 0xFF}) || c.stopHint != "Esc to cancel" || c.linger != 3*time.Second {
 		t.Errorf("parsed %+v", c)
 	}
-	if got := presenceStatus(c, []string{"a", "b"}); got != "a and b is driving" {
-		t.Errorf("a status without its own plural serves several Agents too: %q", got)
-	}
-	bad := parsePresenceConfig([]byte(`{"accent":"blue","lingerSeconds":-1,"status":"  "}`))
+	bad := parsePresenceConfig([]byte(`{"accent":"blue","lingerSeconds":-1,"stopHint":"  "}`))
 	if bad != defaultPresence {
 		t.Errorf("bad values keep the defaults: %+v", bad)
 	}
@@ -84,28 +68,34 @@ func TestPresenceConfigOverridesWhatItSetsAndIgnoresTheRest(t *testing.T) {
 	}
 }
 
-func TestLabelLayoutPutsDotsStatusKeyAndHintInARowAndCapsTheWidth(t *testing.T) {
-	one := layoutLabel(0, 200, 20, 50, 1, 1000)
-	if len(one.dots) != 0 || one.status.Left != one.body.Left+scaled(labelPadX, 1) || one.status.Width() != 200 {
-		t.Errorf("one Agent: no dots, the status first: %+v", one)
+func TestLabelLayoutGroupsWhoApartFromHowToStopAndCutsNamesToTheWidth(t *testing.T) {
+	one := layoutLabel([]int32{60}, 0, 20, 50, 1, 1000)
+	if len(one.dots) != 1 || one.dots[0].Left <= one.body.Left || one.names[0].Left <= one.dots[0].Right || one.names[0].Width() != 60 {
+		t.Errorf("one Agent: its dot, then its name: %+v", one)
 	}
-	if one.key.Left <= one.status.Right || one.how.Left <= one.key.Right || one.how.Right >= one.body.Right {
-		t.Errorf("status %+v, key %+v, hint %+v in %+v", one.status, one.key, one.how, one.body)
+	if one.key.Left <= one.names[0].Right || one.how.Left <= one.key.Right || one.how.Right >= one.body.Right {
+		t.Errorf("name %+v, key %+v, hint %+v in %+v", one.names[0], one.key, one.how, one.body)
 	}
-	several := layoutLabel(3, 200, 20, 50, 1, 1000)
-	if len(several.dots) != 3 || several.dots[2].Right >= several.status.Left || several.body.Width() <= one.body.Width() {
-		t.Errorf("three Agents: three dots before the status: %+v", several)
+	if within, between := one.how.Left-one.key.Right, one.key.Left-one.names[0].Right; within >= between || one.names[0].Left-one.dots[0].Right >= between {
+		t.Errorf("the gap between the two groups (%d) must be wider than the gaps inside them: %+v", between, one)
 	}
-	narrow := layoutLabel(0, 2000, 20, 50, 1, 400)
-	if narrow.body.Width() != 400 || !narrow.statusCut || narrow.how.Width() != 50 {
-		t.Errorf("a long status is cut so the label is 400 wide and the hint whole: %+v", narrow)
+	several := layoutLabel([]int32{60, 70, 80}, 24, 20, 50, 1, 1000)
+	if len(several.dots) != 3 || several.dots[1].Left <= several.names[0].Right || several.more.Left <= several.names[2].Right || several.key.Left <= several.more.Right {
+		t.Errorf("three Agents and a count: each dot before its name, the count after them: %+v", several)
 	}
-	if big := layoutLabel(0, 400, 40, 100, 2, 4000); big.body.Height() != 2*one.body.Height() {
+	if between, toStop := several.dots[1].Left-several.names[0].Right, several.key.Left-several.more.Right; between <= several.names[0].Left-several.dots[0].Right || between >= toStop {
+		t.Errorf("Agents sit further apart than a dot from its name and closer than the stop hint: %+v", several)
+	}
+	narrow := layoutLabel([]int32{2000, 40}, 0, 20, 50, 1, 400)
+	if narrow.body.Width() != 400 || narrow.names[1].Width() != 40 || narrow.names[0].Width() >= 400 || narrow.how.Width() != 50 {
+		t.Errorf("the long name alone is cut so the label is 400 wide, the short name and the hint whole: %+v", narrow)
+	}
+	if big := layoutLabel([]int32{120}, 0, 40, 100, 2, 4000); big.body.Height() != 2*one.body.Height() {
 		t.Errorf("at 200 %% the label is %d high, want %d", big.body.Height(), 2*one.body.Height())
 	}
 }
 
-func TestTheStatusCopiesAddUpToThePlainTextAndEachDimsItsOwnPart(t *testing.T) {
+func TestTheNameCopiesAddUpToThePlainTextAndEachDimsItsOwnPart(t *testing.T) {
 	text := newLabelText()
 	if text == nil {
 		t.Skip("no memory DC for the label's text")
@@ -113,10 +103,10 @@ func TestTheStatusCopiesAddUpToThePlainTextAndEachDimsItsOwnPart(t *testing.T) {
 	defer text.close()
 	parts := presenceLook(defaultPresence, []presenceAgent{{label: "reviewer"}})
 	a := renderLabel(text, parts, 1.5, labelLight, 2000)
-	r := a.l.status
-	cov, _ := text.cover(r, parts.status, scaled(labelFontPx, 1.5), labelFace, labelStatusWeight, false, false)
+	r := a.l.names[0]
+	cov := text.cover(r, parts.agents[0].name, scaled(labelFontPx, 1.5), labelNameFace, labelNameWeight, false)
 	plain := newSurface(a.l.w, a.l.h)
-	plain.inkCoverage(r, cov, labelLight.ink, labelLight.statusOpacity)
+	plain.inkCoverage(r, cov, labelLight.ink, labelLight.nameOpacity)
 	composite := func(op [3]float64) surface {
 		out := newSurface(a.l.w, a.l.h)
 		for i, w := range a.words {
@@ -138,7 +128,7 @@ func TestTheStatusCopiesAddUpToThePlainTextAndEachDimsItsOwnPart(t *testing.T) {
 		}
 	}
 	if inked == 0 {
-		t.Fatal("the status drew nothing")
+		t.Fatal("the name drew nothing")
 	}
 	third := int(r.Width()) / 3
 	sum := func(s surface, x0, x1 int) (n int) {
@@ -283,11 +273,12 @@ func TestTheDefaultLabelShowsItsWholeTextOnA1920WideScreen(t *testing.T) {
 	parts := presenceLook(defaultPresence, []presenceAgent{{label: ""}})
 	for _, scale := range []float64{1, 1.25, 1.5, 2} {
 		maxW := int32(1920 * labelMaxWidth)
-		if art := renderCluster(text, parts, scale, labelDark, maxW); art.label.status != "winuse · working" {
-			t.Errorf("at %v%% the label reads %q", scale*100, art.label.status)
+		if art := renderCluster(text, parts, scale, labelDark, maxW); len(art.label.names) != 1 || art.label.names[0] != "winuse" {
+			t.Errorf("at %v%% the label names %q", scale*100, art.label.names)
 		}
 	}
-	if art := renderLabel(text, parts, 1, labelLight, 150); !strings.HasSuffix(art.status, "...") || len(art.status) >= len(parts.status) {
-		t.Errorf("on a narrow screen the status is cut with an ellipsis, got %q", art.status)
+	long := presenceLook(defaultPresence, []presenceAgent{{label: "release-notes-writer"}})
+	if art := renderLabel(text, long, 1, labelLight, 200); !strings.HasSuffix(art.names[0], "…") || !strings.HasPrefix(long.agents[0].name, strings.TrimSuffix(art.names[0], "…")) || art.l.body.Width() > 200 {
+		t.Errorf("on a narrow screen a long name is cut with an ellipsis and the label fits, got %q in %+v", art.names, art.l.body)
 	}
 }

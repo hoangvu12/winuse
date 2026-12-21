@@ -3,6 +3,7 @@ package win
 import (
 	"image/color"
 	"math"
+	"slices"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -155,55 +156,79 @@ func renderOrb(scale float64) orbArt {
 type labelLayout struct {
 	w, h, margin int32
 	body         Rect
-	dots         []Rect
-	status       Rect
+	dots, names  []Rect
+	more         Rect
 	key, how     Rect
-	statusCut    bool
 }
 
-func layoutLabel(dots int, statusW, keyW, howW int32, scale float64, maxW int32) labelLayout {
-	pad, gap := scaled(labelPadX, scale), scaled(labelGap, scale)
+func (l labelLayout) who() Rect {
+	return Rect{Left: l.names[0].Left, Top: l.body.Top, Right: l.names[len(l.names)-1].Right, Bottom: l.body.Bottom}
+}
+
+func fitWidths(ws []int32, room int32) []int32 {
+	total := func(limit int32) (sum int32) {
+		for _, w := range ws {
+			sum += min(w, limit)
+		}
+		return sum
+	}
+	lo, hi := int32(0), slices.Max(ws)
+	for lo < hi {
+		if mid := (lo + hi + 1) / 2; total(mid) <= room {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	out := make([]int32, len(ws))
+	for i, w := range ws {
+		out[i] = min(w, lo)
+	}
+	return out
+}
+
+func layoutLabel(nameW []int32, moreW, keyW, howW int32, scale float64, maxW int32) labelLayout {
+	pad := scaled(labelPadX, scale)
+	dot, dotGap := scaled(labelDot, scale), scaled(labelDotGap, scale)
+	agentGap, groupGap := scaled(labelAgentGap, scale), scaled(labelGroupGap, scale)
 	keyPad, keyGap := scaled(labelKeyPadX, scale), scaled(labelKeyGap, scale)
-	dot, dotGap, dotText := scaled(labelDot, scale), scaled(labelDotGap, scale), scaled(labelDotTextGap, scale)
 	bh := scaled(labelHeight, scale)
 	margin := int32(math.Ceil((labelShadowY + 2*labelShadowBlur + 1) * scale))
-	dotsW := int32(0)
-	if dots > 0 {
-		dotsW = int32(dots)*dot + int32(dots-1)*dotGap + dotText
-	}
 	capW := keyW + 2*keyPad
-	fixed := 2*pad + dotsW + gap + capW + keyGap + howW
-	l := labelLayout{h: bh + 2*margin, margin: margin}
-	if room := maxW - fixed; statusW > room {
-		statusW = max(room, 0)
-		l.statusCut = true
+	n := int32(len(nameW))
+	fixed := 2*pad + n*(dot+dotGap) + (n-1)*agentGap + groupGap + capW + keyGap + howW
+	if moreW > 0 {
+		fixed += agentGap + moreW
 	}
-	bw := fixed + statusW
-	l.w = bw + 2*margin
-	l.body = Rect{Left: margin, Top: margin, Right: margin + bw, Bottom: margin + bh}
-	x := l.body.Left + pad
-	mid := (l.body.Top + l.body.Bottom) / 2
-	for range dots {
+	nameW = fitWidths(nameW, max(maxW-fixed, 0))
+	l := labelLayout{h: bh + 2*margin, margin: margin}
+	x := margin + pad
+	top, mid := margin, margin+bh/2
+	for _, w := range nameW {
 		l.dots = append(l.dots, Rect{Left: x, Top: mid - dot/2, Right: x + dot, Bottom: mid - dot/2 + dot})
 		x += dot + dotGap
+		l.names = append(l.names, Rect{Left: x, Top: top, Right: x + w, Bottom: top + bh})
+		x += w + agentGap
 	}
-	if dots > 0 {
-		x += dotText - dotGap
+	if moreW > 0 {
+		l.more = Rect{Left: x, Top: top, Right: x + moreW, Bottom: top + bh}
+		x += moreW + agentGap
 	}
-	l.status = Rect{Left: x, Top: l.body.Top, Right: x + statusW, Bottom: l.body.Bottom}
-	x = l.status.Right + gap
+	x += groupGap - agentGap
 	kh := scaled(labelKeyHeight, scale)
 	l.key = Rect{Left: x, Top: mid - kh/2, Right: x + capW, Bottom: mid - kh/2 + kh}
 	x = l.key.Right + keyGap
-	l.how = Rect{Left: x, Top: l.body.Top, Right: x + howW, Bottom: l.body.Bottom}
+	l.how = Rect{Left: x, Top: top, Right: x + howW, Bottom: top + bh}
+	l.body = Rect{Left: margin, Top: top, Right: l.how.Right + pad, Bottom: top + bh}
+	l.w = l.body.Width() + 2*margin
 	return l
 }
 
 type labelArt struct {
-	body   surface
-	words  [3]surface
-	l      labelLayout
-	status string
+	body  surface
+	words [3]surface
+	l     labelLayout
+	names []string
 }
 
 func shimmerWeights(u float64) [3]float64 {
@@ -216,10 +241,15 @@ func shimmerWeights(u float64) [3]float64 {
 func renderLabel(t *labelText, parts clusterParts, scale float64, theme labelTheme, maxW int32) labelArt {
 	h := scaled(labelFontPx, scale)
 	kh := scaled(labelKeyFontPx, scale)
-	statusW := t.measure(parts.status, h, labelFace, labelStatusWeight)
-	keyW := t.measure(parts.key, kh, labelHintFace, labelHintWeight)
+	nameWidth := func(s string) int32 { return t.measure(s, h, labelNameFace, labelNameWeight) }
+	nameW := make([]int32, len(parts.agents))
+	for i, ag := range parts.agents {
+		nameW[i] = nameWidth(ag.name)
+	}
+	moreW := t.measure(parts.more, h, labelHintFace, labelHintWeight)
+	keyW := t.measure(parts.key, kh, labelNameFace, labelNameWeight)
 	howW := t.measure(parts.how, h, labelHintFace, labelHintWeight)
-	l := layoutLabel(len(parts.dots), statusW, keyW, howW, scale, maxW)
+	l := layoutLabel(nameW, moreW, keyW, howW, scale, maxW)
 	a := labelArt{l: l, body: newSurface(l.w, l.h)}
 	s := &a.body
 	b := l.body
@@ -240,39 +270,50 @@ func renderLabel(t *labelText, parts clusterParts, scale float64, theme labelThe
 	})
 	for i, d := range l.dots {
 		cx, cy, r := float64(d.Left+d.Right)/2, float64(d.Top+d.Bottom)/2, float64(d.Width())/2
-		s.fillSDF(Rect{Left: d.Left - 1, Top: d.Top - 1, Right: d.Right + 1, Bottom: d.Bottom + 1}, parts.dots[i], 1, func(x, y float64) float64 {
+		s.fillSDF(Rect{Left: d.Left - 1, Top: d.Top - 1, Right: d.Right + 1, Bottom: d.Bottom + 1}, parts.agents[i].color, 1, func(x, y float64) float64 {
 			return math.Hypot(x-cx, y-cy) - r
 		})
 	}
 	k := l.key
 	kl, kt, kr, kb := float64(k.Left), float64(k.Top), float64(k.Right), float64(k.Bottom)
-	s.fillSDF(k, theme.key, theme.keyOpacity, func(x, y float64) float64 {
-		return roundRectSD(kl, kt, kr, kb, labelKeyCorner*scale, x, y)
+	keySD := func(x, y float64) float64 { return roundRectSD(kl, kt, kr, kb, labelKeyCorner*scale, x, y) }
+	s.fillSDF(k, theme.ink, theme.keyFill, keySD)
+	s.fillSDF(k, theme.ink, theme.keyEdge, func(x, y float64) float64 {
+		return math.Abs(keySD(x, y)+border/2) - border/2
 	})
-	if cov, _ := t.cover(k, parts.key, kh, labelHintFace, labelHintWeight, false, true); cov != nil {
-		s.inkCoverage(k, cov, theme.keyInk, 1)
+	if cov := t.cover(k, parts.key, kh, labelNameFace, labelNameWeight, true); cov != nil {
+		s.inkCoverage(k, cov, theme.ink, theme.keyInk)
 	}
-	if cov, _ := t.cover(l.how, parts.how, h, labelHintFace, labelHintWeight, false, false); cov != nil {
-		s.inkCoverage(l.how, cov, theme.ink, theme.hintOpacity)
+	for _, hint := range []struct {
+		r    Rect
+		text string
+	}{{l.more, parts.more}, {l.how, parts.how}} {
+		if cov := t.cover(hint.r, hint.text, h, labelHintFace, labelHintWeight, false); cov != nil {
+			s.inkCoverage(hint.r, cov, theme.ink, theme.hintOpacity)
+		}
 	}
 	for i := range a.words {
 		a.words[i] = newSurface(l.w, l.h)
 	}
-	cov, drawn := t.cover(l.status, parts.status, h, labelFace, labelStatusWeight, l.statusCut, false)
-	a.status = drawn
-	r := l.status
-	w := int(r.Width())
-	for j := range int(r.Height()) {
-		for i := range w {
-			c := cov[j*w+i]
-			if c <= 0 {
-				continue
-			}
-			alpha := c * theme.statusOpacity
-			at := (int(r.Top)+j)*int(l.w) + int(r.Left) + i
-			for n, wn := range shimmerWeights((float64(i) + 0.5) / float64(w)) {
-				if wn > 0 {
-					a.words[n].pix[at] = premultiply(theme.ink, 1-math.Pow(1-alpha, wn))
+	who := l.who()
+	for i, r := range l.names {
+		name := ellipsize(parts.agents[i].name, r.Width(), nameWidth)
+		a.names = append(a.names, name)
+		cov := t.cover(r, name, h, labelNameFace, labelNameWeight, false)
+		w := int(r.Width())
+		for j := range int(r.Height()) {
+			for i := range w {
+				c := cov[j*w+i]
+				if c <= 0 {
+					continue
+				}
+				alpha := c * theme.nameOpacity
+				x := int(r.Left) + i
+				at := (int(r.Top)+j)*int(l.w) + x
+				for n, wn := range shimmerWeights((float64(x-int(who.Left)) + 0.5) / float64(who.Width())) {
+					if wn > 0 {
+						a.words[n].pix[at] = premultiply(theme.ink, 1-math.Pow(1-alpha, wn))
+					}
 				}
 			}
 		}
@@ -312,7 +353,7 @@ func renderCluster(t *labelText, parts clusterParts, scale float64, theme labelT
 	side := c.orb.side
 	_, o := orbSide(scale)
 	c.orbTop = int32(o.c.Y - o.r)
-	labelTop := int32(o.c.Y+o.r) - scaled(labelOverlap, scale) - c.label.l.margin
+	labelTop := int32(o.c.Y+o.r) + scaled(labelGapY, scale) - c.label.l.margin
 	c.w = max(side, c.label.l.w)
 	c.h = max(side, labelTop+c.label.l.h)
 	c.orbAt = point{X: (c.w - side) / 2}
@@ -418,26 +459,20 @@ func (t *labelText) canvas(w, h int32) bool {
 // a scratch DIB labelTextSuper times finer, whose averaged brightness
 // becomes the coverage of each pixel of r (row by row); GDI's own
 // antialiasing at the label's size hints the glyphs onto whole pixels and
-// spaces them unevenly. DrawText's end
-// ellipsis can cut text that GetTextExtentPoint32 measured to fit exactly,
-// so it is asked for only when the layout cut.
-func (t *labelText) cover(r Rect, text string, h int32, face string, weight int32, cut, centre bool) ([]float64, string) {
+// spaces them unevenly.
+func (t *labelText) cover(r Rect, text string, h int32, face string, weight int32, centre bool) []float64 {
 	u, err := windows.UTF16FromString(text)
 	const k = labelTextSuper
 	if err != nil || r.Width() <= 0 || r.Height() <= 0 || !t.canvas(r.Width()*k, r.Height()*k) {
-		return nil, ""
+		return nil
 	}
 	f := t.font(labelFont{h * k, face, weight})
 	if f == 0 {
-		return nil, ""
+		return nil
 	}
 	flags := uint32(dtLeft | dtVCenter | dtSingleLine | dtNoPrefix)
 	if centre {
 		flags |= dtCenter
-	}
-	if cut {
-		flags |= dtEndEllipsis | dtModifyString
-		u = append(u, 0, 0, 0, 0) // DT_MODIFYSTRING may write up to four characters more
 	}
 	t.pix.clear()
 	old, _, _ := procSelectObject.Call(t.dc, f)
@@ -461,5 +496,5 @@ func (t *labelText) cover(r Rect, text string, h int32, face string, weight int3
 			cov[j*w+i] = v / (k * k)
 		}
 	}
-	return cov, windows.UTF16ToString(u)
+	return cov
 }

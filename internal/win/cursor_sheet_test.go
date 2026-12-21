@@ -35,15 +35,15 @@ func sheetWin(t *testing.T, accent color.RGBA) *cursorWin {
 }
 
 func (w *cursorWin) frame(look cursorLook, size, round float64) (*surface, fpoint) {
-	return w.frameOf(look, spriteFor(size, round))
+	return w.frameOf(look, arrowImage{sprite: spriteFor(size, round), tag: tagAtRest})
 }
 
-func (w *cursorWin) frameOf(look cursorLook, k spriteKey) (*surface, fpoint) {
+func (w *cursorWin) frameOf(look cursorLook, im arrowImage) (*surface, fpoint) {
 	if !w.lookOK || look != w.look {
 		w.lookOK = w.renderArrow(look)
 		w.look = look
 	}
-	w.composeArrow(k)
+	w.composeArrow(im)
 	s := &surface{w: w.arrow.pix.w, h: w.arrow.pix.h, pix: append([]uint32(nil), w.arrow.pix.pix...)}
 	return s, w.layout.Tip
 }
@@ -65,13 +65,11 @@ func paintFrame(img *image.RGBA, w *cursorWin, look cursorLook, f cursorFrame) {
 			fx.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*look.Scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
 		}
 		if f.Needle > 0 {
-			fx.drawFlight(f, f.Tip.add(off), look.Scale, all)
+			fx.drawFlight(f, f.Tip.add(off), look.Scale, w.accent, all)
 		}
 		paste(img, fx, int(r.Left), int(r.Top))
 	}
-	k := spriteFor(f.Size, f.Round)
-	k.tagOnly = f.Needle > 0
-	s, at := w.frameOf(look, k)
+	s, at := w.frameOf(look, arrowImageFor(f, look))
 	for i := range s.pix {
 		s.pix[i] = dimPixel(s.pix[i], f.Opacity)
 	}
@@ -154,7 +152,7 @@ func TestAgentCursorContactSheet(t *testing.T) {
 		return r
 	}
 
-	heading("Arrow: 100 % and 200 %, on light, dark and the accent (no name, no tag)")
+	heading("Arrow of the default Agent: 100 % and 200 %, on light, dark and the accent (no name, no tag)")
 	x := 16
 	for _, bg := range []color.RGBA{sheetLight, sheetDark, cursorAccent} {
 		for _, scale := range []float64{1, 2} {
@@ -191,15 +189,17 @@ func TestAgentCursorContactSheet(t *testing.T) {
 	}
 	y += 168
 
-	heading("Name tags, shown when several Agents run: flat in the Agent's colour, white rim; 100 % and 200 %")
+	heading("Arrow and name tag in the Agent's colour, white rim; no name, no tag; 100 % and 200 %")
 	labels := []struct {
 		c    color.RGBA
 		name string
 	}{
-		{CursorPalette[0], "reviewer"},
+		{cursorAccent, ""},
 		{CursorPalette[1], "claude"},
+		{CursorPalette[0], "reviewer"},
 		{CursorPalette[4], "codex"},
 		{CursorPalette[7], "tester"},
+		{CursorPalette[2], "release-notes-writer-for-the-quarterly-report"},
 	}
 	labelsTop := y - 38
 	for _, scale := range []float64{1, 2} {
@@ -207,7 +207,10 @@ func TestAgentCursorContactSheet(t *testing.T) {
 			h := int(56 * scale)
 			x = 16
 			for _, l := range labels {
-				w := int(180 * scale)
+				w := int(105 * scale)
+				if len(l.name) > 10 {
+					w = int(215 * scale)
+				}
 				r := card(x, w, h, bg)
 				lw := sheetWin(t, l.c)
 				tip := fpoint{X: float64(r.Min.X) + 14*scale, Y: float64(r.Min.Y) + 10*scale}
@@ -234,7 +237,7 @@ func TestAgentCursorContactSheet(t *testing.T) {
 }
 
 func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Rect) {
-	const W, panelH, cardW, cardH, perRow = 1600, 520, 104, 128, 15
+	const W, panelH, cardW, cardH, perRow = 1600, 520, 198, 150, 8
 	rows := (len(frames) + perRow - 1) / perRow
 	H := panelH + 48 + rows*(cardH+6)
 	img := image.NewRGBA(image.Rect(0, 0, W, H))
@@ -242,10 +245,12 @@ func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Re
 	fillRect(img, image.Rect(0, 0, W, panelH), sheetApp)
 	fillRect(img, image.Rect(int(mark.Left), int(mark.Top), int(mark.Right), int(mark.Bottom)), color.RGBA{R: 0x56, G: 0x5E, B: 0x6E, A: 0xFF})
 	cw := sheetWin(t, cursorAccent)
-	def := sheetWin(t, cursorAccent)
+	def := sheetWin(t, CursorPalette[1])
+	far := Rect{Left: -1 << 20, Top: -1 << 20, Right: 1 << 20, Bottom: 1 << 20}
+	small, large := def.lookAt(fpoint{}, "claude", far, 1), def.lookAt(fpoint{}, "claude", far, 2)
 	for i, f := range frames {
 		if f.Travelling || i == len(frames)-1 {
-			paintFrame(img, def, cursorLook{Scale: 1}, f)
+			paintFrame(img, def, small, f)
 		}
 	}
 	dot := &surface{w: 3, h: 3, pix: make([]uint32, 9)}
@@ -256,17 +261,17 @@ func renderStrip(t *testing.T, path, title string, frames []cursorFrame, mark Re
 		paste(img, dot, int(f.Tip.X)-1, int(f.Tip.Y)-1)
 	}
 	caption(img, cw, title, image.Rect(0, panelH-30, W, panelH-6), 1.1)
-	caption(img, cw, "Every 8 ms frame at 200 %: time, how round (0 the arrow, 1 the dot) and how far into the needle", image.Rect(0, panelH+10, W, panelH+40), 1.1)
+	caption(img, cw, "Every 8 ms frame at 200 %, the tag following: time, how round (0 the arrow, 1 the dot) and how far into the needle", image.Rect(0, panelH+10, W, panelH+40), 1.1)
 	for i, f := range frames {
 		x, y := 8+(i%perRow)*(cardW+2), panelH+48+(i/perRow)*(cardH+6)
 		cardImg := image.NewRGBA(image.Rect(0, 0, cardW, cardH))
 		fillRect(cardImg, cardImg.Rect, sheetLight)
-		c := fpoint{X: cardW * 0.55, Y: cardH * 0.36}
+		c := fpoint{X: cardW * 0.3, Y: cardH * 0.3}
 		g := f
 		shift := func(p fpoint) fpoint { return fpoint{X: c.X + 2*(p.X-f.Tip.X), Y: c.Y + 2*(p.Y-f.Tip.Y)} }
 		g.Tip, g.RingAt = c, shift(f.RingAt)
 		g.NeedleLen, g.NeedleWidth, g.RingRadius = 2*f.NeedleLen, 2*f.NeedleWidth, 2*f.RingRadius
-		paintFrame(cardImg, def, cursorLook{Scale: 2}, g)
+		paintFrame(cardImg, def, large, g)
 		draw.Draw(img, image.Rect(x, y, x+cardW, y+cardH), cardImg, image.Point{}, draw.Src)
 		fillRect(img, image.Rect(x, y+cardH-30, x+cardW, y+cardH), sheetDark)
 		caption(img, cw, fmt.Sprintf("%d ms", (time.Duration(i)*cursorFrameInterval).Milliseconds()), image.Rect(x, y+cardH-30, x+cardW, y+cardH-15), 0.8)
@@ -467,23 +472,23 @@ func BenchmarkCursorFrame(b *testing.B) {
 	w.frame(look, 1, 0)
 	b.Run("landing", func(b *testing.B) {
 		for i := range b.N {
-			w.composeArrow(spriteFor(0.45+0.65*float64(i%100)/100, 0))
+			w.composeArrow(arrowImageFor(cursorFrame{Size: 0.45 + 0.65*float64(i%100)/100}, look))
 		}
 	})
 	b.Run("new tag", func(b *testing.B) {
 		for range b.N {
 			w.renderArrow(look)
-			w.composeArrow(spriteKey{})
+			w.composeArrow(arrowImage{tag: tagAtRest})
 		}
 	})
 	b.Run("landing, no sprite kept", func(b *testing.B) {
-		var keys []spriteKey
+		var keys []arrowImage
 		m := cursorModel{idle: time.Hour}
 		m.startClick(t0.Add(-time.Second), Rect{Left: 100, Top: 900, Right: 100, Bottom: 900}, 1, true)
 		m.startClick(t0, Rect{}, 1, false)
 		for el := time.Duration(0); el <= cursorLandHold+cursorRegrow; el += cursorFrameInterval {
 			f := m.advance(t0.Add(el))
-			keys = append(keys, spriteFor(f.Size, f.Round))
+			keys = append(keys, arrowImageFor(f, look))
 		}
 		b.ResetTimer()
 		for i := range b.N {
@@ -503,7 +508,7 @@ func BenchmarkCursorFrame(b *testing.B) {
 		s := &surface{w: 140, h: 60, pix: make([]uint32, 140*60)}
 		f := cursorFrame{Opacity: 1, Size: 0.8, Round: 0.5, Needle: 1, NeedleLen: 100, NeedleWidth: 7.6, Heading: fpoint{X: 1}}
 		for range b.N {
-			s.drawFlight(f, fpoint{X: 120, Y: 30}, 1, Rect{Right: 140, Bottom: 60})
+			s.drawFlight(f, fpoint{X: 120, Y: 30}, 1, cursorAccent, Rect{Right: 140, Bottom: 60})
 		}
 	})
 }

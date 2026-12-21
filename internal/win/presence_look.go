@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -38,27 +37,28 @@ const (
 	orbGlyphRound    = 1.6
 	orbGlyphLift     = 0.2
 
-	labelOverlap      = 5.0
-	labelHeight       = 26.0
-	labelPadX         = 11.0
-	labelGap          = 10.0
-	labelFace         = "Segoe UI"
-	labelFontPx       = 12.5
-	labelStatusWeight = 400
-	labelHintFace     = "Segoe UI Semibold"
-	labelHintWeight   = 600
-	labelKeyFontPx    = 10.0
-	labelKeyPadX      = 4.0
-	labelKeyHeight    = 15.0
-	labelKeyCorner    = 3.0
-	labelKeyGap       = 4.0
-	labelDot          = 6.0
-	labelDotGap       = 4.0
-	labelDotTextGap   = 7.0
-	labelBorder       = 1.0
-	labelShadowBlur   = 7.0
-	labelShadowY      = 2.0
-	labelMaxWidth     = 0.5
+	labelGapY        = 6.0
+	labelHeight      = 32.0
+	labelPadX        = 14.0
+	labelFontPx      = 14.0
+	labelNameFace    = "Segoe UI Semibold"
+	labelNameWeight  = 600
+	labelHintFace    = "Segoe UI"
+	labelHintWeight  = 400
+	labelDot         = 8.0
+	labelDotGap      = 6.0
+	labelAgentGap    = 12.0
+	labelAgentsShown = 3
+	labelGroupGap    = 16.0
+	labelKeyFontPx   = 11.5
+	labelKeyPadX     = 6.0
+	labelKeyHeight   = 20.0
+	labelKeyCorner   = 5.0
+	labelKeyGap      = 6.0
+	labelBorder      = 1.0
+	labelShadowBlur  = 7.0
+	labelShadowY     = 2.0
+	labelMaxWidth    = 0.5
 
 	shimmerDipTo = 0.42
 )
@@ -94,16 +94,14 @@ var (
 )
 
 type labelTheme struct {
-	fill                       color.RGBA
-	fillOpacity                float64
-	border                     color.RGBA
-	borderOpacity              float64
-	shadowOpacity              float64
-	ink                        color.RGBA
-	statusOpacity, hintOpacity float64
-	key                        color.RGBA
-	keyOpacity                 float64
-	keyInk                     color.RGBA
+	fill                     color.RGBA
+	fillOpacity              float64
+	border                   color.RGBA
+	borderOpacity            float64
+	shadowOpacity            float64
+	ink                      color.RGBA
+	nameOpacity, hintOpacity float64
+	keyFill, keyEdge, keyInk float64
 }
 
 var (
@@ -111,17 +109,15 @@ var (
 		fill: color.RGBA{R: 0xF7, G: 0xF8, B: 0xFA, A: 0xFF}, fillOpacity: 0.86,
 		border: color.RGBA{A: 0xFF}, borderOpacity: 0.09,
 		shadowOpacity: 0.2,
-		ink:           color.RGBA{R: 0x1A, G: 0x1B, B: 0x1F, A: 0xFF}, statusOpacity: 0.9, hintOpacity: 0.62,
-		key: color.RGBA{R: 0x2B, G: 0x2D, B: 0x31, A: 0xFF}, keyOpacity: 0.82,
-		keyInk: color.RGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF},
+		ink:           color.RGBA{R: 0x1A, G: 0x1B, B: 0x1F, A: 0xFF}, nameOpacity: 0.94, hintOpacity: 0.62,
+		keyFill: 0.07, keyEdge: 0.2, keyInk: 0.8,
 	}
 	labelDark = labelTheme{
 		fill: color.RGBA{R: 0x24, G: 0x26, B: 0x2A, A: 0xFF}, fillOpacity: 0.84,
 		border: color.RGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF}, borderOpacity: 0.14,
 		shadowOpacity: 0.34,
-		ink:           color.RGBA{R: 0xF3, G: 0xF4, B: 0xF6, A: 0xFF}, statusOpacity: 0.92, hintOpacity: 0.64,
-		key: color.RGBA{R: 0xEC, G: 0xED, B: 0xF0, A: 0xFF}, keyOpacity: 0.88,
-		keyInk: color.RGBA{R: 0x18, G: 0x19, B: 0x1C, A: 0xFF},
+		ink:           color.RGBA{R: 0xF3, G: 0xF4, B: 0xF6, A: 0xFF}, nameOpacity: 0.96, hintOpacity: 0.64,
+		keyFill: 0.1, keyEdge: 0.24, keyInk: 0.84,
 	}
 )
 
@@ -155,7 +151,6 @@ const (
 var (
 	cursorArrowWingTop    = fpoint{X: 17, Y: 6.5}
 	cursorArrowWingBottom = fpoint{X: 6.5, Y: 17}
-	cursorArrowFill       = color.RGBA{R: 0x10, G: 0x11, B: 0x13, A: 0xFF}
 )
 
 const (
@@ -181,6 +176,10 @@ const (
 	cursorNeedleSpeedFull = 6000.0
 	cursorNeedleFrom      = 0.12
 	cursorNeedleTo        = 0.5
+
+	cursorTagSmear  = 0.45
+	cursorTagThin   = 0.5
+	cursorTagSquash = 0.35
 
 	cursorFlightShrink     = 0.8
 	cursorFlightShrinkTime = 20 * time.Millisecond
@@ -218,11 +217,9 @@ var cursorPaces = map[string]cursorPace{
 }
 
 // PresenceConfigName is the optional file in %LOCALAPPDATA%\winuse that
-// overrides the presence overlay's accent colour, wording and linger:
+// overrides the presence overlay's accent colour, stop hint and linger:
 //
-//	{"accent": "#0A6ED1","status": "{agent} · working",
-//	 "statusMany": "{agents} · working",
-//	 "stopHint": "Esc to stop", "lingerSeconds": 12,
+//	{"accent": "#0A6ED1", "stopHint": "Esc to stop", "lingerSeconds": 12,
 //	 "cursorSpeed": "deliberate" | "default" | "fastest"}
 //
 // Every key is optional; a missing or unreadable file keeps the defaults.
@@ -230,29 +227,23 @@ var cursorPaces = map[string]cursorPace{
 const PresenceConfigName = "overlay.json"
 
 type presenceConfig struct {
-	accent     color.RGBA
-	status     string
-	statusMany string
-	stopHint   string
-	linger     time.Duration
-	pace       cursorPace
+	accent   color.RGBA
+	stopHint string
+	linger   time.Duration
+	pace     cursorPace
 }
 
 var defaultPresence = presenceConfig{
-	accent:     color.RGBA{R: 0x0A, G: 0x6E, B: 0xD1, A: 0xFF},
-	status:     "{agent} · working",
-	statusMany: "{agents} · working",
-	stopHint:   "Esc to stop",
-	linger:     presenceLinger,
-	pace:       cursorPaces[cursorPaceDefault],
+	accent:   color.RGBA{R: 0x0A, G: 0x6E, B: 0xD1, A: 0xFF},
+	stopHint: "Esc to stop",
+	linger:   presenceLinger,
+	pace:     cursorPaces[cursorPaceDefault],
 }
 
 func parsePresenceConfig(data []byte) presenceConfig {
 	c := defaultPresence
 	var raw struct {
 		Accent        string   `json:"accent"`
-		Status        string   `json:"status"`
-		StatusMany    string   `json:"statusMany"`
 		StopHint      string   `json:"stopHint"`
 		LingerSeconds *float64 `json:"lingerSeconds"`
 		CursorSpeed   string   `json:"cursorSpeed"`
@@ -262,13 +253,6 @@ func parsePresenceConfig(data []byte) presenceConfig {
 	}
 	if a, ok := ParseCursorColor(raw.Accent); ok {
 		c.accent = a
-	}
-	if s := strings.TrimSpace(raw.Status); s != "" {
-		c.status = s
-		c.statusMany = s
-	}
-	if s := strings.TrimSpace(raw.StatusMany); s != "" {
-		c.statusMany = s
 	}
 	if s := strings.TrimSpace(raw.StopHint); s != "" {
 		c.stopHint = s
@@ -294,23 +278,6 @@ func loadPresenceConfig() presenceConfig {
 		return defaultPresence
 	}
 	return parsePresenceConfig(data)
-}
-
-func presenceStatus(c presenceConfig, names []string) string {
-	switch len(names) {
-	case 0:
-		return strings.ReplaceAll(c.status, "{agent}", "winuse")
-	case 1:
-		return strings.ReplaceAll(c.status, "{agent}", names[0])
-	}
-	joined := names[0] + " and " + names[1]
-	if len(names) == 3 {
-		joined = names[0] + ", " + names[1] + " and " + names[2]
-	} else if len(names) > 3 {
-		joined = names[0] + ", " + names[1] + " and " + strconv.Itoa(len(names)-2) + " others"
-	}
-	s := strings.ReplaceAll(c.statusMany, "{agents}", joined)
-	return strings.ReplaceAll(s, "{agent}", joined)
 }
 
 // PresenceLinger is how long the presence overlay stays after an Agent's

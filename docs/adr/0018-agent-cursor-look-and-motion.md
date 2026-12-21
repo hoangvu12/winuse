@@ -3,7 +3,9 @@
 ## Status
 
 *Superseded in its look and motion by ADR 0025 Decisions 6–8* (the
-Skydive-style cursor); its rules on captures, Agents and Pages stand.
+Skydive-style cursor); its rules on captures, Agents and Pages stand, and
+so do the arrow's fill in the Agent's colour and the name tag of
+Decision 8, which ADR 0025 Decision 7 brings back and sets in motion.
 
 Accepted (cursor-look spec, `.scratch/cursor-look/spec.md`, decided by the
 user on 2026-11-04 from the research in `.scratch/cursor-look/research.md`).

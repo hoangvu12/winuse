@@ -294,9 +294,9 @@ type cursorWin struct {
 	look    cursorLook
 	lookOK  bool
 	layout  cursorWindowLayout
-	base    []uint32  // the look's tag, shadow and text alone: the window less the arrow
-	shown   spriteKey // the arrow in the window's pixels
-	shownOK bool      // shown is valid
+	base    []uint32   // the look's tag at rest, shadow and text alone: the window less the arrow
+	shown   arrowImage // what the window's pixels show
+	shownOK bool       // shown is valid
 
 	spriteScale float64
 	sprites     map[spriteKey][]uint32
@@ -460,7 +460,7 @@ func (w *cursorWin) measureLabel(text string, px, scale float64) int32 {
 	return sz.CX
 }
 
-func (w *cursorWin) showCursor(tip fpoint, opacity, size, round float64, tagOnly bool, look cursorLook) {
+func (w *cursorWin) showCursor(f cursorFrame, look cursorLook) {
 	if !w.lookOK || look != w.look {
 		w.lookOK = w.renderArrow(look)
 		w.look = look
@@ -469,14 +469,13 @@ func (w *cursorWin) showCursor(tip fpoint, opacity, size, round float64, tagOnly
 	if !w.lookOK {
 		return
 	}
-	k := spriteFor(size, round)
-	k.tagOnly = tagOnly
-	if !w.shownOK || k != w.shown {
-		w.composeArrow(k)
-		w.shown, w.shownOK = k, true
+	im := arrowImageFor(f, look)
+	if !w.shownOK || im != w.shown {
+		w.composeArrow(im)
+		w.shown, w.shownOK = im, true
 	}
-	tx, ty := roundPoint(tip)
-	w.arrow.present(tx+w.layout.OriginX, ty+w.layout.OriginY, opacity)
+	tx, ty := roundPoint(f.Tip)
+	w.arrow.present(tx+w.layout.OriginX, ty+w.layout.OriginY, f.Opacity)
 }
 
 func (w *cursorWin) renderArrow(look cursorLook) bool {
@@ -506,7 +505,16 @@ func (w *cursorWin) readySprites(scale float64) {
 
 type spriteKey struct {
 	size, round int
-	tagOnly     bool
+}
+
+type arrowImage struct {
+	sprite spriteKey
+	flying bool
+	tag    tagPose
+}
+
+func arrowImageFor(f cursorFrame, look cursorLook) arrowImage {
+	return arrowImage{sprite: spriteFor(f.Size, f.Round), flying: f.Needle > 0, tag: tagPoseFor(f, look.Pill, look.Scale)}
 }
 
 const cursorSpriteCap = 256
@@ -522,7 +530,7 @@ func (w *cursorWin) sprite(k spriteKey) []uint32 {
 	s := surface{w: n, h: n, pix: make([]uint32, n*n)}
 	c := float64(w.spriteR)
 	sh := newCursorShape(w.spriteScale, 1+float64(k.size)*cursorSizeStep, float64(k.round)*cursorDotStep)
-	s.drawCursorShape(sh, fpoint{X: c, Y: c}, w.spriteScale, 1, Rect{Right: int32(n), Bottom: int32(n)})
+	s.drawCursorShape(sh, fpoint{X: c, Y: c}, w.spriteScale, 1, w.accent, Rect{Right: int32(n), Bottom: int32(n)})
 	w.sprites[k] = s.pix
 	return s.pix
 }
@@ -534,23 +542,28 @@ func spriteFor(size, round float64) spriteKey {
 	}
 }
 
-// composeArrow puts the window's pixels together: base (the tag) with
-// k's kept sprite copied over it.
-func (w *cursorWin) composeArrow(k spriteKey) {
+// composeArrow puts the window's pixels together: the tag in its pose
+// with the kept sprite copied over it.
+func (w *cursorWin) composeArrow(im arrowImage) {
 	s := &w.arrow.pix
 	if len(w.base) != len(s.pix) {
 		return
 	}
-	copy(s.pix, w.base)
+	tip := w.layout.Tip
+	if im.tag == tagAtRest || w.layout.Pill.Width() <= 0 {
+		copy(s.pix, w.base)
+	} else {
+		s.clear()
+		s.drawTag(w.base, pillShadowBounds(w.layout.Pill, w.look.Scale), w.layout.Pill, tip, im.tag)
+	}
 	w.arrow.touch()
-	if k.tagOnly {
+	if im.flying {
 		return
 	}
 	r := w.spriteR
-	tip := w.layout.Tip
 	ox, oy := int(tip.X)-int(r), int(tip.Y)-int(r)
 	n := int(2*r) + 1
-	sp := w.sprite(k)
+	sp := w.sprite(im.sprite)
 	for y := range n {
 		wy := oy + y
 		if wy < 0 || wy >= s.h {
@@ -614,7 +627,7 @@ func (w *cursorWin) showEffects(f cursorFrame, scale float64) {
 		s.drawRing(f.RingAt.add(off), f.RingRadius, cursorRingWidth*scale, f.RingOp, mixColor(w.accent, cursorRimColor, cursorRingLift))
 	}
 	if f.Needle > 0 {
-		s.drawFlight(f, f.Tip.add(off), scale, all)
+		s.drawFlight(f, f.Tip.add(off), scale, w.accent, all)
 	}
 	w.effects.touch()
 	w.effects.present(r.Left, r.Top, 1)

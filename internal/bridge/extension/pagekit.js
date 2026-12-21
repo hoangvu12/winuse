@@ -4,7 +4,6 @@
   const MARK = "data-winuse";
   const IDLE_FADE_MS = 3000;
   const SVG = "http://www.w3.org/2000/svg";
-  const INK = "#101113";
   const HOP_MS = 90;
   const PLAIN_MS = 120;
   const SHRINK = 0.8;
@@ -52,7 +51,7 @@
     .cursor { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; opacity: 0; transition: opacity 240ms ease; will-change: transform;
               filter: drop-shadow(0.5px 1px 1.1px rgba(0,0,0,.32)); }
     .cursor.on { opacity: 1; }
-    .cursor path, .cursor circle { fill: ${INK}; stroke: #fff; stroke-width: 2.4px; paint-order: stroke; stroke-linejoin: round; }
+    .cursor path, .cursor circle { fill: currentColor; stroke: #fff; stroke-width: 2.4px; paint-order: stroke; stroke-linejoin: round; }
     .ring { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; box-sizing: border-box; border: 1.2px solid; border-radius: 50%;
             animation: ring 260ms cubic-bezier(.33,1,.68,1) forwards; }
     @keyframes ring { from { transform: scale(0.32); opacity: 0.55; } to { transform: scale(1); opacity: 0; } }
@@ -95,6 +94,7 @@
   if (document.documentElement) remountWhenRemoved.observe(document.documentElement, { childList: true });
 
   function paint() {
+    if (cursor) cursor.style.color = color;
     if (bar) bar.querySelector("button").style.background = color;
   }
 

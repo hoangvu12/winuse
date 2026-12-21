@@ -29,9 +29,18 @@ stretches into a needle in flight and lands as a dot.
 
 1. **Presence, not a frame.** `win.Overlay` draws, at the top centre of
    the work area of the monitor of the Window acted on, a turning lobed
-   orb and a frosted label under it naming the agents ("claude · working",
-   with an "Esc to stop" key-cap, a shimmer walking across the text, and
-   one dot per agent in its cursor colour when several work). There is no
+   orb and a frosted label under it. The label holds two groups set apart
+   by a wider gap: who works (per agent a dot in its cursor colour and its
+   name, semibold, a shimmer walking across the names; past three agents
+   the first two and a quiet "+N") and how to stop (an outlined "Esc"
+   key-cap and a quieter "to stop"). *Amended (badge lane, the user's
+   review of the first build, by the `polish-ui` rules):* the label used
+   to read "claude · working [Esc] to stop" in one weight at 12.5 px, the
+   orb overlapping it. "working" is gone because the orb's motion and the
+   shimmer say it, the "·" chain is split into the two groups, the names
+   lead and the hint is quiet, the text is 14 px in a 32 px label, and the
+   orb sits 6 px clear of it. `status` and `statusMany` in `overlay.json`
+   are no longer read. There is no
    edge glow. It is shown for
    Headless and Headed Actions alike: the helper touches it on every
    Action that shows an Agent Cursor (`Services.cursorFor`) as well as in
@@ -66,20 +75,28 @@ stretches into a needle in flight and lands as a dot.
    the Window's live bounds on every Action and follows the Window when it
    moves, and hides while the Window is minimized or cloaked. There is no
    box around the target. Its frames are paced by `DwmFlush`.
-7. **The cursor's look and motion** follow Skydive's: a black rounded
+7. **The cursor's look and motion** follow Skydive's: a rounded
    arrowhead with a white rim and a soft shadow, no halo; a straight hop
    in a fixed 90 ms eased in and out (`cursorSpeed` in `overlay.json`:
    `deliberate` takes 250–400 ms by the log of the distance, `fastest`
    50 ms); at speed a needle along the hop up to about 100 px; a dot on
    landing held 160 ms, then the arrow springing back out of the tip about
    12 % past its size; a thin ring in the agent's colour on a click; a
-   drag is the dot the whole way. The agent's name tag shows only while
-   several agents work. With Windows' animation effects off a hop is a
-   plain short move. `WINUSE_CURSOR_FLOAT` and `WINUSE_CURSOR_TRAIL`
+   drag is the dot the whole way. With Windows' animation effects off a
+   hop is a plain short move. *Amended (badge lane, the user's review):*
+   the black arrow was hard to follow, so the arrow, the needle and the
+   dot are filled in the agent's colour, and a named agent's tag (ADR 0018
+   Decision 8: flat in that colour, white rim) shows on every Action, not
+   only while several agents work. The tag moves as part of the cursor:
+   in flight it stretches along the hop and thins across it with its
+   leading end held, by `cursorTagSmear` and `cursorTagThin` of what the
+   needle does; on landing it shrinks toward the tip by `cursorTagSquash`
+   of the arrow's own shrink and springs back on the arrow's spring; at
+   rest, and with animation effects off, it is drawn as it is. `WINUSE_CURSOR_FLOAT` and `WINUSE_CURSOR_TRAIL`
    are gone.
 8. **The in-page cursor** (`pagekit.js`) draws the same arrow, needle,
-   dot and ring inside a Page, with the same timings, and honours
-   `prefers-reduced-motion`.
+   dot and ring inside a Page, in the agent's colour and with the same
+   timings, and honours `prefers-reduced-motion`. It has no name tag.
 
 ## Consequences
 

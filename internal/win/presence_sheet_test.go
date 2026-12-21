@@ -204,7 +204,7 @@ func drawCluster(img *image.RGBA, art clusterArt, st clusterState, x, y int) {
 
 func presenceCaption(img *image.RGBA, text *labelText, s string, x, y int, c color.RGBA) {
 	r := Rect{Left: int32(x), Top: int32(y), Right: int32(x) + 600, Bottom: int32(y) + 18}
-	cov, _ := text.cover(Rect{Right: r.Width(), Bottom: r.Height()}, s, 12, labelFace, 400, false, false)
+	cov := text.cover(Rect{Right: r.Width(), Bottom: r.Height()}, s, 12, labelHintFace, labelHintWeight, false)
 	for j := range int(r.Height()) {
 		for i := range int(r.Width()) {
 			v := cov[j*int(r.Width())+i]
@@ -222,7 +222,9 @@ func presenceCaption(img *image.RGBA, text *labelText, s string, x, y int, c col
 var (
 	sheetOne     = []presenceAgent{{label: "claude", color: CursorPalette[0]}}
 	sheetSeveral = []presenceAgent{{label: "claude", color: CursorPalette[0]}, {label: "reviewer", color: CursorPalette[1]}, {label: "", color: cursorAccent}}
-	sheetLong    = []presenceAgent{{label: "an-agent-with-a-very-long-name-indeed-that-goes-on-and-on", color: CursorPalette[2]}}
+	sheetLong    = []presenceAgent{{label: "an-agent-with-a-very-long-name-indeed-that-goes-on-and-on", color: CursorPalette[2]}, {label: "reviewer", color: CursorPalette[1]}}
+	sheetMany    = []presenceAgent{{label: "claude", color: CursorPalette[0]}, {label: "reviewer", color: CursorPalette[1]}, {label: "codex", color: CursorPalette[4]}, {label: "tester", color: CursorPalette[7]}, {label: "", color: cursorAccent}}
+	sheetDefault = []presenceAgent{{label: "", color: cursorAccent}}
 )
 
 func presenceCluster(text *labelText) image.Image {
@@ -236,8 +238,10 @@ func presenceCluster(text *labelText) image.Image {
 	}{
 		{"idle", sheetOne, restingCluster, 0},
 		{"working, shimmer at 1.5 s", sheetOne, working, 0},
+		{"the default Agent", sheetDefault, working, 0},
 		{"several Agents", sheetSeveral, working, 0},
-		{"long name, cut", sheetLong, restingCluster, 420},
+		{"five Agents: two named, the rest counted", sheetMany, working, 0},
+		{"a long name beside a short one, the long one cut", sheetLong, restingCluster, 360},
 		{"ending, 60 ms in", sheetOne, endingCluster(60 * time.Millisecond), 0},
 		{"ending, 130 ms in", sheetOne, endingCluster(130 * time.Millisecond), 0},
 	}
@@ -283,7 +287,7 @@ func presenceMotion(text *labelText) image.Image {
 	const scale = 1.5
 	enter := []time.Duration{0, 40, 80, 120, 160, 200, 260, 340, 420, 600}
 	end := []time.Duration{0, 30, 60, 90, 120, 150, 180, 200}
-	const cellW, cellH, head = 380, 150, 20
+	const cellW, cellH, head = 380, 170, 20
 	cols := max(len(enter), len(end))
 	img := image.NewRGBA(image.Rect(0, 0, cols*cellW, 4*(cellH+head)))
 	fillImg(img, img.Rect, presenceBgSheet)

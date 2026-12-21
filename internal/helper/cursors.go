@@ -124,12 +124,6 @@ func (s *cursorSet) cursorFor(who agent.Identity, anchor uint64) Cursor {
 	if e == nil {
 		return s.cursorFor(agent.Identity{ID: agent.DefaultID}, anchor)
 	}
-	s.mu.Lock()
-	several := len(s.agents) > 1
-	s.mu.Unlock()
-	if !several {
-		return anchoredCursor{c: e.cursor, anchor: anchor}
-	}
 	return anchoredCursor{c: e.cursor, anchor: anchor, name: e.label}
 }
 

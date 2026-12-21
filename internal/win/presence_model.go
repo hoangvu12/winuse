@@ -2,6 +2,7 @@ package win
 
 import (
 	"image/color"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -49,25 +50,34 @@ func (m *presenceModel) until(linger time.Duration) time.Time {
 	return t
 }
 
+type agentChip struct {
+	name  string
+	color color.RGBA
+}
+
 type clusterParts struct {
-	status   string
-	dots     []color.RGBA
+	agents   []agentChip
+	more     string
 	key, how string
 }
 
 func presenceLook(c presenceConfig, live []presenceAgent) clusterParts {
-	names := make([]string, 0, len(live))
-	var dots []color.RGBA
-	for _, a := range live {
-		if a.label == "" {
-			names = append(names, defaultAgentName)
-		} else {
-			names = append(names, capName(sanitizeLabel(a.label)))
-		}
-		if len(live) > 1 {
-			dots = append(dots, a.color)
-		}
+	parts := clusterParts{}
+	parts.key, parts.how, _ = strings.Cut(c.stopHint, " ")
+	shown := live
+	if len(live) > labelAgentsShown {
+		shown = live[:labelAgentsShown-1]
+		parts.more = "+" + strconv.Itoa(len(live)-len(shown))
 	}
-	key, how, _ := strings.Cut(c.stopHint, " ")
-	return clusterParts{status: presenceStatus(c, names), dots: dots, key: key, how: how}
+	for _, a := range shown {
+		name := defaultAgentName
+		if a.label != "" {
+			name = capName(sanitizeLabel(a.label))
+		}
+		parts.agents = append(parts.agents, agentChip{name: name, color: a.color})
+	}
+	if len(live) == 0 {
+		parts.agents = []agentChip{{name: defaultAgentName, color: c.accent}}
+	}
+	return parts
 }
