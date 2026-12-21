@@ -55,6 +55,7 @@ const (
 	labelKeyHeight   = 20.0
 	labelKeyCorner   = 5.0
 	labelKeyGap      = 6.0
+	labelKeyLead     = 8.0
 	labelBorder      = 1.0
 	labelShadowBlur  = 7.0
 	labelShadowY     = 2.0

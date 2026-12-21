@@ -189,7 +189,7 @@ func TestAgentCursorContactSheet(t *testing.T) {
 	}
 	y += 168
 
-	heading("Arrow and name tag in the Agent's colour, white rim; no name, no tag; 100 % and 200 %")
+	heading("Arrow in the Agent's colour and, while several Agents work, its name tag; 100 % and 200 %")
 	labels := []struct {
 		c    color.RGBA
 		name string

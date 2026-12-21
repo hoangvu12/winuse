@@ -29,11 +29,15 @@ stretches into a needle in flight and lands as a dot.
 
 1. **Presence, not a frame.** `win.Overlay` draws, at the top centre of
    the work area of the monitor of the Window acted on, a turning lobed
-   orb and a frosted label under it. The label holds two groups set apart
-   by a wider gap: who works (per agent a dot in its cursor colour and its
-   name, semibold, a shimmer walking across the names; past three agents
-   the first two and a quiet "+N") and how to stop (an outlined "Esc"
-   key-cap and a quieter "to stop"). *Amended (badge lane, the user's
+   orb and a frosted label under it. With one agent at work the label is
+   only how to stop: an outlined "Esc" key-cap and a quieter "to stop".
+   While several work, a second group comes before it, set apart by a
+   wider gap: per agent a dot in its cursor colour and its name, semibold,
+   a shimmer walking across the names; past three agents the first two and
+   a quiet "+N". The row is set by its letters, not the font's line box:
+   the x-height is centred on the label's centre line, the dots and the
+   key-cap are centred on that line, and all text, the key's included,
+   stands on one baseline. *Amended (badge lane, the user's
    review of the first build, by the `polish-ui` rules):* the label used
    to read "claude · working [Esc] to stop" in one weight at 12.5 px, the
    orb overlapping it. "working" is gone because the orb's motion and the
@@ -85,9 +89,9 @@ stretches into a needle in flight and lands as a dot.
    drag is the dot the whole way. With Windows' animation effects off a
    hop is a plain short move. *Amended (badge lane, the user's review):*
    the black arrow was hard to follow, so the arrow, the needle and the
-   dot are filled in the agent's colour, and a named agent's tag (ADR 0018
-   Decision 8: flat in that colour, white rim) shows on every Action, not
-   only while several agents work. The tag moves as part of the cursor:
+   dot are filled in the agent's colour. A named agent's tag (ADR 0018
+   Decision 8: flat in that colour, white rim) shows only while several
+   agents work. The tag moves as part of the cursor:
    in flight it stretches along the hop and thins across it with its
    leading end held, by `cursorTagSmear` and `cursorTagThin` of what the
    needle does; on landing it shrinks toward the tip by `cursorTagSquash`

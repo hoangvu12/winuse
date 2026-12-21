@@ -36,14 +36,21 @@ func TestPresenceNamesTheAgentsActiveWithinTheLinger(t *testing.T) {
 	}
 }
 
-func TestPresenceLookGivesEachLiveAgentItsNameAndColourAndCountsTheRest(t *testing.T) {
+func TestPresenceLookNamesTheAgentsOnlyWhileSeveralWork(t *testing.T) {
 	cfg := defaultPresence
-	if parts := presenceLook(cfg, []presenceAgent{{label: "", color: cursorAccent}}); len(parts.agents) != 1 || parts.agents[0] != (agentChip{"winuse", cursorAccent}) || parts.key != "Esc" || parts.how != "to stop" || parts.more != "" {
-		t.Errorf("the default Agent alone: %+v", parts)
+	var m presenceModel
+	m.touch("claude", CursorPalette[1], t0)
+	linger := 10 * time.Second
+	if parts := presenceLook(cfg, m.prune(t0, linger)); len(parts.agents) != 0 || parts.key != "Esc" || parts.how != "to stop" || parts.more != "" {
+		t.Errorf("one Agent: the stop hint alone, got %+v", parts)
 	}
-	parts := presenceLook(cfg, []presenceAgent{{label: "claude", color: CursorPalette[1]}, {label: "", color: cursorAccent}})
+	m.touch("", cursorAccent, t0.Add(5*time.Second))
+	parts := presenceLook(cfg, m.prune(t0.Add(5*time.Second), linger))
 	if len(parts.agents) != 2 || parts.agents[0] != (agentChip{"claude", CursorPalette[1]}) || parts.agents[1] != (agentChip{"winuse", cursorAccent}) || parts.more != "" {
-		t.Errorf("two Agents: %+v", parts)
+		t.Errorf("a second Agent joins: both named in their colours, got %+v", parts)
+	}
+	if parts := presenceLook(cfg, m.prune(t0.Add(12*time.Second), linger)); len(parts.agents) != 0 {
+		t.Errorf("the first Agent's linger ends: no names again, got %+v", parts)
 	}
 	five := []presenceAgent{{label: "a"}, {label: "b"}, {label: "c"}, {label: "d"}, {label: "e"}}
 	if parts := presenceLook(cfg, five[:3]); len(parts.agents) != 3 || parts.more != "" {
@@ -90,6 +97,10 @@ func TestLabelLayoutGroupsWhoApartFromHowToStopAndCutsNamesToTheWidth(t *testing
 	if narrow.body.Width() != 400 || narrow.names[1].Width() != 40 || narrow.names[0].Width() >= 400 || narrow.how.Width() != 50 {
 		t.Errorf("the long name alone is cut so the label is 400 wide, the short name and the hint whole: %+v", narrow)
 	}
+	alone := layoutLabel(nil, 0, 20, 50, 1, 1000)
+	if len(alone.dots) != 0 || len(alone.names) != 0 || alone.key.Left <= alone.body.Left || alone.how.Left <= alone.key.Right || alone.body.Width() >= one.body.Width() {
+		t.Errorf("no names: the key and the hint alone in a shorter label: %+v", alone)
+	}
 	if big := layoutLabel([]int32{120}, 0, 40, 100, 2, 4000); big.body.Height() != 2*one.body.Height() {
 		t.Errorf("at 200 %% the label is %d high, want %d", big.body.Height(), 2*one.body.Height())
 	}
@@ -101,12 +112,14 @@ func TestTheNameCopiesAddUpToThePlainTextAndEachDimsItsOwnPart(t *testing.T) {
 		t.Skip("no memory DC for the label's text")
 	}
 	defer text.close()
-	parts := presenceLook(defaultPresence, []presenceAgent{{label: "reviewer"}})
+	parts := presenceLook(defaultPresence, []presenceAgent{{label: "reviewer"}, {label: "claude"}})
 	a := renderLabel(text, parts, 1.5, labelLight, 2000)
-	r := a.l.names[0]
-	cov := text.cover(r, parts.agents[0].name, scaled(labelFontPx, 1.5), labelNameFace, labelNameWeight, false)
 	plain := newSurface(a.l.w, a.l.h)
-	plain.inkCoverage(r, cov, labelLight.ink, labelLight.nameOpacity)
+	for i, n := range a.l.names {
+		cov := text.cover(n, parts.agents[i].name, scaled(labelFontPx, 1.5), labelNameFace, labelNameWeight, false, a.baseline-float64(n.Top))
+		plain.inkCoverage(n, cov, labelLight.ink, labelLight.nameOpacity)
+	}
+	r := a.l.who()
 	composite := func(op [3]float64) surface {
 		out := newSurface(a.l.w, a.l.h)
 		for i, w := range a.words {
@@ -264,21 +277,21 @@ func TestUIThreadTimeoutBoundsAWedgedJob(t *testing.T) {
 	close(block) // un-wedge; the deferred close then stops the thread
 }
 
-func TestTheDefaultLabelShowsItsWholeTextOnA1920WideScreen(t *testing.T) {
+func TestNamesShowWholeOnA1920WideScreenAndALongOneIsCutOnANarrowOne(t *testing.T) {
 	text := newLabelText()
 	if text == nil {
 		t.Skip("no memory DC for the label's text")
 	}
 	defer text.close()
-	parts := presenceLook(defaultPresence, []presenceAgent{{label: ""}})
+	parts := presenceLook(defaultPresence, []presenceAgent{{label: ""}, {label: "claude"}})
 	for _, scale := range []float64{1, 1.25, 1.5, 2} {
 		maxW := int32(1920 * labelMaxWidth)
-		if art := renderCluster(text, parts, scale, labelDark, maxW); len(art.label.names) != 1 || art.label.names[0] != "winuse" {
+		if art := renderCluster(text, parts, scale, labelDark, maxW); len(art.label.names) != 2 || art.label.names[0] != "winuse" || art.label.names[1] != "claude" {
 			t.Errorf("at %v%% the label names %q", scale*100, art.label.names)
 		}
 	}
-	long := presenceLook(defaultPresence, []presenceAgent{{label: "release-notes-writer"}})
-	if art := renderLabel(text, long, 1, labelLight, 200); !strings.HasSuffix(art.names[0], "…") || !strings.HasPrefix(long.agents[0].name, strings.TrimSuffix(art.names[0], "…")) || art.l.body.Width() > 200 {
+	long := presenceLook(defaultPresence, []presenceAgent{{label: "release-notes-writer"}, {label: "qa"}})
+	if art := renderLabel(text, long, 1, labelLight, 220); !strings.HasSuffix(art.names[0], "…") || !strings.HasPrefix(long.agents[0].name, strings.TrimSuffix(art.names[0], "…")) || art.names[1] != "qa" || art.l.body.Width() > 220 {
 		t.Errorf("on a narrow screen a long name is cut with an ellipsis and the label fits, got %q in %+v", art.names, art.l.body)
 	}
 }

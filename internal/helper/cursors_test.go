@@ -180,8 +180,8 @@ func TestEachAgentGetsItsOwnCursorColourAndName(t *testing.T) {
 	if want := (color.RGBA{R: 0x11, G: 0x22, B: 0x33, A: 0xFF}); painter.accent != want {
 		t.Errorf("WINUSE_CURSOR_COLOR #112233 gave %v", painter.accent)
 	}
-	if got := reviewer.labels; len(got) != 1 || got[0] != `click "Save"` || reviewer.names[0] != "reviewer" {
-		t.Errorf("reviewer's labels = %q under %q, want its name from its first Action, the only Agent or not", got, reviewer.names)
+	if got := reviewer.labels; len(got) != 1 || got[0] != `click "Save"` || reviewer.names[0] != "" {
+		t.Errorf("reviewer's labels = %q under %q, want no name while it is the only Agent", got, reviewer.names)
 	}
 	if got := reviewer.anchors; len(got) != 2 || got[0] != 101 || got[1] != 202 {
 		t.Errorf("reviewer's anchors = %v, want each Action's Window", got)
@@ -299,8 +299,8 @@ func TestAHeadlessClickShowsItsAgentsCursor(t *testing.T) {
 	if strings.Join(c.log, " ") != "travel click" {
 		t.Errorf("reviewer's cursor did %v, want travel then click", c.log)
 	}
-	if len(c.labels) != 1 || c.labels[0] != `click "Save"` || c.names[0] != "reviewer" || c.anchors[0] != 101 {
-		t.Errorf("labels %q names %q anchors %v, want reviewer's named click above window 101", c.labels, c.names, c.anchors)
+	if len(c.labels) != 1 || c.labels[0] != `click "Save"` || c.names[0] != "" || c.anchors[0] != 101 {
+		t.Errorf("labels %q anchors %v, want reviewer's click above window 101", c.labels, c.anchors)
 	}
 	if f.base.log != nil {
 		t.Errorf("the default cursor moved for reviewer: %v", f.base.log)
@@ -367,5 +367,21 @@ func TestTheBatchRuleCountsGlidesNotSteps(t *testing.T) {
 	travelCursor(withBatchGlides(ctx), spy, win.Rect{}, win.Rect{Right: 9, Bottom: 9}, "click")
 	if len(spy.targets) != 1 {
 		t.Errorf("a plain Cursor travelled %d times, want 1", len(spy.targets))
+	}
+}
+
+func TestACursorNamesItsAgentOnlyWhileAnotherAgentWorks(t *testing.T) {
+	f := newFakeCursorSet(time.Minute)
+	to := win.Rect{Right: 9, Bottom: 9}
+	f.cursorFor(named("reviewer"), 101).Travel(win.Rect{}, to, "click")
+	f.cursorFor(named("tester"), 202).Travel(win.Rect{}, to, "click")
+	f.cursorFor(named("reviewer"), 101).Travel(win.Rect{}, to, "click")
+	f.CloseAgent(named("tester"))
+	f.cursorFor(named("reviewer"), 101).Travel(win.Rect{}, to, "click")
+	if got := strings.Join(f.made[0].names, ","); got != ",reviewer," {
+		t.Errorf("reviewer's tag over its three Actions = %q, want a name only while tester works", got)
+	}
+	if got := f.made[1].names; len(got) != 1 || got[0] != "tester" {
+		t.Errorf("tester, the second Agent, is named from its first Action: %q", got)
 	}
 }

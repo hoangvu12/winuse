@@ -64,6 +64,9 @@ type clusterParts struct {
 func presenceLook(c presenceConfig, live []presenceAgent) clusterParts {
 	parts := clusterParts{}
 	parts.key, parts.how, _ = strings.Cut(c.stopHint, " ")
+	if len(live) < 2 {
+		return parts
+	}
 	shown := live
 	if len(live) > labelAgentsShown {
 		shown = live[:labelAgentsShown-1]
@@ -75,9 +78,6 @@ func presenceLook(c presenceConfig, live []presenceAgent) clusterParts {
 			name = capName(sanitizeLabel(a.label))
 		}
 		parts.agents = append(parts.agents, agentChip{name: name, color: a.color})
-	}
-	if len(live) == 0 {
-		parts.agents = []agentChip{{name: defaultAgentName, color: c.accent}}
 	}
 	return parts
 }

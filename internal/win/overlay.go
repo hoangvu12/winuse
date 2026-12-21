@@ -517,6 +517,7 @@ const (
 	dtCenter          = 0x0001
 	dtVCenter         = 0x0004
 	dtSingleLine      = 0x0020
+	dtNoClip          = 0x0100
 	dtEndEllipsis     = 0x8000
 	bkModeTransparent = 1
 )

@@ -90,9 +90,9 @@ resizes and closes windows. In Chrome, Edge and
 Electron apps it also types, presses keys and clicks through window
 messages. It does not move your mouse, press keys or bring the window to
 the front, so you can keep working in another window. A second cursor
-shows where each agent acts, in the agent's colour with its name in a tag
-beside it, and a small orb at the top of the screen names the agents at
-work and says that Esc stops them. The cursor moves plainly when Windows' animation effects are off,
+shows where each agent acts, in the agent's colour, and a small orb at the
+top of the screen says that Esc stops it. While several agents work, each
+cursor carries its agent's name in a tag and the orb's label names them. The cursor moves plainly when Windows' animation effects are off,
 and `cursorSpeed` in `%LOCALAPPDATA%\winuse\overlay.json` (`deliberate`,
 `default` or `fastest`) sets how fast it hops. Screen recorders do not see the
 cursor; to record a demo, start the helper with `WINUSE_CURSOR_CAPTURE=1`

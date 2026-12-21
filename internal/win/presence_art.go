@@ -162,6 +162,9 @@ type labelLayout struct {
 }
 
 func (l labelLayout) who() Rect {
+	if len(l.names) == 0 {
+		return Rect{}
+	}
 	return Rect{Left: l.names[0].Left, Top: l.body.Top, Right: l.names[len(l.names)-1].Right, Bottom: l.body.Bottom}
 }
 
@@ -196,13 +199,18 @@ func layoutLabel(nameW []int32, moreW, keyW, howW int32, scale float64, maxW int
 	margin := int32(math.Ceil((labelShadowY + 2*labelShadowBlur + 1) * scale))
 	capW := keyW + 2*keyPad
 	n := int32(len(nameW))
-	fixed := 2*pad + n*(dot+dotGap) + (n-1)*agentGap + groupGap + capW + keyGap + howW
-	if moreW > 0 {
-		fixed += agentGap + moreW
+	lead := pad
+	if n == 0 {
+		lead = scaled(labelKeyLead, scale)
+	} else {
+		fixed := 2*pad + n*(dot+dotGap) + (n-1)*agentGap + groupGap + capW + keyGap + howW
+		if moreW > 0 {
+			fixed += agentGap + moreW
+		}
+		nameW = fitWidths(nameW, max(maxW-fixed, 0))
 	}
-	nameW = fitWidths(nameW, max(maxW-fixed, 0))
 	l := labelLayout{h: bh + 2*margin, margin: margin}
-	x := margin + pad
+	x := margin + lead
 	top, mid := margin, margin+bh/2
 	for _, w := range nameW {
 		l.dots = append(l.dots, Rect{Left: x, Top: mid - dot/2, Right: x + dot, Bottom: mid - dot/2 + dot})
@@ -214,7 +222,9 @@ func layoutLabel(nameW []int32, moreW, keyW, howW int32, scale float64, maxW int
 		l.more = Rect{Left: x, Top: top, Right: x + moreW, Bottom: top + bh}
 		x += moreW + agentGap
 	}
-	x += groupGap - agentGap
+	if n > 0 {
+		x += groupGap - agentGap
+	}
 	kh := scaled(labelKeyHeight, scale)
 	l.key = Rect{Left: x, Top: mid - kh/2, Right: x + capW, Bottom: mid - kh/2 + kh}
 	x = l.key.Right + keyGap
@@ -225,10 +235,11 @@ func layoutLabel(nameW []int32, moreW, keyW, howW int32, scale float64, maxW int
 }
 
 type labelArt struct {
-	body  surface
-	words [3]surface
-	l     labelLayout
-	names []string
+	body     surface
+	words    [3]surface
+	l        labelLayout
+	names    []string
+	baseline float64
 }
 
 func shimmerWeights(u float64) [3]float64 {
@@ -251,6 +262,8 @@ func renderLabel(t *labelText, parts clusterParts, scale float64, theme labelThe
 	howW := t.measure(parts.how, h, labelHintFace, labelHintWeight)
 	l := layoutLabel(nameW, moreW, keyW, howW, scale, maxW)
 	a := labelArt{l: l, body: newSurface(l.w, l.h)}
+	a.baseline = float64(l.body.Top+l.body.Bottom)/2 + t.xHeight(h, labelHintFace, labelHintWeight)/2
+	under := func(r Rect) float64 { return a.baseline - float64(r.Top) }
 	s := &a.body
 	b := l.body
 	left, top, right, bottom := float64(b.Left), float64(b.Top), float64(b.Right), float64(b.Bottom)
@@ -281,14 +294,14 @@ func renderLabel(t *labelText, parts clusterParts, scale float64, theme labelThe
 	s.fillSDF(k, theme.ink, theme.keyEdge, func(x, y float64) float64 {
 		return math.Abs(keySD(x, y)+border/2) - border/2
 	})
-	if cov := t.cover(k, parts.key, kh, labelNameFace, labelNameWeight, true); cov != nil {
+	if cov := t.cover(k, parts.key, kh, labelNameFace, labelNameWeight, true, under(k)); cov != nil {
 		s.inkCoverage(k, cov, theme.ink, theme.keyInk)
 	}
 	for _, hint := range []struct {
 		r    Rect
 		text string
 	}{{l.more, parts.more}, {l.how, parts.how}} {
-		if cov := t.cover(hint.r, hint.text, h, labelHintFace, labelHintWeight, false); cov != nil {
+		if cov := t.cover(hint.r, hint.text, h, labelHintFace, labelHintWeight, false, under(hint.r)); cov != nil {
 			s.inkCoverage(hint.r, cov, theme.ink, theme.hintOpacity)
 		}
 	}
@@ -299,7 +312,7 @@ func renderLabel(t *labelText, parts clusterParts, scale float64, theme labelThe
 	for i, r := range l.names {
 		name := ellipsize(parts.agents[i].name, r.Width(), nameWidth)
 		a.names = append(a.names, name)
-		cov := t.cover(r, name, h, labelNameFace, labelNameWeight, false)
+		cov := t.cover(r, name, h, labelNameFace, labelNameWeight, false, under(r))
 		w := int(r.Width())
 		for j := range int(r.Height()) {
 			for i := range w {
@@ -367,12 +380,15 @@ func renderCluster(t *labelText, parts clusterParts, scale float64, theme labelT
 const labelTextSuper = 4
 
 type labelText struct {
-	dc    uintptr
-	bmp   uintptr
-	orig  uintptr
-	pix   surface
-	fonts map[labelFont]uintptr
+	dc      uintptr
+	bmp     uintptr
+	orig    uintptr
+	pix     surface
+	fonts   map[labelFont]uintptr
+	metrics map[labelFont]fontMetrics
 }
+
+type fontMetrics struct{ ascent, xHeight int32 }
 
 type labelFont struct {
 	h      int32
@@ -385,7 +401,7 @@ func newLabelText() *labelText {
 	if dc == 0 {
 		return nil
 	}
-	return &labelText{dc: dc, fonts: map[labelFont]uintptr{}}
+	return &labelText{dc: dc, fonts: map[labelFont]uintptr{}, metrics: map[labelFont]fontMetrics{}}
 }
 
 func (t *labelText) close() {
@@ -431,6 +447,46 @@ func (t *labelText) measure(text string, h int32, face string, weight int32) int
 	return (sz.CX + labelTextSuper - 1) / labelTextSuper
 }
 
+// GDI reports a font's ascent but not its x-height, so both are read off
+// an "x" drawn at the top of the scratch DIB, in its fine pixels.
+func (t *labelText) measured(k labelFont) fontMetrics {
+	if m, ok := t.metrics[k]; ok {
+		return m
+	}
+	f := t.font(k)
+	u, _ := windows.UTF16FromString("x")
+	if f == 0 || !t.canvas(2*k.h, 2*k.h) {
+		return fontMetrics{}
+	}
+	t.pix.clear()
+	old, _, _ := procSelectObject.Call(t.dc, f)
+	procSetBkMode.Call(t.dc, bkModeTransparent)
+	procSetTextColor.Call(t.dc, uintptr(overlayTextColor))
+	local := Rect{Right: 2 * k.h, Bottom: 2 * k.h}
+	drawText(t.dc, &u[0], &local, dtLeft|dtSingleLine|dtNoPrefix)
+	procGdiFlush.Call()
+	procSelectObject.Call(t.dc, old)
+	top, bottom := int32(-1), int32(0)
+	for y := range int32(t.pix.h) {
+		for x := range t.pix.w {
+			if textCoverage(t.pix.pix[int(y)*t.pix.w+x]) >= 0.5 {
+				if top < 0 {
+					top = y
+				}
+				bottom = y + 1
+				break
+			}
+		}
+	}
+	m := fontMetrics{ascent: bottom, xHeight: bottom - max(top, 0)}
+	t.metrics[k] = m
+	return m
+}
+
+func (t *labelText) xHeight(h int32, face string, weight int32) float64 {
+	return float64(t.measured(labelFont{h * labelTextSuper, face, weight}).xHeight) / labelTextSuper
+}
+
 func (t *labelText) canvas(w, h int32) bool {
 	if t.bmp != 0 && int(w) == t.pix.w && int(h) == t.pix.h {
 		return true
@@ -459,18 +515,22 @@ func (t *labelText) canvas(w, h int32) bool {
 // a scratch DIB labelTextSuper times finer, whose averaged brightness
 // becomes the coverage of each pixel of r (row by row); GDI's own
 // antialiasing at the label's size hints the glyphs onto whole pixels and
-// spaces them unevenly.
-func (t *labelText) cover(r Rect, text string, h int32, face string, weight int32, centre bool) []float64 {
+// spaces them unevenly. DT_VCENTER centres the font's line box, which
+// holds more room above the letters than below, so the text is drawn from
+// the top with its baseline put baseline pixels under r's top instead.
+func (t *labelText) cover(r Rect, text string, h int32, face string, weight int32, centre bool, baseline float64) []float64 {
 	u, err := windows.UTF16FromString(text)
 	const k = labelTextSuper
+	font := labelFont{h * k, face, weight}
+	ascent := t.measured(font).ascent
 	if err != nil || r.Width() <= 0 || r.Height() <= 0 || !t.canvas(r.Width()*k, r.Height()*k) {
 		return nil
 	}
-	f := t.font(labelFont{h * k, face, weight})
+	f := t.font(font)
 	if f == 0 {
 		return nil
 	}
-	flags := uint32(dtLeft | dtVCenter | dtSingleLine | dtNoPrefix)
+	flags := uint32(dtLeft | dtSingleLine | dtNoPrefix | dtNoClip)
 	if centre {
 		flags |= dtCenter
 	}
@@ -478,7 +538,7 @@ func (t *labelText) cover(r Rect, text string, h int32, face string, weight int3
 	old, _, _ := procSelectObject.Call(t.dc, f)
 	procSetBkMode.Call(t.dc, bkModeTransparent)
 	procSetTextColor.Call(t.dc, uintptr(overlayTextColor))
-	local := Rect{Right: r.Width() * k, Bottom: r.Height() * k}
+	local := Rect{Top: int32(math.Round(baseline*k)) - ascent, Right: r.Width() * k, Bottom: r.Height() * k}
 	drawText(t.dc, &u[0], &local, flags)
 	procGdiFlush.Call()
 	procSelectObject.Call(t.dc, old)

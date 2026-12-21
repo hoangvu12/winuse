@@ -12,9 +12,9 @@ program, so give each its own name in `WINUSE_AGENT`, set on every
 command (a Harness often starts a fresh shell per command):
 `$env:WINUSE_AGENT = "reviewer"; winuse click 101 3`. Add
 `WINUSE_CURSOR_COLOR` (a hex colour such as `#FF8A3D`) to choose the
-colour of that agent's Agent Cursor: its arrow, its click ring, the tag
-with its name, such as `reviewer`, and the dot beside that name in the
-label at the top of the screen.
+colour of that agent's Agent Cursor: its arrow and its click ring and,
+while several agents work, the tag with its name, such as `reviewer`, and
+the dot beside that name in the label at the top of the screen.
 
 Each agent keeps its own Window State and screenshot of each Window, so
 another agent's read never renumbers your indexes or moves your `@x,y`
