@@ -146,13 +146,7 @@ func TestWindowActionsKeepTheForeground(t *testing.T) {
 	assertForeground(t, "close-window", cover)
 }
 
-// TestMaximizeWindowNeedsHeaded (desktop-parity ticket 11): maximize-window
-// is the one Headed Window Action. On a covered fixture, without --headed it
-// sends nothing: the fixture stays at its normal size and the cover keeps
-// the foreground. With --headed the fixture comes to the foreground and is
-// really maximized (IsZoomed); restore-window then brings it back to its
-// normal size.
-func TestMaximizeWindowNeedsHeaded(t *testing.T) {
+func TestMaximizeWindowKeepsTheForeground(t *testing.T) {
 	optIn(t)
 	_, window := startFixtureWithState(t)
 	id := mustWindowID(t, window)
@@ -162,17 +156,30 @@ func TestMaximizeWindowNeedsHeaded(t *testing.T) {
 	}
 	cover := coverWindow(t, window)
 
-	stdout, stderr, exit := runWindowAction(t, "maximize-window", window)
-	assertActionFailed(t, "maximize-window without --headed", stdout, stderr, exit, "cannot be maximized headless")
-	if !strings.Contains(stderr, "nothing was sent") || !strings.Contains(stderr, "winuse --headed maximize-window "+window) {
-		t.Errorf("the refusal must say nothing was sent and give the --headed retry: %q", stderr)
-	}
-	if win.IsMaximized(id) {
-		t.Error("maximize-window without --headed maximized the Window")
-	}
-	assertForeground(t, "maximize-window without --headed", cover)
+	for _, from := range []string{"normal", "minimized"} {
+		if from == "minimized" {
+			stdout, stderr, exit := runWindowAction(t, "minimize-window", window)
+			assertActionOK(t, "minimize-window", stdout, stderr, exit)
+		}
+		stdout, stderr, exit := runWindowAction(t, "maximize-window", window)
+		assertActionOK(t, "maximize-window from "+from, stdout, stderr, exit)
+		if !win.IsMaximized(id) || win.IsMinimized(id) {
+			t.Errorf("maximize-window from %s printed ok but the Window is not maximized", from)
+		}
+		assertForeground(t, "maximize-window from "+from, cover)
 
-	stdout, stderr, exit = runWinuse(t, []string{"--headed", "maximize-window", window}, "WINUSE_HELPER_IDLE="+e2eIdle)
+		stdout, stderr, exit = runWindowAction(t, "restore-window", window)
+		assertActionOK(t, "restore-window after the maximize from "+from, stdout, stderr, exit)
+		r, err := win.WindowFrame(id)
+		if err != nil {
+			t.Fatalf("reading the window rectangle: %v", err)
+		}
+		if win.IsMaximized(id) || !near(r.Width(), r0.Width()) || !near(r.Height(), r0.Height()) {
+			t.Errorf("restore-window after the maximize from %s: the Window is %+v, was %+v", from, r, r0)
+		}
+	}
+
+	stdout, stderr, exit := runWinuse(t, []string{"--headed", "maximize-window", window}, "WINUSE_HELPER_IDLE="+e2eIdle)
 	assertActionOK(t, "--headed maximize-window", stdout, stderr, exit)
 	if !win.IsMaximized(id) {
 		t.Error("--headed maximize-window printed ok but the Window is not maximized")

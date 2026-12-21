@@ -92,7 +92,7 @@ func TestWindowActionUsageErrorsExit2WithoutDialing(t *testing.T) {
 		{[]string{"move-window", "101", "x", "0"}, "usage: winuse move-window <window> <x> <y>"},
 		{[]string{"resize-window", "101", "0", "0"}, "usage: winuse resize-window <window> <width> <height>"},
 		{[]string{"--headed", "close-window", "101", "102"}, "usage: winuse close-window <window>"},
-		{[]string{"--headed", "maximize-window"}, "usage: winuse --headed maximize-window <window>"},
+		{[]string{"--headed", "maximize-window"}, "usage: winuse [--headed] maximize-window <window>"},
 		{[]string{"maximize-window", "101", "--headed", "102"}, "maximize-window takes one window reference"},
 	}
 	for _, tc := range cases {

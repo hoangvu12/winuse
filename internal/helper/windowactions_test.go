@@ -93,8 +93,16 @@ func newWindowSpy() *windowSpy {
 	svc.CloseWindow = func(uint64) error {
 		return s.call("close", func() { s.open = false })
 	}
-	svc.MaximizeWindow = func(uint64) error {
+	svc.MaximizeActivating = func(uint64) error {
 		return s.call("maximize", func() { s.minimized, s.maximized = false, true })
+	}
+	svc.MaximizeNoActive = func(uint64) error {
+		return s.call("maximize-noactivate", func() {
+			s.minimized, s.maximized = false, true
+			if s.selfActivate != 0 {
+				s.foreground = s.selfActivate
+			}
+		})
 	}
 	svc.Sleep = func(d time.Duration) { s.sleeps = append(s.sleeps, d) }
 	s.svc = svc
@@ -137,7 +145,7 @@ func (s *windowSpy) assertNoForeground(t *testing.T) {
 }
 
 // windowActionCalls are the recordings of the Window Actions' Win32 calls.
-var windowActionCalls = []string{"restore", "minimize", "move", "resize", "close", "maximize"}
+var windowActionCalls = []string{"restore", "minimize", "move", "resize", "close", "maximize", "maximize-noactivate"}
 
 func (s *windowSpy) assertNothingSent(t *testing.T) {
 	t.Helper()
@@ -177,8 +185,8 @@ func TestRestoreWindowNotesNormalSizeForAMaximizedWindow(t *testing.T) {
 	if cmdErr != nil {
 		t.Fatalf("restore-window: %v", cmdErr.Error())
 	}
-	if !strings.HasPrefix(out, "ok\nNote: ") || !strings.Contains(out, "restored at normal size") {
-		t.Errorf("output = %q, want ok with the normal-size note", out)
+	if !strings.HasPrefix(out, "ok\nNote: ") || !strings.Contains(out, "restored at normal size") || !strings.Contains(out, "winuse maximize-window 101") {
+		t.Errorf("output = %q, want ok with the normal-size note and the maximize-window way back", out)
 	}
 	spy.assertNoForeground(t)
 }
@@ -223,7 +231,7 @@ func TestRestoreWindowJoinsTheNotes(t *testing.T) {
 	if cmdErr != nil {
 		t.Fatalf("restore-window: %v", cmdErr.Error())
 	}
-	if !strings.HasPrefix(out, "ok\nNote: restored at normal size: ") || !strings.HasSuffix(out, "\nNote: the App brought itself to the foreground\n") {
+	if !strings.HasPrefix(out, "ok\nNote: restored at normal size, ") || !strings.HasSuffix(out, "\nNote: the App brought itself to the foreground\n") {
 		t.Errorf("output = %q, want both notes, a line each", out)
 	}
 }
@@ -529,31 +537,50 @@ func TestWindowActionsAreSerializedAndNotBatchSteps(t *testing.T) {
 	}
 }
 
-// maximize-window (desktop-parity ticket 11) is the one Headed Window
-// Action: without headed it sends nothing; with it, the Headed pipeline
-// activates the Window and then maximizes it.
-
-func TestMaximizeWindowWithoutHeadedSendsNothing(t *testing.T) {
+func TestMaximizeWindowHeadlessKeepsTheForeground(t *testing.T) {
 	for _, state := range []string{"normal", "minimized"} {
 		t.Run(state, func(t *testing.T) {
 			spy := newWindowSpy()
 			spy.minimized = state == "minimized"
-			_, cmdErr := runCommand(t, CommandsWith(spy.svc), "maximize-window", protocol.MaximizeWindowArgs{Window: "101"})
-			want := "window 101 cannot be maximized headless: Windows has no maximize that leaves the foreground alone; nothing was sent"
-			if cmdErr == nil || cmdErr.Msg != want {
-				t.Fatalf("message = %v, want %q", cmdErr, want)
+			out, cmdErr := runCommand(t, CommandsWith(spy.svc), "maximize-window", protocol.MaximizeWindowArgs{Window: "101"})
+			if cmdErr != nil || out != "ok\n" {
+				t.Fatalf("maximize-window = %q, %v; want ok", out, cmdErr)
 			}
-			for _, hint := range []string{"winuse --headed maximize-window 101", "move-window", "resize-window", "work area"} {
-				if !strings.Contains(cmdErr.Hint, hint) {
-					t.Errorf("hint = %q, want it to contain %q", cmdErr.Hint, hint)
-				}
+			if !spy.maximized || spy.minimized {
+				t.Errorf("the Window is not maximized: %v", spy.recorded())
 			}
-			spy.assertNothingSent(t)
+			if spy.foreground != 500 {
+				t.Errorf("foreground = %d, want the user's 500", spy.foreground)
+			}
 			spy.assertNoForeground(t)
-			if b := spy.esc.brackets(); len(b) != 0 {
-				t.Errorf("a refusal must arm nothing: %v", b)
+			if hasStepPrefix(spy.recorded(), "overlay-show") {
+				t.Errorf("a Headless maximize must not raise the in-control banner: %v", spy.recorded())
+			}
+			if len(spy.sleeps) == 0 {
+				t.Error("the maximize must be verified by polling the Window")
 			}
 		})
+	}
+}
+
+func TestMaximizeWindowHeadlessReportsSelfActivation(t *testing.T) {
+	spy := newWindowSpy()
+	spy.selfActivate = 102
+	out, cmdErr := runCommand(t, CommandsWith(spy.svc), "maximize-window", protocol.MaximizeWindowArgs{Window: "101"})
+	if cmdErr != nil || out != "ok\n"+launchForegroundNote {
+		t.Fatalf("maximize-window = %q, %v; want ok with the self-activation note", out, cmdErr)
+	}
+}
+
+func TestMaximizeWindowHeadlessUnverifiedOffersHeaded(t *testing.T) {
+	spy := newWindowSpy()
+	spy.noEffect = true
+	_, cmdErr := runCommand(t, CommandsWith(spy.svc), "maximize-window", protocol.MaximizeWindowArgs{Window: "101"})
+	if cmdErr == nil || cmdErr.Msg != "window 101 is not maximized after the maximize" {
+		t.Fatalf("message = %v, want the not-maximized failure", cmdErr)
+	}
+	if !strings.Contains(cmdErr.Hint, "delivered") || !strings.Contains(cmdErr.Hint, "winuse --headed maximize-window 101") {
+		t.Errorf("hint = %q, want it to say the maximize was delivered and offer the --headed retry", cmdErr.Hint)
 	}
 }
 

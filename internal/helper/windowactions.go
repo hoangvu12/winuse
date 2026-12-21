@@ -10,11 +10,6 @@ package helper
 // does not show them either: the Window itself moves visibly. They are not
 // Batch steps, because a Batch acts inside one Window.
 //
-// maximize-window (desktop-parity ticket 11) is the exception: Windows has
-// no non-activating maximize, so it is a Headed Window Action. It runs the
-// Headed pipeline (runAction) and only with --headed; without it nothing
-// is sent (ADR 0013 rule 3).
-//
 // The calls are non-activating, but the outcome is not guaranteed: an App
 // can activate itself when it is restored, and restore-window reports it.
 //
@@ -55,14 +50,6 @@ const (
 	maxWindowSize       = 1_000_000
 )
 
-// restoreWindow runs `winuse restore-window <window>`: a minimized or
-// maximized Window comes back at its normal size and position without
-// activating it (ShowWindowAsync with SW_SHOWNOACTIVATE), verified by
-// its iconic and maximized state. Windows has no non-activating
-// maximize, so a Window that was maximized before it was minimized
-// (WPF_RESTORETOMAXIMIZED) comes back at its normal size, and the output
-// says so. A Window that is already normal is left alone.
-//
 // The call never activates, but some Apps activate themselves on restore
 // (charmap did in 6 of 6 runs, .scratch/headless-gaps/headless-100.md
 // section 0). restore-window compares the foreground before and after,
@@ -100,7 +87,7 @@ func restoreWindow(s Services) Command {
 			}
 			var notes []string
 			if toMaximized && !s.Maximized(w.ID) {
-				notes = append(notes, "restored at normal size: the Window was maximized before it was minimized, and Windows cannot maximize a Window without activating it")
+				notes = append(notes, "restored at normal size, though the Window was maximized before it was minimized; winuse maximize-window "+id+" maximizes it without the foreground")
 			}
 			if s.selfActivated(w.ID, fgBefore) {
 				notes = append(notes, "the App brought itself to the foreground")
@@ -159,20 +146,11 @@ func minimizeWindow(s Services) Command {
 	}
 }
 
-// maximizeWindow runs `winuse --headed maximize-window <window>`: a real
-// maximize, as the Window's maximize button does, verified by IsZoomed
-// (agent-desktop's maximize). SW_MAXIMIZE activates, so the Window is
-// brought to the foreground first through the Headed pipeline, under the
-// banner and the swallowing Esc scope, and a minimized Window is restored
-// by that activation. Without headed it refuses with nothing sent and
-// gives the --headed retry, or move-window and resize-window to the
-// monitor's work area, which look maximized and leave the foreground
-// alone. A Window that is already maximized is left alone, headed or not.
 func maximizeWindow(s Services) Command {
 	return func(ctx context.Context, args json.RawMessage) (string, *Error) {
 		var a protocol.MaximizeWindowArgs
 		if err := parseArgs(args, &a); err != nil {
-			return "", Fail("maximize-window: "+err.Error(), "usage: winuse --headed maximize-window <window>")
+			return "", Fail("maximize-window: "+err.Error(), "usage: winuse maximize-window <window>")
 		}
 		w, rerr := resolveWindow(s, a.Window)
 		if rerr != nil {
@@ -182,17 +160,25 @@ func maximizeWindow(s Services) Command {
 			return okOutput, nil
 		}
 		id := strconv.FormatUint(w.ID, 10)
+		maximized := func() bool { return !s.Minimized(w.ID) && s.Maximized(w.ID) }
 		if !a.Headed {
-			return "", nothingSent(Fail(fmt.Sprintf("window %d cannot be maximized headless: Windows has no maximize that leaves the foreground alone", w.ID),
-				"retry with --headed to maximize it (this brings the Window to the foreground): winuse --headed maximize-window "+id+
-					"; or keep the foreground and fill the monitor's work area with winuse move-window and winuse resize-window, which looks maximized but leaves the Window in its normal state"))
+			return s.runWindowAction(ctx, id, func(ctx context.Context, w win.WindowInfo) (string, *Error) {
+				if err := s.MaximizeNoActive(w.ID); err != nil {
+					return "", windowCallError(err)
+				}
+				if !s.pollWindow(ctx, placementVerifyWait, maximized) {
+					return "", Fail(fmt.Sprintf("window %d is not maximized after the maximize", w.ID),
+						"the maximize was delivered and the app did not maximize; read winuse list-windows --details, or maximize it the way its maximize button does (this brings the Window to the foreground): winuse --headed maximize-window "+id)
+				}
+				return okOutput, nil
+			})
 		}
 		return s.runAction(ctx, id, func(ctx context.Context, w win.WindowInfo) (string, *Error) {
 			keepForegroundHere(ctx) // a maximized Window stays in front
-			if err := s.MaximizeWindow(w.ID); err != nil {
+			if err := s.MaximizeActivating(w.ID); err != nil {
 				return "", Fail(err.Error(), "the Window was brought to the foreground and not maximized; it may have closed, run winuse list-windows")
 			}
-			if !s.pollWindow(ctx, placementVerifyWait, func() bool { return !s.Minimized(w.ID) && s.Maximized(w.ID) }) {
+			if !s.pollWindow(ctx, placementVerifyWait, maximized) {
 				return "", Fail(fmt.Sprintf("window %d is not maximized after the maximize", w.ID),
 					"the maximize was delivered and the app did not maximize; it may not allow it, read winuse list-windows --details before repeating it")
 			}

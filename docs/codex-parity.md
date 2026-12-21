@@ -573,10 +573,10 @@ waits; they only read, and never renumber Element Indexes.
 returns a `--diff` read instead, with its indexes, on a Window or Tab.
 A changed timeout carries its last complete diff; no change and closure
 leave the earlier read alone. **extension** (ADR 0021).
-`maximize-window` (desktop-parity 11) maximizes a Window for real, like
-agent-desktop's `maximize`; Windows has no non-activating maximize, so it
-is the one Headed Window Action and is refused with nothing sent unless
-`--headed`. **extension**.
+`maximize-window` maximizes a Window without activating it, from normal or
+minimized, read back through IsZoomed; `--headed` (desktop-parity 11)
+maximizes it in the foreground like agent-desktop's `maximize`.
+**extension**.
 `close-app` posts WM_CLOSE to every Window of an App and waits for its
 processes to exit, and `--force` then ends the ones still running,
 refusing agent-desktop's protected Windows processes; it is the only

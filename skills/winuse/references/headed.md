@@ -1,6 +1,6 @@
 # Headless and Headed
 
-Read when: before your first `--headed`, to understand a refusal, to keep the user's foreground, or to plan a step with no background route (drag, hover, games, canvases, maximize, the shell).
+Read when: before your first `--headed`, to understand a refusal, to keep the user's foreground, or to plan a step with no background route (drag, hover, games, canvases, the shell).
 
 This is one topic of the winuse skill. `winuse skill headed` prints it, and `winuse skill` prints the core, SKILL.md, which holds the safety rules, the Esc stop and recovery.
 
@@ -19,8 +19,8 @@ default:
   A scroll scrolls the list or page under the point, three steps per
   wheel notch.
 - `invoke-menu`, a command of a classic menu bar (no Headed form).
-- Every Window Action but `maximize-window`: `restore-window`,
-  `minimize-window`, `move-window`, `resize-window`, `close-window`, and
+- Every Window Action: `restore-window`, `minimize-window`,
+  `maximize-window`, `move-window`, `resize-window`, `close-window`, and
   `close-app`, which closes every Window of an App.
 - The key and text routes of "Fill in fields, keys and text"
   (`winuse skill input`), and every Page Action through a Browser
@@ -30,7 +30,7 @@ Every other Action is Headed and runs only with `--headed`: winuse brings
 the Window to the foreground and uses the real pointer and keyboard, with
 the pointer hidden while it acts and shown again afterwards. That covers a point that names no usable Element, `--count 2|3` and
 `--button right|middle` outside a Chromium or Electron Window (there they
-go as window messages), `drag`, `hover`, `maximize-window`, Raise, and keys
+go as window messages), `drag`, `hover`, Raise, and keys
 and text no Headless route reaches. Without `--headed` these are refused
 with a reason ending in `nothing was sent`, and the hint gives the exact
 `--headed` command, with `--post` or `--into` where they fit.

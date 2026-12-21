@@ -37,7 +37,7 @@ hover <window> <element>            # a Page Element Headless; other Elements --
 activate-window <window>            # takes the foreground, no flag needed
 restore-window <window> | minimize-window <window> | close-window <window>
 move-window <window> <x> <y> | resize-window <window> <width> <height>
-maximize-window <window>            # needs --headed: takes the foreground
+maximize-window <window>            # Headless; --headed maximizes in the foreground
 batch <window>|- [--timeout <s>] [--stop-on-error] [in <window>|new] <action> [args] [then ...]
 navigate <window> <url> [--wait load|domcontentloaded|none] [--block images,fonts,media|none] | back | forward | reload <window>
 wait <window> change [--quiet <ms>] [--until text <text> | name:<name> gone | id:<id> gone] [--timeout <s>]

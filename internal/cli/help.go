@@ -78,9 +78,9 @@ headless (the default; your foreground, pointer and keyboard stay untouched):
   with --into into a classic edit control or Page field it names, for
   text with no newline, tab or other control character; screenshots from
   get-window-state --screenshot and zoom (--headed activates the Window
-  first); and the Window Actions restore-, minimize-, move-, resize- and
-  close-window, which have no headed form (maximize-window is headed
-  only). tab new, tab close and tab switch are headless (on a launched or
+  first); and the Window Actions restore-, minimize-, maximize-, move-,
+  resize- and close-window, which have no headed form (--headed
+  maximize-window maximizes in the foreground instead). tab new, tab close and tab switch are headless (on a launched or
   cloned browser, tab switch selects the Tab in the Window's tab strip;
   --headed switches with real keys in the foreground instead). In a
   browser Window with a Browser Connection, every Action on its Page is
@@ -91,7 +91,7 @@ headless (the default; your foreground, pointer and keyboard stay untouched):
   notification commands, which press a toast's own buttons.
 
 headed only with --headed: every other Action (double, right and middle
-  clicks, drag, hover, Raise, maximize-window, open-shell, press-key and
+  clicks, drag, hover, Raise, open-shell, press-key and
   type-text with no headless route, and a point with no usable Element) is refused
   with "nothing was sent" and the exact --headed retry. activate-window always takes the foreground: that is
   what it is for.
@@ -391,10 +391,10 @@ const usageTail = `);
                                normal size without activating it (the output
                                says when the App brings itself to the front)
   minimize-window <window>    minimize a Window without activating another
-  maximize-window <window>    maximize a Window for real; headed only: Windows
-                               cannot maximize without bringing the Window to
-                               the foreground, so without --headed nothing is
-                               sent
+  maximize-window <window>    maximize a Window without activating it (the
+                               output says when the App brings itself to the
+                               front); --headed maximizes it the way its
+                               maximize button does, in the foreground
   move-window <window> <x> <y>
                                move the Window's visible frame top-left to a
                                screen point, in physical pixels
@@ -849,8 +849,8 @@ var commandGroups = []struct {
 			"winuse restore-window 4242"}},
 		{"minimize-window", "minimize a Window", []string{
 			"winuse minimize-window 4242"}},
-		{"maximize-window", "maximize a Window (needs --headed)", []string{
-			"winuse --headed maximize-window 4242"}},
+		{"maximize-window", "maximize a Window, Headless", []string{
+			"winuse maximize-window 4242"}},
 		{"move-window", "move a Window's frame, physical pixels", []string{
 			"winuse move-window 4242 0 0"}},
 		{"resize-window", "resize a Window's frame, physical pixels", []string{

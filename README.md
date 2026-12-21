@@ -188,8 +188,7 @@ at all, and winuse says so.
 | `invoke-menu` | Runs a command of a classic menu bar, such as `"File > Save As..."`, without opening the menu |
 | `scroll` | Scrolls an element by steps or into view, or scrolls at a point |
 | `drag`, `hover`, `zoom` | Drags or hovers at a point or on an element, or saves a close-up of a screenshot |
-| `restore-window`, `minimize-window`, `move-window`, `resize-window`, `close-window` | Manages a window without bringing it to the front |
-| `--headed maximize-window` | Maximizes a window; it comes to the front, because Windows cannot maximize a window behind others |
+| `restore-window`, `minimize-window`, `maximize-window`, `move-window`, `resize-window`, `close-window` | Manages a window without bringing it to the front |
 | `close-app <app> [--force]` | Closes every window of an app and waits for it to exit; `--force` ends it if it stays open |
 | `batch <window> [--timeout <s>] [--stop-on-error] ... then ...` | Runs several actions in one call and prints each one's output; a failed action does not stop the rest unless `--stop-on-error`; `batch -` reads it from stdin, one action per line; `in <window>` before an action runs it in another Window, `in new` in the one the action before opened |
 | `navigate`, `back`, `forward`, `reload` | Opens a URL or moves through a tab's history |
