@@ -232,5 +232,5 @@ says why; no cell contains `|`.
 | `TestCoordinateClickExactViaWGC` | A coordinate click is exact on a WGC screenshot | runner | - | 2026-11-07, lane runs 42367421412 and 42367782401 | passed |
 | `TestWGCZoomStillFullResolution` | zoom on a WGC screenshot is still full resolution | runner | - | 2026-11-07, lane runs 42367421412 and 42367782401 | passed |
 | `TestWindowActionsKeepTheForeground` | Window Actions keep the foreground | runner | - | 2026-11-07, lane runs 42367421412 and 42367782401 | passed |
-| `TestMaximizeWindowKeepsTheForeground` | maximize-window maximizes a covered Window, normal or minimized, while the cover keeps the foreground | runner | - | - | - |
+| `TestMaximizeWindowKeepsTheForeground` | maximize-window maximizes a covered Window, normal or minimized, while the cover keeps the foreground | runner | - | 2026-12-21, lane run 50821514021 | passed |
 | `TestRestoreWindowReportsSelfActivation` | restore-window reports an App that activated itself | runner | - | 2026-11-07, lane runs 42367421412 and 42367782401 | passed |
