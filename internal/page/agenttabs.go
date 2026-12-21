@@ -9,7 +9,7 @@ import (
 )
 
 // RegisterAgent tells the extension the Agent's name and cursor colour
-// (#rrggbb), which its in-page cursor, badges and hand-over bar use.
+// (#rrggbb), which its tab badges and hand-over bar use.
 func RegisterAgent(ctx context.Context, c *cdp.Client, name, color string) error {
 	_, err := c.Call(ctx, bridge.MethodAgent, map[string]any{"name": name, "color": color})
 	return err

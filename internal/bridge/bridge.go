@@ -116,7 +116,7 @@ const (
 // claim a tab explicitly.
 //
 //	Winuse.agent        {name, color} -> {}: the Agent's cursor name and
-//	                    colour (#rrggbb), for its in-page cursor and badges
+//	                    colour (#rrggbb), for its tab badges and hand-over bar
 //	Winuse.claimTab     {targetId, explicit} -> {created}: the Agent works
 //	                    in the tab; explicit (winuse tab claim) also ends
 //	                    its stop
