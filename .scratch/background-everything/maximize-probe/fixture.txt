@@ -1,0 +1,16 @@
+20:28:06.962  WPF Window.WindowState=Minimized
+20:28:06.970  WPF Window.WindowState=Maximized
+20:28:07.684  WPF Window.WindowState=Normal
+20:28:08.600  WPF Window.WindowState=Minimized
+20:28:08.603  WPF Window.WindowState=Maximized
+20:28:09.304  WPF Window.WindowState=Normal
+20:28:10.210  WPF Window.WindowState=Maximized
+20:28:10.915  WPF Window.WindowState=Normal
+20:28:11.829  WinForms Form.WindowState=Minimized
+20:28:11.830  WinForms Form.WindowState=Maximized
+20:28:12.548  WinForms Form.WindowState=Normal
+20:28:13.466  WinForms Form.WindowState=Minimized
+20:28:13.468  WinForms Form.WindowState=Maximized
+20:28:14.174  WinForms Form.WindowState=Normal
+20:28:15.092  WinForms Form.WindowState=Maximized
+20:28:15.799  WinForms Form.WindowState=Normal

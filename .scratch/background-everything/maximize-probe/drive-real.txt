@@ -1,0 +1,26 @@
+20:29:23.626  user foreground=0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]
+20:29:24.148  [0x34C0754 Notepad [Notepad]] M1 placement min+RESTORETOMAXIMIZED, then ShowWindow(SW_SHOWNOACTIVATE)
+20:29:24.148  [0x34C0754 Notepad [Notepad]]   before: rect 1455,120,1915,945 zoomed=False iconic=False showCmd=1 normal=1455,120,1915,945 work=0,0,1920,1032
+20:29:24.908  [0x34C0754 Notepad [Notepad]]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=1455,120,1915,945 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:29:25.513  [0x34C0754 Notepad [Notepad]]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 1455,120,1915,945 zoomed=False iconic=False showCmd=1 normal=1455,120,1915,945 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=True
+20:29:25.819  [0x34C0754 Notepad [Notepad]] M1a same, then ShowWindowAsync(SW_SHOWNOACTIVATE)
+20:29:25.819  [0x34C0754 Notepad [Notepad]]   before: rect 1455,120,1915,945 zoomed=False iconic=False showCmd=1 normal=1455,120,1915,945 work=0,0,1920,1032
+20:29:26.535  [0x34C0754 Notepad [Notepad]]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=1455,120,1915,945 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:29:27.142  [0x34C0754 Notepad [Notepad]]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 1455,120,1915,945 zoomed=False iconic=False showCmd=1 normal=1455,120,1915,945 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=True
+20:29:27.446  [0x34C0754 Notepad [Notepad]] M2 WS_MAXIMIZE style + SetWindowPos(work area, NOACTIVATE|FRAMECHANGED)
+20:29:27.446  [0x34C0754 Notepad [Notepad]]   before: rect 1455,120,1915,945 zoomed=False iconic=False showCmd=1 normal=1455,120,1915,945 work=0,0,1920,1032
+20:29:28.167  [0x34C0754 Notepad [Notepad]]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=1455,120,1915,945 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:29:28.777  [0x34C0754 Notepad [Notepad]]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 1455,120,1915,945 zoomed=False iconic=False showCmd=1 normal=1455,120,1915,945 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=True
+20:29:29.083  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]] M1 placement min+RESTORETOMAXIMIZED, then ShowWindow(SW_SHOWNOACTIVATE)
+20:29:29.083  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   before: rect 1493,160,1829,701 zoomed=False iconic=False showCmd=1 normal=1493,160,1829,701 work=0,0,1920,1032
+20:29:29.803  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=1493,160,1829,701 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:29:30.415  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 1493,160,1829,701 zoomed=False iconic=False showCmd=1 normal=1493,160,1829,701 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=True
+20:29:30.724  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]] M1a same, then ShowWindowAsync(SW_SHOWNOACTIVATE)
+20:29:30.724  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   before: rect 1493,160,1829,701 zoomed=False iconic=False showCmd=1 normal=1493,160,1829,701 work=0,0,1920,1032
+20:29:31.442  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=1493,160,1829,701 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:29:32.057  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 1493,160,1829,701 zoomed=False iconic=False showCmd=1 normal=1493,160,1829,701 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=True
+20:29:32.364  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]] M2 WS_MAXIMIZE style + SetWindowPos(work area, NOACTIVATE|FRAMECHANGED)
+20:29:32.364  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   before: rect 1493,160,1829,701 zoomed=False iconic=False showCmd=1 normal=1493,160,1829,701 work=0,0,1920,1032
+20:29:33.073  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=1493,160,1829,701 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:29:33.685  [0x1410A3E ApplicationFrameHost [ApplicationFrameWindow]]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 1493,160,1829,701 zoomed=False iconic=False showCmd=1 normal=1493,160,1829,701 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=True
+20:29:33.992  end: user foreground kept=True

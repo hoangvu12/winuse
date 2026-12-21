@@ -1,0 +1,27 @@
+20:28:06.441  user foreground=0x3230A9C brave [Chrome_WidgetWin_1]
+20:28:06.456  fixtures: WPF=FD0BE0 WinForms=3090B58
+20:28:06.958  [WPF] M1 placement min+RESTORETOMAXIMIZED, then ShowWindow(SW_SHOWNOACTIVATE)
+20:28:06.958  [WPF]   before: rect 120,420,480,660 zoomed=False iconic=False showCmd=1 normal=120,420,480,660 work=0,0,1920,1032
+20:28:07.682  [WPF]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=120,420,480,660 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:28:08.290  [WPF]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 120,420,480,660 zoomed=False iconic=False showCmd=1 normal=120,420,480,660 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=False
+20:28:08.598  [WPF] M1a same, then ShowWindowAsync(SW_SHOWNOACTIVATE)
+20:28:08.598  [WPF]   before: rect 120,420,480,660 zoomed=False iconic=False showCmd=1 normal=120,420,480,660 work=0,0,1920,1032
+20:28:09.302  [WPF]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=120,420,480,660 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:28:09.903  [WPF]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 120,420,480,660 zoomed=False iconic=False showCmd=1 normal=120,420,480,660 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=False
+20:28:10.208  [WPF] M2 WS_MAXIMIZE style + SetWindowPos(work area, NOACTIVATE|FRAMECHANGED)
+20:28:10.208  [WPF]   before: rect 120,420,480,660 zoomed=False iconic=False showCmd=1 normal=120,420,480,660 work=0,0,1920,1032
+20:28:10.913  [WPF]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=120,420,480,660 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:28:11.521  [WPF]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 120,420,480,660 zoomed=False iconic=False showCmd=1 normal=120,420,480,660 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=False
+20:28:11.827  [WinForms] M1 placement min+RESTORETOMAXIMIZED, then ShowWindow(SW_SHOWNOACTIVATE)
+20:28:11.827  [WinForms]   before: rect 520,420,880,660 zoomed=False iconic=False showCmd=1 normal=520,420,880,660 work=0,0,1920,1032
+20:28:12.546  [WinForms]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=520,420,880,660 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:28:13.161  [WinForms]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 520,420,880,660 zoomed=False iconic=False showCmd=1 normal=520,420,880,660 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=False
+20:28:13.464  [WinForms] M1a same, then ShowWindowAsync(SW_SHOWNOACTIVATE)
+20:28:13.464  [WinForms]   before: rect 520,420,880,660 zoomed=False iconic=False showCmd=1 normal=520,420,880,660 work=0,0,1920,1032
+20:28:14.173  [WinForms]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=520,420,880,660 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:28:14.786  [WinForms]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 520,420,880,660 zoomed=False iconic=False showCmd=1 normal=520,420,880,660 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=False
+20:28:15.091  [WinForms] M2 WS_MAXIMIZE style + SetWindowPos(work area, NOACTIVATE|FRAMECHANGED)
+20:28:15.091  [WinForms]   before: rect 520,420,880,660 zoomed=False iconic=False showCmd=1 normal=520,420,880,660 work=0,0,1920,1032
+20:28:15.798  [WinForms]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=520,420,880,660 work=0,0,1920,1032  fgEvents=0 userFg=True
+20:28:16.407  [WinForms]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 520,420,880,660 zoomed=False iconic=False showCmd=1 normal=520,420,880,660 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=False
+20:28:16.713  end: user foreground kept=True

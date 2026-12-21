@@ -1,0 +1,2 @@
+20:32:44.281  watching; foreground=0x3230A9C brave [Chrome_WidgetWin_1]
+20:33:06.295  done; foreground=0x3230A9C brave [Chrome_WidgetWin_1]

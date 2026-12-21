@@ -1,0 +1,7 @@
+NormalWPF MaxNoActivate: zoomBefore=False zoomAfter=True fg_unchanged=True
+1. Canvas Drag (CaptureMouse): [Canvas.LDown(cnt=1), Canvas.DragEnd(moves=1)]
+2. Canvas DoubleClick (PostMessage): [Canvas.LDown(cnt=2), Canvas.LDown(cnt=3)]
+3a. After focus TB: IsFocused=True FocusedEl=System.Windows.Controls.TextBox
+3b. TextBox PostMessage WM_CHAR: IsFocused=True Text='Hi!'
+=== Safety Check ===
+fg_unchanged=True cursor_unchanged=True

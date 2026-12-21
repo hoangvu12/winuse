@@ -1,0 +1,49 @@
+     0 ms  mode=WPF default (WISP) stack sizeof(POINTER_TYPE_INFO)=152
+     7 ms  user foreground=0x3230A9C brave [Chrome_WidgetWin_1] cursor=0,1079 focus=0x3230A9C
+     8 ms  foreground watcher hook=True
+   176 ms  EVENT foreground -> 0x2510A0A PenProbe [WindowsForms10.Window.8.app.0.21af1a5_r3_ad1]
+   178 ms  WinForms Form.Activated
+  1756 ms  after showing probe windows: foreground=0x3230A9C brave [Chrome_WidgetWin_1] (same as user's: True)
+  1757 ms  CreateSyntheticPointerDevice(PEN) = 2400 err=0
+  1758 ms  CreateSyntheticPointerDevice(TOUCH) = 2404 err=0
+  1758 ms  [WPF] target point 210,175
+  1758 ms  [WPF] --- pen hover --- foreground is user's: True
+  2339 ms  [WPF] IsMouseOver=False IsStylusOver=False
+  2846 ms  [WPF] pen hover done: foreground=0x3230A9C brave [Chrome_WidgetWin_1] user's=True cursorMoved=True focus=0x3230A9C
+  2846 ms  [WPF] --- pen tap --- foreground is user's: True
+  2893 ms  EVENT foreground -> 0x16105FE PenProbe [HwndWrapper[PenProbe;;5407997d-dddc-4b2f-a093-2b425ad47f68]]
+  2895 ms  WPF Window.Activated
+  3002 ms  WPF Button.MouseEnter stylus=False
+  3493 ms  [WPF] pen tap done: foreground=0x16105FE PenProbe [HwndWrapper[PenProbe;;5407997d-dddc-4b2f-a093-2b425ad47f68]] user's=False cursorMoved=True focus=0x16105FE
+  3494 ms  EVENT foreground -> 0x3230A9C brave [Chrome_WidgetWin_1]
+  3495 ms  WPF Window.Deactivated
+  3645 ms  [WPF] gave foreground back: SetForegroundWindow=True now user's=True
+  3645 ms  [WPF] --- touch tap --- foreground is user's: True
+  3707 ms  EVENT foreground -> 0x16105FE PenProbe [HwndWrapper[PenProbe;;5407997d-dddc-4b2f-a093-2b425ad47f68]]
+  3708 ms  WPF Window.Activated
+  4212 ms  [WPF] touch tap done: foreground=0x16105FE PenProbe [HwndWrapper[PenProbe;;5407997d-dddc-4b2f-a093-2b425ad47f68]] user's=False cursorMoved=False focus=0x16105FE
+  4213 ms  EVENT foreground -> 0x3230A9C brave [Chrome_WidgetWin_1]
+  4214 ms  WPF Window.Deactivated
+  4365 ms  [WPF] gave foreground back: SetForegroundWindow=True now user's=True
+  4366 ms  [WinForms] target point 570,175
+  4366 ms  [WinForms] --- pen hover --- foreground is user's: True
+  4367 ms  WPF Button.MouseLeave
+  4368 ms  WinForms Button.MouseEnter
+  5461 ms  [WinForms] pen hover done: foreground=0x3230A9C brave [Chrome_WidgetWin_1] user's=True cursorMoved=True focus=0x3230A9C
+  5461 ms  [WinForms] --- pen tap --- foreground is user's: True
+  5556 ms  WinForms Button.MouseDown Left
+  5558 ms  WinForms Button.Click
+  6089 ms  [WinForms] pen tap done: foreground=0x2510A0A PenProbe [WindowsForms10.Window.8.app.0.21af1a5_r3_ad1] user's=False cursorMoved=True focus=0xC000A72
+  6089 ms  EVENT foreground -> 0x3230A9C brave [Chrome_WidgetWin_1]
+  6091 ms  WinForms Form.Deactivate
+  6242 ms  [WinForms] gave foreground back: SetForegroundWindow=True now user's=True
+  6242 ms  [WinForms] --- touch tap --- foreground is user's: True
+  6305 ms  EVENT foreground -> 0x2510A0A PenProbe [WindowsForms10.Window.8.app.0.21af1a5_r3_ad1]
+  6337 ms  WinForms Form.Activated
+  6341 ms  WinForms Button.MouseDown Left
+  6344 ms  WinForms Button.Click
+  6808 ms  [WinForms] touch tap done: foreground=0x2510A0A PenProbe [WindowsForms10.Window.8.app.0.21af1a5_r3_ad1] user's=False cursorMoved=False focus=0xC000A72
+  6809 ms  EVENT foreground -> 0x3230A9C brave [Chrome_WidgetWin_1]
+  6810 ms  WinForms Form.Deactivate
+  6960 ms  [WinForms] gave foreground back: SetForegroundWindow=True now user's=True
+  7297 ms  end: foreground=0x3230A9C brave [Chrome_WidgetWin_1] user's=True cursor=570,175 moved=True
