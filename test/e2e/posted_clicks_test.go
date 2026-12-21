@@ -50,7 +50,7 @@ func TestPostedClicksOnACoveredEdit(t *testing.T) {
 	at := fmt.Sprintf("@%d,%d", x, y)
 
 	res := runAction(t, []string{"click", dialog, at, "--count", "2", "--post"})
-	if res.exit != 0 || res.stdout != postedClickOK {
+	if res.exit != 0 || withoutSettle(res.stdout) != postedClickOK {
 		t.Fatalf("click %s --count 2 --post: exit %d, stdout %q, stderr %q", at, res.exit, res.stdout, res.stderr)
 	}
 	assertForeground(t, "a posted double click", cover)

@@ -131,6 +131,7 @@ const (
 
 func TestOverlayDuringAction(t *testing.T) {
 	optIn(t)
+	killHelper(t) // an earlier test's overlay lingers with its helper
 	fix, window, _ := startFixtureForShots(t)
 
 	// The long Action: a text long enough that typing runs for several
@@ -206,6 +207,7 @@ func TestOverlayDuringAction(t *testing.T) {
 
 func TestOverlayOnlyDuringActions(t *testing.T) {
 	optIn(t)
+	killHelper(t) // an earlier test's overlay lingers with its helper
 	fix := startFixture(t)
 	st := fix.waitState(t, 15*time.Second, func(s *fixture.State) bool { return s.WindowID != 0 })
 	window := strconv.FormatUint(st.WindowID, 10)
