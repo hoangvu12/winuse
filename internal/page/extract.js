@@ -483,18 +483,41 @@ function fields(rec) {
 }
 
 // ---- data tables ----
+function headerRows(table) {
+  if (table.tHead && table.tHead.rows.length) return [...table.tHead.rows];
+  const rows = [];
+  for (const r of table.rows) {
+    if (!r.cells.length || ![...r.cells].every(c => c.tagName === 'TH')) break;
+    rows.push(r);
+  }
+  return rows;
+}
+// tableHeaders names each column by the header cells above it, through
+// every header row and their row and column spans: "Height" over "m" and
+// "ft" names "Height m" and "Height ft".
 function tableHeaders(table) {
-  let hr = table.tHead && table.tHead.rows.length ? table.tHead.rows[table.tHead.rows.length - 1] : null;
-  if (!hr) { const r0 = table.rows[0]; if (r0 && r0.cells.length && [...r0.cells].every(c => c.tagName === 'TH')) hr = r0; }
-  if (!hr) return null;
+  const rows = headerRows(table);
+  if (!rows.length) return null;
+  const grid = rows.map(() => []);
+  rows.forEach((tr, r) => {
+    let col = 0;
+    for (const c of tr.cells) {
+      while (grid[r][col] !== undefined) col++;
+      const h = text(c).replace(/\[\w+\]/g, '').trim();
+      for (let dr = 0; dr < (c.rowSpan || 1) && r + dr < rows.length; dr++)
+        for (let dc = 0; dc < (c.colSpan || 1); dc++) grid[r + dr][col + dc] = h;
+      col += c.colSpan || 1;
+    }
+  });
   const hs = [], used = {};
-  for (const c of hr.cells) {
-    let h = text(c).replace(/\[\w+\]/g, '').trim() || ('col' + (hs.length + 1));
+  for (let col = 0; col < Math.max(...grid.map(g => g.length)); col++) {
+    const parts = [];
+    for (const g of grid) if (g[col] && parts[parts.length - 1] !== g[col]) parts.push(g[col]);
+    let h = parts.join(' ') || ('col' + (col + 1));
     if (used[h]) { used[h]++; h = h + '_' + used[h]; } else used[h] = 1;
     hs.push(h);
-    for (let s = 1; s < (c.colSpan || 1); s++) hs.push(h + '_' + (s + 1));
   }
-  return { cells: hs, row: hr };
+  return { cells: hs, rows };
 }
 function tableRow(tr, hdr) {
   const o = {};
@@ -511,7 +534,7 @@ function tableRow(tr, hdr) {
 }
 function tableRows(table) {
   const hdr = tableHeaders(table);
-  return [...table.rows].filter(r => (!hdr || r !== hdr.row) && !(r.parentElement && r.parentElement.tagName === 'THEAD') && shown(r) && text(r))
+  return [...table.rows].filter(r => (!hdr || !hdr.rows.includes(r)) && !(r.parentElement && r.parentElement.tagName === 'THEAD') && shown(r) && text(r))
     .map(r => tableRow(r, hdr)).filter(o => Object.keys(o).length);
 }
 const dataTable = t => !!t && t.tagName === 'TABLE' && !!tableHeaders(t) && t.rows.length >= 3;

@@ -1,0 +1,8 @@
+table: <table class="wikitable"> "Tallest towers": 4 of 4 rows (complete)
+[
+{"Rank":"1","Name":"North Spire","Height m":"828","Height ft":"2,717","Floors":"163","City":"Harbour City","Year":"2010","url":"https://wiki.example/wiki/North_Spire"},
+{"Rank":"2","Name":"River Tower","Height m":"679","Height ft":"2,227","Floors":"118","City":"Lake Town","Year":"2024","url":"https://wiki.example/wiki/River_Tower"},
+{"Rank":"3","Name":"Twist Tower","Height m":"632","Height ft":"2,073","Floors":"128","City":"Bay City","Year":"2015","url":"https://wiki.example/wiki/Twist_Tower"},
+{"Rank":"4","Name":"Clock Tower","Height m":"601","Height ft":"1,972","Floors":"120","City":"Old Town","Year":"2012","url":"https://wiki.example/wiki/Clock_Tower"}
+]
+hint: if this is the wrong table, pass --root <index> of the table or of one item, from winuse get-window-state 301
