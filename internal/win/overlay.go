@@ -452,7 +452,9 @@ func (o *Overlay) createWindow(hMod uintptr) error {
 	if r, _, _ := procSetLayeredWindowAttrs.Call(hwnd, 0, 255, lwaAlpha); r == 0 {
 		return errors.New("setting the overlay's layered window attributes failed")
 	}
-	procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
+	if cursorExcluded() {
+		procSetWindowDisplayAffinity.Call(hwnd, wdaExcludeFromCapture)
+	}
 	o.excludedFromCapture.Store(windowExcludedFromCapture(hwnd))
 	return nil
 }
