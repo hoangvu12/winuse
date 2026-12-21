@@ -71,7 +71,7 @@
   let keepOurIconOnTop = null;
 
   function siteIconURL() {
-    for (const l of document.querySelectorAll('link[rel~="icon"]')) {
+    for (const l of [...siteIcons, ...document.querySelectorAll('link[rel~="icon"]')]) {
       if (!l.hasAttribute(MARK) && l.href) return l.href;
     }
     return /^https?:$/.test(location.protocol) ? location.origin + "/favicon.ico" : "";
