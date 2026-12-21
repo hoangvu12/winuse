@@ -734,7 +734,7 @@ func (p *pageRun) act(t *testing.T, args ...string) string {
 	if exit != 0 {
 		t.Fatalf("%s: exit %d, stdout %q, stderr:\n%s", label, exit, stdout, stderr)
 	}
-	return withoutSettle(stdout)
+	return withoutTimingNote(stdout)
 }
 
 // actOK is act for an Action whose output is "ok", with any note lines

@@ -5,12 +5,7 @@
 // the live desktop. User-run only (see the package comment and
 // test/e2e/README.md for the opt-in rules); an agent must never start them.
 //
-// A Headless Action works through UI Automation patterns alone: it must
-// change the fixture's state while another Window covers the fixture,
-// leave the foreground Window and the real pointer where they were, and
-// never focus the Element (a Headed
-// set-value focuses first; a Headless one must not — the fixture counts the
-// UI Automation SetFocus calls its provider receives). An Element with no
+// An Element with no
 // pattern route fails with nothing sent and the --headed hint; --headed
 // gives v1's behaviour, the fixture coming to the foreground. The Agent
 // Cursor is a set of visible top-level windows of class winuse.cursor

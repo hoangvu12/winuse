@@ -1,24 +1,5 @@
 //go:build e2e
 
-// The presence overlay (ADR 0025) against the fixture app, on the live
-// desktop. User-run only (see the package comment and test/e2e/README.md
-// for the opt-in rules); an agent must never start them.
-//
-// One long --headed type-text Action provides the observation window. While it
-// runs, the tests:
-//
-//   - read the desktop's window list (win.Collect — read-only) and find
-//     the overlay window, with the layered/click-through/topmost/
-//     tool-window/no-activate styles;
-//   - check the fixture stays the foreground window (the overlay never
-//     takes focus) and that the point at the overlay's centre hit-tests
-//     to a window under it, never the overlay;
-//   - take a winuse screenshot concurrently and scan it for the overlay's
-//     accent colour: it must be absent (the capture runs with the overlay
-//     hidden; see internal/helper's capture bracket);
-//   - after the Action, the fixture's text field holds exactly the typed
-//     text — the input was delivered under it — and the overlay lingers.
-
 package e2e
 
 import (
@@ -129,21 +110,25 @@ const (
 	exNoActivate  = 0x08000000 // WS_EX_NOACTIVATE: never takes focus
 )
 
+func endLingeringOverlay(t *testing.T) {
+	t.Helper()
+	killHelper(t)
+}
+
 func TestOverlayDuringAction(t *testing.T) {
 	optIn(t)
-	killHelper(t) // an earlier test's overlay lingers with its helper
+	endLingeringOverlay(t)
 	fix, window, _ := startFixtureForShots(t)
 
 	// The long Action: a text long enough that typing runs for several
 	// seconds (16 runes per batch, a pause between batches, and the fixture
 	// rewrites its state file per rune), typed into the text field the
 	// fixture starts with focus in. It must still finish well inside the
-	// 10 s request budget. The fixture's text field is not a classic edit
-	// control, so the typing is --headed (without it, it is refused:
-	// headless-max ticket 21).
+	// 10 s request budget.
 	const words = 250 // 4500 runes
 	text := strings.Repeat("winuse in control ", words)
-	bg := runActionAsync(t, []string{"--headed", "type-text", window, text}, "WINUSE_HELPER_IDLE="+e2eIdle)
+	headedTypeIntoNonClassicField := []string{"--headed", "type-text", window, text}
+	bg := runActionAsync(t, headedTypeIntoNonClassicField, "WINUSE_HELPER_IDLE="+e2eIdle)
 
 	ov := waitOverlay(t, 6*time.Second)
 
@@ -207,7 +192,7 @@ func TestOverlayDuringAction(t *testing.T) {
 
 func TestOverlayOnlyDuringActions(t *testing.T) {
 	optIn(t)
-	killHelper(t) // an earlier test's overlay lingers with its helper
+	endLingeringOverlay(t)
 	fix := startFixture(t)
 	st := fix.waitState(t, 15*time.Second, func(s *fixture.State) bool { return s.WindowID != 0 })
 	window := strconv.FormatUint(st.WindowID, 10)

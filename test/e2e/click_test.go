@@ -129,9 +129,7 @@ func assertActionOK(t *testing.T, what, stdout, stderr string, exit int) {
 
 var timingNote = regexp.MustCompile(`(?m)^Note: (?:(?:Action took|App idle after) [0-9.]+ s; the next read checks for quiet|the (?:Window|Page) (?:quiet|still changing) after [0-9.]+ s(?:; quiet is not finished: [^\n]*)?)\n\z`)
 
-// withoutSettle drops the timing note every Action ends with, for tests
-// that compare the rest of the output exactly.
-func withoutSettle(stdout string) string {
+func withoutTimingNote(stdout string) string {
 	return timingNote.ReplaceAllString(stdout, "")
 }
 

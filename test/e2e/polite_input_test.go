@@ -27,7 +27,7 @@ func TestHeadedClickGivesTheForegroundAndCursorBack(t *testing.T) {
 	canvas := strconv.Itoa(mainElementIndexes()[fixture.ElemCanvas])
 	stdout, stderr, exit := runClickHeaded(t, []string{window, canvas, "--count", "2"})
 	assertActionOK(t, "--headed click --count 2 on the canvas", stdout, stderr, exit)
-	if withoutSettle(stdout) != "ok\n" {
+	if withoutTimingNote(stdout) != "ok\n" {
 		t.Errorf("stdout = %q, want ok alone (nothing was left open)", stdout)
 	}
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.CanvasDoubleClicks >= 1 })
