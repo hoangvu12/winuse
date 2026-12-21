@@ -236,7 +236,7 @@ func textRangeHint(id string) string {
 func (s Services) pageSelectText(ctx context.Context, w win.WindowInfo, index int, o *page.Origin, target elementTarget, span uia.TextSpan) (string, *Error) {
 	id := strconv.FormatUint(w.ID, 10)
 	return s.runPage(ctx, pageRun{
-		noun: "selection", done: "selected", verb: "select text", w: w, index: index, origin: o, target: target,
+		noun: "selection", participle: "selected", verb: "select text", w: w, index: index, origin: o, target: target,
 		check: func(ctx context.Context) error {
 			f, err := o.ReadTextField(ctx)
 			if err != nil {

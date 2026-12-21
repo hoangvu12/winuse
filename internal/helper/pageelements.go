@@ -98,7 +98,7 @@ func (e *actRefusal) Error() string { return e.msg }
 // checks.
 func (s Services) pageHover(ctx context.Context, w win.WindowInfo, index int, o *page.Origin, target elementTarget) (string, *Error) {
 	return s.runPage(ctx, pageRun{
-		noun: "hover", done: "hovered", verb: "hover", w: w, index: index, origin: o, target: target,
+		noun: "hover", participle: "hovered", verb: "hover", w: w, index: index, origin: o, target: target,
 		aim: page.AimOptions{Scroll: true, Visible: true, HitTest: true},
 		act: func(ctx context.Context, in *page.Input, aim page.Aim) error {
 			return in.Hover(ctx, aim.Point)
@@ -139,7 +139,7 @@ func (s Services) pageDrag(ctx context.Context, w win.WindowInfo, index int, o *
 		toOrigin, toIndex = to2, ti
 	}
 	return s.runPage(ctx, pageRun{
-		noun: "drag", done: "dragged", verb: "drag", w: w, index: index, origin: o, target: from,
+		noun: "drag", participle: "dragged", verb: "drag", w: w, index: index, origin: o, target: from,
 		aim: page.AimOptions{Scroll: true, Visible: true, HitTest: true},
 		act: func(ctx context.Context, in *page.Input, aim page.Aim) error {
 			end, err := s.dragEnd(ctx, w, o, aim, toOrigin, toIndex, x, y)
@@ -257,7 +257,7 @@ func pageUpload(s Services) Command {
 		watch := page.WatchOf(o.Client, o.TopSession())
 		var node int64
 		return s.runPage(ctx, pageRun{
-			noun: "upload", done: "given files", verb: "upload", w: w, index: index, origin: o, target: target,
+			noun: "upload", participle: "given files", verb: "upload", w: w, index: index, origin: o, target: target,
 			check: func(ctx context.Context) error {
 				fi, err := o.ReadFileInput(ctx)
 				if err != nil {
@@ -350,7 +350,7 @@ func (s Services) pageSetChoice(ctx context.Context, w win.WindowInfo, index int
 	if ch.Kind == "select" {
 		pick := -1
 		out, rerr := s.runPage(ctx, pageRun{
-			noun: "choice", done: "set", verb: "select", w: w, index: index, origin: o, target: target,
+			noun: "choice", participle: "set", verb: "select", w: w, index: index, origin: o, target: target,
 			check: func(ctx context.Context) error {
 				if ch.Disabled {
 					return &page.NotActionableError{Why: page.WhyDisabled}
@@ -384,7 +384,7 @@ func (s Services) pageSetChoice(ctx context.Context, w win.WindowInfo, index int
 		// A date, time or colour input: the value set from the page's JS, as
 		// its popup would (ADR 0017: the popup is drawn on the user's screen).
 		out, rerr := s.runPage(ctx, pageRun{
-			noun: "value", done: "set", verb: "set value", w: w, index: index, origin: o, target: target,
+			noun: "value", participle: "set", verb: "set value", w: w, index: index, origin: o, target: target,
 			check: func(ctx context.Context) error {
 				if ch.Disabled {
 					return &page.NotActionableError{Why: page.WhyDisabled}
@@ -419,7 +419,7 @@ func (s Services) pageSetChoice(ctx context.Context, w win.WindowInfo, index int
 		verb, word = "uncheck", "off"
 	}
 	out, rerr := s.runPage(ctx, pageRun{
-		noun: "click", done: "clicked", verb: verb, w: w, index: index, origin: o, target: target,
+		noun: "click", participle: "clicked", verb: verb, w: w, index: index, origin: o, target: target,
 		check: func(ctx context.Context) error {
 			if ch.Disabled {
 				return &page.NotActionableError{Why: page.WhyDisabled}

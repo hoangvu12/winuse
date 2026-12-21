@@ -294,9 +294,6 @@ type cursorWindowLayout struct {
 	OriginX, OriginY int32
 }
 
-// layoutCursorWindow computes the window geometry for look: the union of
-// the arrow's box and the tag's reach, so the window is only as large as
-// what it shows.
 func layoutCursorWindow(look cursorLook) cursorWindowLayout {
 	b := arrowBounds(look.Scale)
 	hasPill := look.Name != "" && look.Pill.Width() > 0 && look.Pill.Height() > 0

@@ -43,7 +43,6 @@ var extractCases = []struct {
 	{name: "grid", fixture: "grid"},
 	{name: "table", fixture: "table"},
 	{name: "table-as-table", fixture: "table", as: "table"},
-	// A two-row header: Height spans m and ft, the others span both rows.
 	{name: "table-spans", fixture: "table-spans", as: "table"},
 	{name: "hn", fixture: "hn"},
 	{name: "article", fixture: "article"},

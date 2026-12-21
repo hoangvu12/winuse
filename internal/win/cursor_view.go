@@ -294,9 +294,9 @@ type cursorWin struct {
 	look    cursorLook
 	lookOK  bool
 	layout  cursorWindowLayout
-	base    []uint32   // the look's tag at rest, shadow and text alone: the window less the arrow
-	shown   arrowImage // what the window's pixels show
-	shownOK bool       // shown is valid
+	tagPix  []uint32
+	shown   arrowImage
+	shownOK bool
 
 	spriteScale float64
 	sprites     map[spriteKey][]uint32
@@ -489,7 +489,7 @@ func (w *cursorWin) renderArrow(look cursorLook) bool {
 		s.drawPill(w.layout.Pill, look.Scale, w.accent)
 		w.drawLine(look.Name, w.layout.Text, cursorPillFontPx, look.Scale, pillTextColor(w.accent), dtLeft)
 	}
-	w.base = append(w.base[:0], s.pix...)
+	w.tagPix = append(w.tagPix[:0], s.pix...)
 	w.readySprites(look.Scale)
 	return true
 }
@@ -543,19 +543,17 @@ func spriteFor(size, round, press float64) spriteKey {
 	}
 }
 
-// composeArrow puts the window's pixels together: the tag in its pose
-// with the kept sprite copied over it.
 func (w *cursorWin) composeArrow(im arrowImage) {
 	s := &w.arrow.pix
-	if len(w.base) != len(s.pix) {
+	if len(w.tagPix) != len(s.pix) {
 		return
 	}
 	tip := w.layout.Tip
 	if im.tag == tagAtRest || w.layout.Pill.Width() <= 0 {
-		copy(s.pix, w.base)
+		copy(s.pix, w.tagPix)
 	} else {
 		s.clear()
-		s.drawTag(w.base, pillShadowBounds(w.layout.Pill, w.look.Scale), w.layout.Pill, tip, im.tag)
+		s.drawTag(w.tagPix, pillShadowBounds(w.layout.Pill, w.look.Scale), w.layout.Pill, tip, im.tag)
 	}
 	w.arrow.touch()
 	if im.flying {

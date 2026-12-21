@@ -50,7 +50,7 @@ func (s Services) pageSetARIA(ctx context.Context, w win.WindowInfo, index int, 
 	var notes []string
 	pick := ariaPick{s: s, w: w, index: index, o: o, target: target, ch: ch, notes: &notes}
 	out, rerr := s.runPage(ctx, pageRun{
-		noun: "choice", done: "set", verb: "select", w: w, index: index, origin: o, target: target,
+		noun: "choice", participle: "set", verb: "select", w: w, index: index, origin: o, target: target,
 		check: func(ctx context.Context) error {
 			if ch.Disabled {
 				return &page.NotActionableError{Why: page.WhyDisabled}

@@ -846,9 +846,6 @@ function keepUsersTab(windowId, tabId) {
   return chrome.tabs.update(back, { active: true }).catch(() => {});
 }
 
-// closeAgentTab closes a tab winuse was asked to close. When it is the
-// selected one, the tab the user had selected before it is selected first,
-// so the browser does not pick a neighbour in its place.
 async function closeAgentTab(tabId) {
   const tab = await chrome.tabs.get(tabId);
   if (tab.active) await keepUsersTab(tab.windowId, tabId);

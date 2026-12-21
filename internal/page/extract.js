@@ -492,9 +492,6 @@ function headerRows(table) {
   }
   return rows;
 }
-// tableHeaders names each column by the header cells above it, through
-// every header row and their row and column spans: "Height" over "m" and
-// "ft" names "Height m" and "Height ft".
 function tableHeaders(table) {
   const rows = headerRows(table);
   if (!rows.length) return null;

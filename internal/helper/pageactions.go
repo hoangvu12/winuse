@@ -294,14 +294,14 @@ func (s Services) pageElementName(ctx context.Context, w win.WindowInfo, index i
 
 // pageRun is one Page Action's own part of runPage.
 type pageRun struct {
-	noun    string // the Action in messages: "the click was delivered"
-	done    string // its past participle: "element 4 cannot be clicked"
-	verb    string // the Agent Cursor label's verb
-	presses int
-	w       win.WindowInfo
-	index   int
-	origin  *page.Origin
-	target  elementTarget
+	noun       string
+	participle string
+	verb       string
+	presses    int
+	w          win.WindowInfo
+	index      int
+	origin     *page.Origin
+	target     elementTarget
 	// check runs after the staleness check and before the aim: a
 	// refusal there sends nothing (set-value's field check).
 	check func(ctx context.Context) error
@@ -480,7 +480,7 @@ func (s Services) pageFailure(err error, run pageRun, sent int) *Error {
 		}
 		return nothingSentIf(sent, elementError(fmt.Errorf("%w: %v", uia.ErrStale, err), w, index))
 	case errors.As(err, &na):
-		return nothingSent(Fail(fmt.Sprintf("%s cannot be %s: %s", what, run.done, na.Error()), notActionableHint(na, id, run.target)))
+		return nothingSent(Fail(fmt.Sprintf("%s cannot be %s: %s", what, run.participle, na.Error()), notActionableHint(na, id, run.target)))
 	case errors.As(err, &ns):
 		return nothingSent(Fail(fmt.Sprintf("cannot set a value for %s: %s", what, ns.Why),
 			"click it instead (winuse click "+id+" "+run.target.token()+"), or set a text field"))
@@ -537,7 +537,7 @@ func pageMouseButton(b win.MouseButton) page.MouseButton {
 // before activating the Window, so it never activates and then refuses.
 func (s Services) pageClick(ctx context.Context, w win.WindowInfo, index int, o *page.Origin, target elementTarget, button win.MouseButton, count int, headed bool, mods win.Modifiers) (string, *Error) {
 	opts := page.AimOptions{Scroll: true, Enabled: true, Visible: true, HitTest: true}
-	run := pageRun{noun: "click", done: "clicked", verb: pageClickVerb(button, count), presses: count, w: w, index: index, origin: o, target: target, aim: opts}
+	run := pageRun{noun: "click", participle: "clicked", verb: pageClickVerb(button, count), presses: count, w: w, index: index, origin: o, target: target, aim: opts}
 	if bt := tabTargetOf(ctx); bt != nil && !bt.active {
 		if rerr := nativePickerRefusal(ctx, bt, index, o, target); rerr != nil {
 			return "", rerr
@@ -626,7 +626,7 @@ func (s Services) pageSetValue(ctx context.Context, w win.WindowInfo, index int,
 	}
 	var field page.Field
 	return s.runPage(ctx, pageRun{
-		noun: "value", done: "set", verb: "set value", w: w, index: index, origin: o, target: target,
+		noun: "value", participle: "set", verb: "set value", w: w, index: index, origin: o, target: target,
 		check: func(ctx context.Context) error {
 			f, err := o.ReadField(ctx)
 			if err != nil {
@@ -668,7 +668,7 @@ func pageWheelDelta(dir uia.ScrollDirection, steps int) (dx, dy float64) {
 // the transformed point (checked before the activation), and into-view
 // runs the same CDP scroll after the activation.
 func (s Services) pageScroll(ctx context.Context, w win.WindowInfo, index int, o *page.Origin, plan elementScrollPlan, headed bool) (string, *Error) {
-	run := pageRun{noun: "scroll", done: "scrolled", verb: plan.verb(), w: w, index: index, origin: o, target: plan.target}
+	run := pageRun{noun: "scroll", participle: "scrolled", verb: plan.verb(), w: w, index: index, origin: o, target: plan.target}
 	if plan.intoView {
 		run.aim = page.AimOptions{Scroll: true, Visible: true}
 		run.intoView = true
@@ -835,7 +835,7 @@ func (s Services) runPageInput(ctx context.Context, w win.WindowInfo, o *page.Or
 	if esc.Stopped() {
 		return "", escStopBeforeActError()
 	}
-	run := pageRun{noun: p.noun, done: "sent", w: w, index: -1, origin: o}
+	run := pageRun{noun: p.noun, participle: "sent", w: w, index: -1, origin: o}
 	in, err := page.NewInput(ctx, o.Client, o.TopSession(), esc.Stopped)
 	if err != nil {
 		return "", s.pageFailure(err, run, 0)

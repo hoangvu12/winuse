@@ -473,8 +473,6 @@ func TestPageClickSendsTrustedInputAndShowsTheCursor(t *testing.T) {
 	if r.cursor.labels[0] != `double click "Sign in"` {
 		t.Errorf("label %q", r.cursor.labels[0])
 	}
-	// The ripples play when the first press is accepted, before the
-	// release reaches the Page, not after the whole Action (browser-ux 03).
 	if got := r.ripplesAtRelease; len(got) != 2 || got[0] != 2 || got[1] != 2 {
 		t.Errorf("ripples when each release arrived = %v, want both presses shown by the first release, [2 2]", got)
 	}

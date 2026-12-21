@@ -247,7 +247,7 @@ func (s Services) pageTypeInto(ctx context.Context, w win.WindowInfo, index int,
 			"drop --headed: type-text --into types into Page Elements through the Browser Connection, with no foreground needed"))
 	}
 	return s.runPage(ctx, pageRun{
-		noun: "text", done: "typed into", verb: "type", w: w, index: index, origin: o, target: target,
+		noun: "text", participle: "typed into", verb: "type", w: w, index: index, origin: o, target: target,
 		check: func(ctx context.Context) error {
 			f, err := o.ReadField(ctx)
 			if err != nil {
