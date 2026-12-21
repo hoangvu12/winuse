@@ -168,6 +168,8 @@ func TestLanesForCommands(t *testing.T) {
 		{"a Window Action", "move-window", raw(protocol.MoveWindowArgs{Window: "202", X: 1, Y: 2}), []string{threadLane(22)}},
 		{"another Window of one thread", "close-window", raw(protocol.WindowActionArgs{Window: "203"}), []string{threadLane(22)}},
 		{"activate-window", "activate-window", raw(protocol.ActivateArgs{Window: "101"}), []string{desktopLane, threadLane(11)}},
+		{"maximize-window", "maximize-window", raw(protocol.MaximizeWindowArgs{Window: "202"}), []string{threadLane(22)}},
+		{"maximize-window --headed", "maximize-window", raw(protocol.MaximizeWindowArgs{Window: "202", Headed: true}), []string{desktopLane, threadLane(22)}},
 		{"press-key without --headed", "press-key", raw(protocol.PressKeyArgs{Window: "101", Key: "Return"}), []string{threadLane(11)}},
 		{"press-key --headed", "press-key", raw(protocol.PressKeyArgs{Window: "101", Key: "a", Headed: true}), []string{desktopLane, threadLane(11)}},
 		{"a command with no Window", "clipboard-clear", nil, []string{desktopLane}},

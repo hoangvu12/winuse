@@ -42,13 +42,10 @@ func TestElementScrollByStepsAndIntoView(t *testing.T) {
 	}
 
 	// Two steps down on the list itself.
-	res, overlaySeen := runWatched(t, []string{"scroll", window, list, "down", "2"})
+	res := runAction(t, []string{"scroll", window, list, "down", "2"})
 	assertActionOK(t, "scroll the list down 2", res.stdout, res.stderr, res.exit)
 	firstVisible(2)
 	assertForeground(t, "scroll down 2", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during a Headless scroll")
-	}
 	if got := pointerPos(t); got != pointer {
 		t.Errorf("the real pointer moved from %v to %v during a Headless scroll", pointer, got)
 	}

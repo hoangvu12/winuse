@@ -1,17 +1,5 @@
 package win
 
-// The Window Actions' Win32 layer (ADR 0011): restore, minimize, move,
-// resize and close a Window without activating it, and maximize it. Every
-// call here but Maximize is non-activating (Windows has no non-activating
-// maximize, so maximize-window is Headed and calls it after the
-// activation, desktop-parity ticket 11), and every call is asynchronous
-// towards the target: ShowWindowAsync and
-// SetWindowPos(SWP_ASYNCWINDOWPOS) queue the change on the Window's own
-// thread, and WM_CLOSE is posted, so a hung app can never block the
-// helper. The read-backs (IsIconic, IsZoomed, WindowFrame,
-// GetWindowPlacement, IsWindow) are the helper's verification; it polls
-// them with a short bound, as Activate polls the foreground.
-//
 // Move and resize work in the visible frame: the DWM extended frame
 // bounds, the rectangle the screenshot line prints as `window at X,Y WxH`.
 // SetWindowPos takes GetWindowRect's rectangle instead, which includes the
@@ -36,12 +24,17 @@ var (
 	procIsWindow           = user32.NewProc("IsWindow")
 	procPostMessageW       = user32.NewProc("PostMessageW")
 	procGetWindowPlacement = user32.NewProc("GetWindowPlacement")
+	procSetWindowPlacement = user32.NewProc("SetWindowPlacement")
+	procSetWindowLongPtrW  = user32.NewProc("SetWindowLongPtrW")
 )
 
 const (
-	swShowMinNoActive     = 7      // SW_SHOWMINNOACTIVE: minimize, the active Window stays active
-	swMaximize            = 3      // SW_MAXIMIZE (SW_SHOWMAXIMIZED): maximize and activate
+	swShowMinNoActive     = 7 // SW_SHOWMINNOACTIVE: minimize, the active Window stays active
+	swShowNA              = 8 // SW_SHOWNA: show in the current state, without activating
+	swMaximize            = 3 // SW_MAXIMIZE (SW_SHOWMAXIMIZED): maximize and activate
+	wsMaximize            = 0x01000000
 	swpNoZOrder           = 0x0004 // SWP_NOZORDER
+	swpFrameChanged       = 0x0020
 	swpAsyncWindowPos     = 0x4000 // SWP_ASYNCWINDOWPOS: queue it on the Window's thread
 	wmClose               = 0x0010 // WM_CLOSE
 	wpfRestoreToMaximized = 0x0002 // WINDOWPLACEMENT.flags: a minimized Window comes back maximized
@@ -60,11 +53,6 @@ type windowPlacement struct {
 	normal        Rect
 }
 
-// RestoreNoActivate restores a minimized or maximized Window to its normal
-// size and position without activating it (ShowWindowAsync with
-// SW_SHOWNOACTIVATE). Windows has no non-activating maximize, so a Window
-// that was maximized before it was minimized comes back at its normal
-// size.
 func RestoreNoActivate(hwnd uint64) error {
 	return showAsync(hwnd, swShowNoActivate, "SW_SHOWNOACTIVATE")
 }
@@ -81,6 +69,52 @@ func MinimizeNoActivate(hwnd uint64) error {
 // after the Window was brought to the foreground.
 func Maximize(hwnd uint64) error {
 	return showAsync(hwnd, swMaximize, "SW_MAXIMIZE")
+}
+
+// Every ShowWindow command that maximizes also activates the Window, so
+// MaximizeNoActivate sets the maximized placement or style directly.
+func MaximizeNoActivate(hwnd uint64) error {
+	if err := LiveDesktopGuard(); err != nil {
+		return err
+	}
+	p := windowPlacement{length: uint32(unsafe.Sizeof(windowPlacement{}))}
+	if r, _, err := procGetWindowPlacement.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&p))); r == 0 {
+		return fmt.Errorf("reading the placement of window %d failed: %v", hwnd, err)
+	}
+	if IsMinimized(hwnd) {
+		p.flags |= wpfRestoreToMaximized
+		p.showCmd = swShowMinNoActive
+		if err := setPlacement(hwnd, &p); err != nil {
+			return err
+		}
+		return RestoreNoActivate(hwnd)
+	}
+	outer, _, err := placementRects(hwnd)
+	if err != nil {
+		return err
+	}
+	_, work, _ := monitorOf(outer)
+	index := int32(gwlStyle)
+	style := windowLong(windows.HWND(hwnd), index)
+	procSetWindowLongPtrW.Call(uintptr(hwnd), uintptr(index), uintptr(style|wsMaximize))
+	if windowLong(windows.HWND(hwnd), index)&wsMaximize == 0 {
+		return fmt.Errorf("window %d did not take the WS_MAXIMIZE style", hwnd)
+	}
+	if err := setWindowPos(hwnd, work.Left, work.Top, work.Width(), work.Height(), swpNoActivate|swpNoZOrder|swpFrameChanged); err != nil {
+		return err
+	}
+	// Windows Server 2022 records the maximized rectangle as the normal
+	// one; Windows 11 does not. Writing the old one back makes
+	// restore-window return the Window to its size on both.
+	p.showCmd = swShowNA
+	return setPlacement(hwnd, &p)
+}
+
+func setPlacement(hwnd uint64, p *windowPlacement) error {
+	if r, _, err := procSetWindowPlacement.Call(uintptr(hwnd), uintptr(unsafe.Pointer(p))); r == 0 {
+		return fmt.Errorf("SetWindowPlacement failed for window %d: %v", hwnd, err)
+	}
+	return nil
 }
 
 func showAsync(hwnd uint64, cmd uintptr, name string) error {

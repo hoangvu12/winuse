@@ -1,0 +1,7 @@
+WTSIsChildSessionsEnabled ok=true enabled=false err=The operation completed successfully.
+WTSGetChildSessionId ok=false id=4294967295 err=Element not found.
+A ShowWindow(SW_MAXIMIZE)                                  before:W1active=true after:W1active=false W2active=true W2activations=1 zoomed=true iconic=false
+B SetWindowPlacement(showCmd=SW_SHOWMAXIMIZED)             before:W1active=true after:W1active=false W2active=true W2activations=1 zoomed=true iconic=false
+C SendMessage(WM_SYSCOMMAND,SC_MAXIMIZE)                   before:W1active=true after:W1active=false W2active=true W2activations=1 zoomed=true iconic=false
+D minnoactive + RESTORETOMAXIMIZED + SW_SHOWNOACTIVATE     before:W1active=true after:W1active=true W2active=false W2activations=0 zoomed=true iconic=false
+foreground before=81e0920 after(read from hidden-desktop thread)=0

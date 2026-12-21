@@ -36,7 +36,7 @@ func watchesForeground(name string) bool {
 	switch name {
 	case "click", "set-value", "perform-secondary-action", "scroll", "select-text",
 		"press-key", "type-text", "invoke-menu", "batch",
-		"minimize-window", "move-window", "resize-window", "close-window",
+		"minimize-window", "maximize-window", "move-window", "resize-window", "close-window",
 		"tab-new", "tab-close", "tab-switch",
 		"navigate", "back", "forward", "reload", "upload", "dialog", "eval":
 		return true

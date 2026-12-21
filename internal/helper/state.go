@@ -229,22 +229,20 @@ type Services struct {
 	// offline tests never place or close a real Window. Minimized (above)
 	// is their iconic probe too. Sleep paces their verification polls;
 	// tests fake it so a poll runs instantly.
-	RestoreWindow     func(hwnd uint64) error                      // ShowWindowAsync(SW_SHOWNOACTIVATE)
-	MinimizeWindow    func(hwnd uint64) error                      // ShowWindowAsync(SW_SHOWMINNOACTIVE)
-	MoveWindow        func(hwnd uint64, x, y int32) error          // SetWindowPos: visible frame top-left, no activation, no z-order change
-	ResizeWindow      func(hwnd uint64, width, height int32) error // SetWindowPos: visible frame size, no activation, no z-order change
-	CloseWindow       func(hwnd uint64) error                      // PostMessage(WM_CLOSE)
-	WindowFrame       func(hwnd uint64) (win.Rect, error)          // the visible frame (extended frame bounds) move and resize set
-	Maximized         func(hwnd uint64) bool                       // IsZoomed
-	RestoresMaximized func(hwnd uint64) bool                       // WPF_RESTORETOMAXIMIZED: the minimized Window was maximized
-	WindowOpen        func(hwnd uint64) bool                       // the Window still exists and is visible
-	Foreground        func() uint64                                // GetForegroundWindow: restore-window's and launch-app's self-activation check
-	WindowPID         func(hwnd uint64) uint32                     // the Window's process: another Window of the same App
-	Sleep             func(d time.Duration)                        // the verification polls' pause; nil: time.Sleep
-	// MaximizeWindow is maximize-window's call (desktop-parity ticket 11),
-	// ShowWindowAsync(SW_MAXIMIZE): it activates, so it runs only after the
-	// Headed pipeline's activation.
-	MaximizeWindow func(hwnd uint64) error
+	RestoreWindow      func(hwnd uint64) error                      // ShowWindowAsync(SW_SHOWNOACTIVATE)
+	MinimizeWindow     func(hwnd uint64) error                      // ShowWindowAsync(SW_SHOWMINNOACTIVE)
+	MoveWindow         func(hwnd uint64, x, y int32) error          // SetWindowPos: visible frame top-left, no activation, no z-order change
+	ResizeWindow       func(hwnd uint64, width, height int32) error // SetWindowPos: visible frame size, no activation, no z-order change
+	CloseWindow        func(hwnd uint64) error                      // PostMessage(WM_CLOSE)
+	MaximizeNoActive   func(hwnd uint64) error
+	WindowFrame        func(hwnd uint64) (win.Rect, error) // the visible frame (extended frame bounds) move and resize set
+	Maximized          func(hwnd uint64) bool              // IsZoomed
+	RestoresMaximized  func(hwnd uint64) bool              // WPF_RESTORETOMAXIMIZED: the minimized Window was maximized
+	WindowOpen         func(hwnd uint64) bool              // the Window still exists and is visible
+	Foreground         func() uint64                       // GetForegroundWindow: restore-window's and launch-app's self-activation check
+	WindowPID          func(hwnd uint64) uint32            // the Window's process: another Window of the same App
+	Sleep              func(d time.Duration)               // the verification polls' pause; nil: time.Sleep
+	MaximizeActivating func(hwnd uint64) error
 
 	// StartApp starts a resolved App for launch-app with a non-activating
 	// show state (headless-max ticket 01). Nil falls back to apps.StartApp;
@@ -867,8 +865,11 @@ func defaultServices(s Services) Services {
 	if s.Sleep == nil {
 		s.Sleep = time.Sleep
 	}
-	if s.MaximizeWindow == nil {
-		s.MaximizeWindow = win.Maximize
+	if s.MaximizeActivating == nil {
+		s.MaximizeActivating = win.Maximize
+	}
+	if s.MaximizeNoActive == nil {
+		s.MaximizeNoActive = win.MaximizeNoActivate
 	}
 	if s.StartApp == nil {
 		s.StartApp = apps.StartApp

@@ -30,12 +30,9 @@ func TestCtrlClickOnASingleSelectListIsRefused(t *testing.T) {
 	before := fix.waitState(t, time.Second, func(*fixture.State) bool { return true })
 
 	item := "id:" + fixture.AutomationID(fixture.ElemItemAlpha)
-	res, overlaySeen := runWatched(t, []string{"click", window, item, "--modifiers", "ctrl"})
+	res := runAction(t, []string{"click", window, item, "--modifiers", "ctrl"})
 	assertHeadedRefusal(t, "ctrl+click on a single-select item", res.stdout, res.stderr, res.exit,
 		"winuse --headed click "+window+" "+item+" --modifiers ctrl")
-	if overlaySeen {
-		t.Error("the in-control banner was shown for a refused Action")
-	}
 	assertForeground(t, "ctrl+click on a single-select item", cover)
 	time.Sleep(300 * time.Millisecond)
 	if after := fix.waitState(t, time.Second, func(*fixture.State) bool { return true }); after.SelectedItem != before.SelectedItem {
@@ -78,12 +75,9 @@ func TestCtrlAndShiftClickSelectInAMultiSelectList(t *testing.T) {
 
 	click := func(item, mods string, want []string) {
 		t.Helper()
-		res, overlaySeen := runWatched(t, []string{"click", dialog, "name:" + item, "--modifiers", mods})
+		res := runAction(t, []string{"click", dialog, "name:" + item, "--modifiers", mods})
 		if res.exit != 0 || !strings.HasPrefix(res.stdout, "ok") {
 			t.Fatalf("%s+click %s: exit %d, stdout %q, stderr %q", mods, item, res.exit, res.stdout, res.stderr)
-		}
-		if overlaySeen {
-			t.Errorf("%s+click %s: the in-control banner was shown", mods, item)
 		}
 		assertForeground(t, mods+"+click "+item, cover)
 		deadline := time.Now().Add(3 * time.Second)

@@ -71,7 +71,7 @@ func TestWaitForADialogAndItsClose(t *testing.T) {
 	editGone := startWait(t, dialog, "id:"+strconv.Itoa(fixture.ClassicEditID), "gone", "--timeout", "15")
 	text := startWait(t, dialog, "text", "never shown in the dialog", "--timeout", "15")
 
-	r, _ := runWatched(t, []string{"press-key", dialog, "Escape"})
+	r := runAction(t, []string{"press-key", dialog, "Escape"})
 	assertActionOK(t, "press-key Escape on the Classic Dialog", r.stdout, r.stderr, r.exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return !s.ClassicOpen })
 

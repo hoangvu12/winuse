@@ -1,0 +1,4 @@
+start: active is a=False b=False
+b with CBT block: zoomed=True active=False activations blocked=1
+a without hook: zoomed=True active=True
+user foreground unchanged=True

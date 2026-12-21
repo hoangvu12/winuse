@@ -1,0 +1,8 @@
+ShimInstall=1
+1. Hover: [Btn.MouseEnter, Btn.MouseMove] IsMouseOver=True
+2. DoubleClick: []
+3. MiddleClick: [Btn.MDown]
+4. RightClick+ContextMenu: [Btn.RDown, Btn.RUp, Btn.ContextMenuOpening, Btn.MouseMove, ContextMenu.Opened] CtxIsOpen=True
+5. TextBox Click+Type: [] FinalText=''
+=== Safety Check ===
+fg_unchanged=True cursor_unchanged=True

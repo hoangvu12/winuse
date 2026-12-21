@@ -301,6 +301,10 @@ func (s Services) stepClass(ctx context.Context, kind string, args json.RawMessa
 	switch kind {
 	case "restore-window", "minimize-window", "move-window", "resize-window", "close-window":
 		return false, false // Window Actions are Headless (ADR 0011)
+	case "maximize-window":
+		var a protocol.MaximizeWindowArgs
+		json.Unmarshal(args, &a)
+		return a.Headed, false
 	case "activate-window":
 		return true, false
 	}

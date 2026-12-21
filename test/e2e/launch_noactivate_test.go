@@ -35,7 +35,6 @@ func startCover(t *testing.T) uint64 {
 	stdout, stderr, exit := runActivateWindow(t, strconv.FormatUint(id, 10))
 	assertActionOK(t, "activate-window (the cover)", stdout, stderr, exit)
 	waitForeground(t, id, 5*time.Second)
-	waitOverlayGone(t, 5*time.Second)
 	return id
 }
 

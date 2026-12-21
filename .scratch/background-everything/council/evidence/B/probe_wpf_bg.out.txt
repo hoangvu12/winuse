@@ -1,0 +1,15 @@
+=== UAC Policy ===
+EnableLUA=1 EnableSecureUIAPaths=1 EnableUIADesktopToggle=0
+=== Cross-process vs In-process ===
+childHwnd=135989584 inProcImmGetContext=True inProcDwmCloakHR=0x00000000
+crossProcDwmCloakHR=0x80070005 crossProcImmGetContext=False
+=== WPF Window Props ===
+OleDropTargetInterface=True (ptr=0x2109652FE20)
+=== Background WPF raw WM_* (no activation, no hooks) ===
+After WM_MOUSEMOVE: [] IsMouseOver=False
+After LDown/Up/DblClk/Up: []
+After RDown/RUp: [] CtxIsOpen=False
+After WM_CONTEXTMENU(-1): [] CtxIsOpen=False
+After MDown/MUp: []
+=== Safety Check ===
+fg_unchanged=True cursor_unchanged=True

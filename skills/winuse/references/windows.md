@@ -100,31 +100,30 @@ use `get-window-state --screenshot`.
 ## Manage Windows
 
 ```
-winuse restore-window <window>                   # un-minimize or un-maximize, at normal size
+winuse restore-window <window>                   # un-minimize, or un-maximize to normal size
 winuse minimize-window <window>
+winuse maximize-window <window>                  # also from minimized
 winuse move-window <window> <x> <y>              # visible frame top-left, screen physical pixels
 winuse resize-window <window> <width> <height>   # visible frame size, physical pixels
 winuse close-window <window>                     # the same request as the close button
-winuse --headed maximize-window <window>         # a real maximize; takes the foreground
 winuse close-app <app> [--force]                 # every Window of the App, then waits for it to exit
 ```
 
 Window Actions change the Window without bringing it to the front, read it
 back, and print `ok`. They are not Batch steps.
 
-- `maximize-window` is the exception: Windows cannot maximize without
-  activating, so it needs `--headed` (refused with nothing sent without
-  it), brings the Window to the foreground under the banner and reads the
-  maximized state back. To keep the user's foreground, `move-window` and
-  `resize-window` it to fill the monitor instead. An already maximized Window prints `ok`.
-- A Window maximized before it was minimized is restored at its normal
-  size, and the output says so; use `winuse --headed maximize-window` if
-  the user wants it maximized again.
-- Some Apps bring themselves to the front when restored, most often one
-  not in front since it started. `restore-window` then adds
-  `Note: the App brought itself to the foreground`; winuse does not take it
-  back. Tell the user if they were working elsewhere, and do not repeat
-  the restore.
+- An already maximized Window prints `ok` for `maximize-window`. If an App
+  ignores it (`is not maximized after the maximize`), `winuse --headed
+  maximize-window` maximizes it the way its maximize button does, in the
+  foreground under the banner.
+- A Window maximized before it was minimized comes back maximized from
+  `restore-window`; if it comes back at its normal size, the output says
+  so and `maximize-window` maximizes it again.
+- Some Apps bring themselves to the front when restored or maximized, most
+  often one not in front since it started. `restore-window` and
+  `maximize-window` then add `Note: the App brought itself to the
+  foreground`; winuse does not take it back. Tell the user if they were
+  working elsewhere, and do not repeat the Action.
 - `move-window` and `resize-window` refuse a minimized or maximized Window
   (`restore-window` it first) and take the screenshot line's
   `window at X,Y WxH` numbers directly. An app can limit its placement; a

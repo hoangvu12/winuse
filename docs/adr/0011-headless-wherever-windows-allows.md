@@ -17,6 +17,9 @@ amends Decision 4 and Decision 3's "Scroll at `@x,y` stays Headed"
 and the `--headed` retry unless the agent passed `--headed`. They no
 longer go Headed on their own.
 
+Amended on 2026-12-21: `maximize-window` is Headless, with `--headed` as
+its Headed form (see "maximize-window is Headless" at the end).
+
 Amended on 2026-11-03 (desktop-parity ticket 11): Decision 2 gains
 `maximize-window`, the one Headed Window Action; (headless-max ticket 19
 and desktop-parity ticket 23) Decision 4 routes `type-text` by a named
@@ -78,6 +81,8 @@ The user asked for everything to be as headless as possible.
   outside its bounds needs its own screenshot.
 - Restoring a Window that was maximized before it was minimized brings
   it back at its normal size: Windows has no non-activating maximize.
+  (Wrong, measured on 2026-12-21: it comes back maximized. See the
+  amendment "maximize-window is Headless".)
 - A restore can still change the user's foreground when the App
   activates itself. winuse cannot prevent it (SetWindowPlacement, a
   temporary WS_EX_NOACTIVATE and disabling the Window around the call
@@ -183,3 +188,35 @@ lapsed.
   after the pattern call returns, and LockSetForegroundWindow fails
   without foreground rights (probe round 3). winuse still never takes the
   foreground back.
+
+## Amendment: maximize-window is Headless (2026-12-21)
+
+The 2026-11-03 amendment rested on "Windows has no non-activating
+maximize". That holds for every ShowWindow command that maximizes, but
+not for the Window's placement. Measured on Windows 11 build 26200 with a
+foreground watcher (`SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`) running
+during each Action, on WPF and WinForms fixtures, Notepad and Calculator
+(`.scratch/background-everything/maximize-probe/`):
+
+- A normal Window given the `WS_MAXIMIZE` style and its monitor's work
+  area through `SetWindowPos(SWP_NOACTIVATE | SWP_FRAMECHANGED)` ends
+  maximized: `IsZoomed`, the maximized rectangle, and the App's own
+  `WindowState` reads Maximized. The foreground did not move.
+- A minimized Window marked `WPF_RESTORETOMAXIMIZED` and restored with
+  `SW_SHOWNOACTIVATE` comes back maximized. The foreground did not move.
+- `restore-window` on a Window that was maximized before it was
+  minimized brings it back maximized too, so the consequence above
+  ("comes back at its normal size") was wrong for these Apps.
+  `restore-window` keeps its normal-size note for an App that does come
+  back at its normal size.
+
+Decision 2 now reads: every Window Action is Headless.
+
+- `winuse maximize-window <window>` runs as the other Window Actions do
+  (`runWindowAction`): the non-activating maximize, read back through
+  `IsZoomed`. Self-activation is reported like the other Window Actions.
+- `winuse --headed maximize-window <window>` keeps the 2026-11-03 Headed
+  form, for an App that ignores the non-activating maximize; the
+  read-back failure's hint offers it.
+- The style route was chosen over minimizing first and restoring to
+  maximized: a minimize-to-tray App would hide itself on the minimize.

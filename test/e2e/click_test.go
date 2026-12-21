@@ -13,6 +13,7 @@
 package e2e
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -124,6 +125,12 @@ func assertActionOK(t *testing.T, what, stdout, stderr string, exit int) {
 	if stderr != "" {
 		t.Errorf("%s: unexpected stderr: %q", what, stderr)
 	}
+}
+
+var timingNote = regexp.MustCompile(`(?m)^Note: (?:(?:Action took|App idle after) [0-9.]+ s; the next read checks for quiet|the (?:Window|Page) (?:quiet|still changing) after [0-9.]+ s(?:; quiet is not finished: [^\n]*)?)\n\z`)
+
+func withoutTimingNote(stdout string) string {
+	return timingNote.ReplaceAllString(stdout, "")
 }
 
 // actionNotes splits an Action's stdout into its "ok" line and the note

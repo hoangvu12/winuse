@@ -1,0 +1,27 @@
+21:20:54.380  user foreground=0x81E0920 zeron [Window Class]
+21:20:54.395  fixtures: WPF=3480A60 WinForms=6B40AEE
+21:20:54.910  [WPF] M3 style maximize, then SetWindowPlacement(SW_SHOWNA) with the normal rect moved +40,+40
+21:20:54.910  [WPF]   before: rect 120,420,480,660 zoomed=False iconic=False showCmd=1 normal=120,420,480,660 work=0,0,1920,1032
+21:20:54.921      after the style maximize: rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=120,420,480,660 work=0,0,1920,1032
+21:20:54.927      SetWindowPlacement(SW_SHOWNA, normal=160,460,520,700) = True
+21:20:55.642  [WPF]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=160,460,520,700 work=0,0,1920,1032  fgEvents=0 userFg=True
+21:20:56.255  [WPF]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 160,460,520,700 zoomed=False iconic=False showCmd=1 normal=160,460,520,700 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=False
+21:20:56.563  [WPF] M3b style maximize, then SetWindowPlacement(SW_SHOWNA) with the normal rect as it was
+21:20:56.563  [WPF]   before: rect 160,460,520,700 zoomed=False iconic=False showCmd=1 normal=160,460,520,700 work=0,0,1920,1032
+21:20:56.567      after the style maximize: rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=160,460,520,700 work=0,0,1920,1032
+21:20:56.567      SetWindowPlacement(SW_SHOWNA, normal=160,460,520,700) = True
+21:20:57.274  [WPF]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=160,460,520,700 work=0,0,1920,1032  fgEvents=0 userFg=True
+21:20:57.885  [WPF]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 160,460,520,700 zoomed=False iconic=False showCmd=1 normal=160,460,520,700 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=True
+21:20:58.194  [WinForms] M3 style maximize, then SetWindowPlacement(SW_SHOWNA) with the normal rect moved +40,+40
+21:20:58.194  [WinForms]   before: rect 520,420,880,660 zoomed=False iconic=False showCmd=1 normal=520,420,880,660 work=0,0,1920,1032
+21:20:58.198      after the style maximize: rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=520,420,880,660 work=0,0,1920,1032
+21:20:58.199      SetWindowPlacement(SW_SHOWNA, normal=560,460,920,700) = True
+21:20:58.902  [WinForms]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=560,460,920,700 work=0,0,1920,1032  fgEvents=0 userFg=True
+21:20:59.503  [WinForms]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 560,460,920,700 zoomed=False iconic=False showCmd=1 normal=560,460,920,700 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=False
+21:20:59.812  [WinForms] M3b style maximize, then SetWindowPlacement(SW_SHOWNA) with the normal rect as it was
+21:20:59.812  [WinForms]   before: rect 560,460,920,700 zoomed=False iconic=False showCmd=1 normal=560,460,920,700 work=0,0,1920,1032
+21:20:59.814      after the style maximize: rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=560,460,920,700 work=0,0,1920,1032
+21:20:59.814      SetWindowPlacement(SW_SHOWNA, normal=560,460,920,700) = True
+21:21:00.515  [WinForms]   after:  rect -8,-8,1928,1040 zoomed=True iconic=False showCmd=3 normal=560,460,920,700 work=0,0,1920,1032  fgEvents=0 userFg=True
+21:21:01.130  [WinForms]   winuse restore-window (ShowWindowAsync SW_SHOWNOACTIVATE): rect 560,460,920,700 zoomed=False iconic=False showCmd=1 normal=560,460,920,700 work=0,0,1920,1032  fgEvents=0 sameRectAsBefore=True
+21:21:01.435  end: user foreground kept=True

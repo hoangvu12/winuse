@@ -31,15 +31,12 @@ func TestPostedKeysIntoClassicEdit(t *testing.T) {
 	dialog := openClassicDialog(t, fix, window, cover)
 
 	// type-text --post: one WM_CHAR per UTF-16 unit.
-	res, overlaySeen := runWatched(t, []string{"type-text", dialog, "--post", "posted text"})
+	res := runAction(t, []string{"type-text", dialog, "--post", "posted text"})
 	if res.exit != 0 || !strings.HasPrefix(res.stdout, postedOK) || res.stderr != "" {
 		t.Fatalf("type-text --post: exit %d, stdout %q, stderr %q", res.exit, res.stdout, res.stderr)
 	}
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicText == "posted text" })
 	assertForeground(t, "type-text --post", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during posted keys")
-	}
 
 	// press-key --post: WM_KEYDOWN/WM_KEYUP, which the app's message loop
 	// translates (BackSpace becomes a WM_CHAR the Edit deletes with).

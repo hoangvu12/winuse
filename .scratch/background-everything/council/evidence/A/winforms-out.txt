@@ -1,0 +1,11 @@
+   357 ms  real cursor at 2608,810 (window at -20000,-20000)
+   357 ms  phase 1: posted WM_MOUSEMOVE, no filter
+   361 ms  MouseEnter
+   361 ms  MouseLeave
+  1367 ms  phase 1 end: MouseIsOver=False
+  1367 ms  phase 2: WH_GETMESSAGE thread hook swallows WM_MOUSELEAVE, posted WM_MOUSEMOVE then WM_MOUSEHOVER
+  1368 ms  MouseEnter
+  1677 ms  MouseHover
+  2685 ms  phase 2 end: MouseIsOver=True leaves swallowed=3
+  2685 ms  foreground unchanged=True foreground is probe=False
+  2687 ms  MouseLeave

@@ -1,13 +1,5 @@
 package cli
 
-// The Window Actions' CLI side (ADR 0011): restore-window,
-// minimize-window, move-window, resize-window and close-window. They are
-// always Headless and take no --headed. maximize-window (desktop-parity
-// ticket 11) is the one Headed Window Action: it forwards --headed, and
-// the helper refuses it without. Argument parsing is local (usage errors
-// exit 2 and never dial the helper); the helper checks the same limits
-// for any other client.
-
 import (
 	"errors"
 	"fmt"
@@ -20,7 +12,7 @@ import (
 const (
 	moveWindowUsage     = "usage: winuse move-window <window> <x> <y>"
 	resizeWindowUsage   = "usage: winuse resize-window <window> <width> <height>"
-	maximizeWindowUsage = "usage: winuse --headed maximize-window <window>"
+	maximizeWindowUsage = "usage: winuse [--headed] maximize-window <window>"
 
 	// The coordinate and size limits, as the helper checks them.
 	maxWindowCoordinate = 1_000_000
@@ -60,10 +52,6 @@ func resizeWindowCmd(args []string) int {
 	return runWindowAction("resize-window", a)
 }
 
-// maximizeWindowCmd implements `winuse --headed maximize-window
-// <window>`: maximize the Window for real, which brings it to the
-// foreground. headed is the global --headed flag; without it the helper
-// sends nothing and prints the --headed retry.
 func maximizeWindowCmd(args []string, headed bool) int {
 	a, err := parseMaximizeWindowArgs(args, headed)
 	if err != nil {

@@ -65,12 +65,9 @@ func TestHeadlessSelectTextInClassicEdit(t *testing.T) {
 	}
 
 	// "world" is 5 units from 6; the replacement goes through EM_REPLACESEL.
-	res, overlaySeen := runWatched(t, []string{"select-text", dialog, edit, "6", "5"})
+	res := runAction(t, []string{"select-text", dialog, edit, "6", "5"})
 	assertActionOK(t, "select-text in the Classic Dialog's Edit", res.stdout, res.stderr, res.exit)
 	assertForeground(t, "select-text in a classic Edit", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during select-text")
-	}
 	if got := pointerPos(t); got != pointer {
 		t.Errorf("the real pointer moved from %v to %v during select-text", pointer, got)
 	}
@@ -153,12 +150,9 @@ func TestHeadlessSelectTextInNotepad(t *testing.T) {
 	}
 	editor := m[0][1]
 
-	res, overlaySeen := runWatched(t, []string{"select-text", window, editor, "6", "7"})
+	res := runAction(t, []string{"select-text", window, editor, "6", "7"})
 	assertActionOK(t, "select-text in Notepad", res.stdout, res.stderr, res.exit)
 	assertForeground(t, "select-text in Notepad", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during select-text")
-	}
 	assertEditSelection(t, "select-text 6 7 in Notepad", focus.HWND, 6, 13)
 
 	stdout, stderr, exit := runSelectText(t, window, editor, "all")

@@ -1,0 +1,13 @@
+   589 ms  IsActive=False
+   589 ms  phase 1: posted WM_MOUSEMOVE, no filter
+  1586 ms  phase 1 end: IsMouseOver=False
+  1586 ms  phase 2: WM_MOUSELEAVE swallowed by WH_GETMESSAGE thread hook
+  2584 ms  phase 2 end: IsMouseOver=False leaves swallowed=0
+  2585 ms  phase 3: same, plus in-process SetCapture(hwnd) so WPF's GetCapture gate passes
+  2585 ms  GetCapture==hwnd: True
+  2588 ms  MouseEnter
+  2592 ms  MouseMove at 24,24
+  2896 ms  MouseMove at 26,26
+  3601 ms  phase 3 end: IsMouseOver=True leaves swallowed=1
+  3602 ms  foreground unchanged=True foreground is probe=False
+  3604 ms  MouseLeave

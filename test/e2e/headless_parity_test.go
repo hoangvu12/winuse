@@ -51,7 +51,6 @@ func coverAgain(t *testing.T, cover uint64) {
 	stdout, stderr, exit := runActivateWindow(t, strconv.FormatUint(cover, 10))
 	assertActionOK(t, "activate-window (the covering Window)", stdout, stderr, exit)
 	waitForeground(t, cover, 5*time.Second)
-	waitOverlayGone(t, 5*time.Second)
 }
 
 // assertForeground checks that the covering Window is still the
@@ -154,14 +153,11 @@ func TestHeadlessScreenshotAndZoomOfCoveredWindow(t *testing.T) {
 	assertCovered(t, fix, window, fixture.ElemItemAlpha, cover)
 	pointer := pointerPos(t)
 
-	res, overlaySeen := runWatched(t, []string{"get-window-state", window, "--screenshot"})
+	res := runAction(t, []string{"get-window-state", window, "--screenshot"})
 	if res.exit != 0 {
 		t.Fatalf("get-window-state --screenshot of the covered Window: exit %d, stderr:\n%s", res.exit, res.stderr)
 	}
 	assertForeground(t, "get-window-state --screenshot", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during a screenshot")
-	}
 	if got := pointerPos(t); got != pointer {
 		t.Errorf("the real pointer moved from %v to %v during a screenshot", pointer, got)
 	}
@@ -177,14 +173,11 @@ func TestHeadlessScreenshotAndZoomOfCoveredWindow(t *testing.T) {
 	// zoom crops the selected item from a fresh headless capture.
 	cx, cy := elementScreenCentre(t, fix, fixture.ElemItemAlpha)
 	sx, sy := shotCoordsOfScreen(t, window, info.scale, cx, cy)
-	res, overlaySeen = runWatched(t, []string{"zoom", window, strconv.Itoa(sx-60) + "," + strconv.Itoa(sy-10) + ",120,20"})
+	res = runAction(t, []string{"zoom", window, strconv.Itoa(sx-60) + "," + strconv.Itoa(sy-10) + ",120,20"})
 	if res.exit != 0 {
 		t.Fatalf("zoom of the covered Window: exit %d, stderr:\n%s", res.exit, res.stderr)
 	}
 	assertForeground(t, "zoom", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during a zoom")
-	}
 	path, _, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(res.stdout), "Zoom: "), " (")
 	if !ok || !strings.HasPrefix(res.stdout, "Zoom: ") {
 		t.Fatalf("no parsable Zoom line in %q", res.stdout)

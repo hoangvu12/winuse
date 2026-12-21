@@ -205,7 +205,7 @@ alone. An Action with no background route is refused with `nothing was
 sent`, and the hint gives the exact `--headed` retry (real input in the
 foreground, under a banner), with `--post` or `--into` where they fit.
 Taking the foreground is always your decision, never winuse's. Plan `--headed` from the start
-for drag and hover in desktop Apps, games, canvases and `maximize-window`.
+for drag and hover in desktop Apps, games and canvases.
 A Headless click never moves keyboard focus. Topics `headed` and `input`.
 
 ## Read the result

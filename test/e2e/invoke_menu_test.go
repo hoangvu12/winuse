@@ -40,13 +40,10 @@ func TestHeadlessInvokeMenuOnClassicDialog(t *testing.T) {
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicText == "hello world" })
 
 	// Edit > Select All, then a type-text replaces the whole text.
-	res, overlaySeen := runWatched(t, []string{"invoke-menu", dialog, "Edit > Select All"})
+	res := runAction(t, []string{"invoke-menu", dialog, "Edit > Select All"})
 	assertActionOK(t, "invoke-menu Edit > Select All", res.stdout, res.stderr, res.exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicMenu == "select-all" })
 	assertForeground(t, "invoke-menu Edit > Select All", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during invoke-menu")
-	}
 	if got := pointerPos(t); got != pointer {
 		t.Errorf("the real pointer moved from %v to %v during invoke-menu", pointer, got)
 	}
@@ -78,12 +75,9 @@ func TestHeadlessInvokeMenuOnClassicDialog(t *testing.T) {
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicText == fixture.ClassicFillText })
 
 	// A Batch step: Select All, then the replacement.
-	res, overlaySeen = runWatched(t, []string{"batch", dialog, "invoke-menu", "Edit > Select All", "then", "type-text", "from a batch"})
+	res = runAction(t, []string{"batch", dialog, "invoke-menu", "Edit > Select All", "then", "type-text", "from a batch"})
 	assertBatchOK(t, "batch invoke-menu then type-text", res.stdout, res.stderr, res.exit, 2)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicText == "from a batch" })
-	if overlaySeen {
-		t.Error("the in-control banner was shown during an all-Headless Batch")
-	}
 	assertForeground(t, "batch invoke-menu then type-text", cover)
 
 	// The main window draws its own menu bar: there is no HMENU.

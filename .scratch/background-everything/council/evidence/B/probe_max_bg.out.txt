@@ -1,0 +1,3 @@
+zoomedBefore=0 zoomedAfter=1 fgAfterMax_same=1
+inProcImmSetCompStr=1
+fg_unchanged=1 cursor_unchanged=1

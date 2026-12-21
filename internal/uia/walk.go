@@ -473,11 +473,9 @@ func (w *walker[T]) slowChildren(node T, depth, index int) {
 		if err != nil {
 			switch {
 			case read == 0 && errors.Is(err, ErrChunkTimedOut):
-				// Not one step answered: the provider is not answering at
-				// all, not just slow on a long list. Stop, as a timed-out
-				// chunk always did.
-				w.reasons[reasonTime] = true
-				w.stopped = true
+				// The provider goes on building the chunk that timed out,
+				// so the first step waits behind it.
+				continue
 			case w.deadline.Sub(w.now()) <= 0:
 				w.reasons[reasonTime] = true
 				w.stopped = true

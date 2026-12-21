@@ -58,7 +58,7 @@ func TestMultiLineSetValueIntoNotepadReadsBack(t *testing.T) {
 
 	const value = "Museum visit notes\r\n\r\nOpens at 9:30.\r\nNo flash photography."
 	stdout, stderr, exit := runWinuse(t, []string{"set-value", window, "name:Text editor", value}, "WINUSE_HELPER_IDLE="+e2eIdle)
-	if exit != 0 || stdout != "ok\n" {
+	if exit != 0 || withoutTimingNote(stdout) != "ok\n" {
 		t.Errorf("multi-line set-value into Notepad: exit %d, stdout %q, stderr %q; want a plain ok", exit, stdout, stderr)
 	}
 
@@ -123,7 +123,7 @@ func TestRenameInExplorerReadsBack(t *testing.T) {
 	}
 
 	stdout, stderr, exit := runWinuse(t, []string{"set-value", window, "name:" + item, renamed}, "WINUSE_HELPER_IDLE="+e2eIdle)
-	if exit != 0 || stdout != "ok\n" {
+	if exit != 0 || withoutTimingNote(stdout) != "ok\n" {
 		t.Errorf("rename in Explorer: exit %d, stdout %q, stderr %q; want a plain ok", exit, stdout, stderr)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "summary.txt")); err != nil {
