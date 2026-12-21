@@ -55,7 +55,7 @@ func TestObserveReadsTheOpenedDialog(t *testing.T) {
 	// The printed Window ID is the one to act on: Escape on it closes the
 	// dialog without another read.
 	coverAgain(t, cover)
-	res, _ := runWatched(t, []string{"press-key", dialog, "Escape"})
+	res := runAction(t, []string{"press-key", dialog, "Escape"})
 	assertActionOK(t, "press-key Escape on the observed Classic Dialog", res.stdout, res.stderr, res.exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return !s.ClassicOpen })
 }

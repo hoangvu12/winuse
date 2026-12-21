@@ -82,13 +82,10 @@ func TestHeadlessReturnAndEscapeOnClassicDialog(t *testing.T) {
 		dialog := openClassicDialog(t, fix, window, cover)
 		logKeyTarget(t, mustWindowID(t, dialog))
 
-		res, overlaySeen := runWatched(t, []string{"press-key", dialog, c.key})
+		res := runAction(t, []string{"press-key", dialog, c.key})
 		assertActionOK(t, "press-key "+c.key+" on the Classic Dialog", res.stdout, res.stderr, res.exit)
 		fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return !s.ClassicOpen && s.ClassicResult == c.result })
 		assertForeground(t, "press-key "+c.key+" on the Classic Dialog", cover)
-		if overlaySeen {
-			t.Errorf("press-key %s: the in-control banner was shown during a Headless key", c.key)
-		}
 		if win.WindowOpen(mustWindowID(t, dialog)) {
 			t.Errorf("press-key %s: the Classic Dialog is still open", c.key)
 		}
@@ -107,13 +104,10 @@ func TestHeadlessReturnAndEscapeOnMessageBox(t *testing.T) {
 		box := openMessageBox(t, fix, window, cover)
 		logKeyTarget(t, mustWindowID(t, box))
 
-		res, overlaySeen := runWatched(t, []string{"press-key", box, c.key})
+		res := runAction(t, []string{"press-key", box, c.key})
 		assertActionOK(t, "press-key "+c.key+" on the MessageBox", res.stdout, res.stderr, res.exit)
 		fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return !s.MessageBoxOpen && s.MessageBoxResult == c.result })
 		assertForeground(t, "press-key "+c.key+" on the MessageBox", cover)
-		if overlaySeen {
-			t.Errorf("press-key %s: the in-control banner was shown during a Headless key", c.key)
-		}
 	}
 }
 
@@ -127,13 +121,10 @@ func TestHeadlessTypeTextIntoClassicEdit(t *testing.T) {
 
 	// Non-ASCII text goes through EM_REPLACESEL as UTF-16, like typing.
 	text := "hello classic édit 世界"
-	res, overlaySeen := runWatched(t, []string{"type-text", dialog, text})
+	res := runAction(t, []string{"type-text", dialog, text})
 	assertActionOK(t, "type-text into the Classic Dialog's Edit", res.stdout, res.stderr, res.exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicText == text })
 	assertForeground(t, "type-text into a classic Edit", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during a Headless type-text")
-	}
 	if got := pointerPos(t); got != pointer {
 		t.Errorf("the real pointer moved from %v to %v during a Headless type-text", pointer, got)
 	}
@@ -289,12 +280,9 @@ func TestHeadlessTypeTextIntoNotepad(t *testing.T) {
 	editor := m[0][1]
 
 	text := "hello notepad from winuse"
-	res, overlaySeen := runWatched(t, []string{"type-text", window, "--into", editor, text})
+	res := runAction(t, []string{"type-text", window, "--into", editor, text})
 	assertActionOK(t, "type-text --into Notepad's editor", res.stdout, res.stderr, res.exit)
 	assertForeground(t, "type-text --into Notepad's editor", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during type-text --into")
-	}
 	if got := controlText(t, focus.HWND); !strings.Contains(got, text) {
 		t.Errorf("Notepad's editor holds %q, want it to contain %q", got, text)
 	}
@@ -317,16 +305,13 @@ func TestHeadlessTypeTextIntoElement(t *testing.T) {
 	// text goes into the password Edit all the same.
 	secret := "s3cret into"
 	password := "id:" + strconv.Itoa(fixture.ClassicPasswordID)
-	res, overlaySeen := runWatched(t, []string{"type-text", dialog, "--into", password, secret})
+	res := runAction(t, []string{"type-text", dialog, "--into", password, secret})
 	assertActionOK(t, "type-text --into the password Edit", res.stdout, res.stderr, res.exit)
 	st := fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicPassword == secret })
 	if st.ClassicText != "" {
 		t.Errorf("text reached the focused name Edit: %q", st.ClassicText)
 	}
 	assertForeground(t, "type-text --into the password Edit", cover)
-	if overlaySeen {
-		t.Error("the in-control banner was shown during type-text --into")
-	}
 	if got := pointerPos(t); got != pointer {
 		t.Errorf("the real pointer moved from %v to %v during type-text --into", pointer, got)
 	}

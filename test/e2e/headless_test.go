@@ -7,8 +7,8 @@
 //
 // A Headless Action works through UI Automation patterns alone: it must
 // change the fixture's state while another Window covers the fixture,
-// leave the foreground Window and the real pointer where they were, never
-// raise the in-control banner, and never focus the Element (a Headed
+// leave the foreground Window and the real pointer where they were, and
+// never focus the Element (a Headed
 // set-value focuses first; a Headless one must not — the fixture counts the
 // UI Automation SetFocus calls its provider receives). An Element with no
 // pattern route fails with nothing sent and the --headed hint; --headed
@@ -130,7 +130,6 @@ func coverWindow(t *testing.T, target string, flags ...string) uint64 {
 	stdout, stderr, exit := runActivateWindow(t, cover)
 	assertActionOK(t, "activate-window (the covering Window)", stdout, stderr, exit)
 	waitForeground(t, st.WindowID, 5*time.Second)
-	waitOverlayGone(t, 5*time.Second) // activate-window is Headed: its banner must be down before the Headless Action
 	return st.WindowID
 }
 
@@ -165,25 +164,10 @@ func assertCovered(t *testing.T, fix *fixtureProc, target string, e fixture.Elem
 	}
 }
 
-// runWatched runs `winuse <args>` in the background and samples the
-// desktop while it runs: whether the in-control overlay was ever shown.
-func runWatched(t *testing.T, args []string) (res actionResult, overlaySeen bool) {
+func runAction(t *testing.T, args []string) actionResult {
 	t.Helper()
-	bg := runActionAsync(t, args, "WINUSE_HELPER_IDLE="+e2eIdle)
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		select {
-		case res = <-bg:
-			return res, overlaySeen
-		default:
-		}
-		if _, ok := overlayWindow(t); ok {
-			overlaySeen = true
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatalf("winuse %v did not finish within 30 s", args)
-	return res, overlaySeen
+	stdout, stderr, exit := runWinuse(t, args, "WINUSE_HELPER_IDLE="+e2eIdle)
+	return actionResult{stdout: stdout, stderr: stderr, exit: exit}
 }
 
 // agentCursorWindows returns the shown Agent Cursor windows (class
@@ -221,13 +205,10 @@ func TestHeadlessClickUnderCoveringWindow(t *testing.T) {
 		assertCovered(t, fix, window, c.elem, cover)
 		pointer := pointerPos(t)
 
-		res, overlaySeen := runWatched(t, []string{"click", window, strconv.Itoa(indexes[c.elem])})
+		res := runAction(t, []string{"click", window, strconv.Itoa(indexes[c.elem])})
 		assertActionOK(t, "Headless click ("+c.name+")", res.stdout, res.stderr, res.exit)
 		fix.waitState(t, 5*time.Second, c.done)
 
-		if overlaySeen {
-			t.Errorf("%s: the in-control banner was shown during a Headless click", c.name)
-		}
 		if fg := win.ForegroundWindow(); fg != cover {
 			t.Errorf("%s: the foreground window is %s after a Headless click, want the covering Window %d (target %s)",
 				c.name, describeWindow(t, fg), cover, window)

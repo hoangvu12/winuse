@@ -27,15 +27,12 @@ func TestShortcutRunsAClassicMenuCommand(t *testing.T) {
 	assertActionOK(t, "type-text into the Classic Dialog's Edit", stdout, stderr, exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicText == "hello world" })
 
-	res, overlaySeen := runWatched(t, []string{"press-key", dialog, "Control_L+a"})
+	res := runAction(t, []string{"press-key", dialog, "Control_L+a"})
 	assertActionOK(t, "press-key Control_L+a (the Select All shortcut)", res.stdout, res.stderr, res.exit)
 	if !strings.Contains(res.stdout, `invoked "Edit > Select All" through its shortcut`) {
 		t.Errorf("output = %q, want the shortcut note", res.stdout)
 	}
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicMenu == "select-all" })
-	if overlaySeen {
-		t.Error("the in-control banner was shown during the shortcut")
-	}
 	stdout, stderr, exit = runTypeText(t, []string{dialog, "replaced"})
 	assertActionOK(t, "type-text replacing the selection", stdout, stderr, exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.ClassicText == "replaced" })

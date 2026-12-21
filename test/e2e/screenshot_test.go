@@ -69,11 +69,12 @@ type screenshotInfo struct {
 }
 
 // parseScreenshotLine finds and parses the "Screenshot: <path> (<W>x<H>
-// px, scale <s>, window at <X>,<Y> <W>x<H>)" line of a get-window-state
-// --screenshot output. The Window's rectangle is matched, not kept.
+// px, scale <s>, window at <X>,<Y> <W>x<H>, shot <id>)" line of a
+// get-window-state --screenshot output. The Window's rectangle and the
+// shot ID are matched, not kept.
 func parseScreenshotLine(t *testing.T, stdout string) screenshotInfo {
 	t.Helper()
-	re := regexp.MustCompile(`(?m)^Screenshot: (.*) \((\d+)x(\d+) px, scale ([0-9.]+), window at -?\d+,-?\d+ \d+x\d+\)$`)
+	re := regexp.MustCompile(`(?m)^Screenshot: (.*) \((\d+)x(\d+) px, scale ([0-9.]+), window at -?\d+,-?\d+ \d+x\d+, shot \S+\)$`)
 	m := re.FindStringSubmatch(stdout)
 	if m == nil {
 		t.Fatalf("no parsable Screenshot line in:\n%s", stdout)

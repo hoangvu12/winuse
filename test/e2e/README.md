@@ -246,20 +246,20 @@ path (a full-resolution PNG crop containing the canvas mark). The pure
 parts (IIDs, struct packing, frame-size cross-check, BGRA readback,
 knobs) are offline-tested in `internal/wgc`.
 
-The ticket-13 tests (`overlay_test.go`) cover the in-control overlay:
-while a long `--headed` type-text Action runs against the fixture (the
-banner is the Headed pipeline's), the overlay
-window appears in the desktop's window list raised exactly over the
-fixture Window, carrying the layered/click-through/topmost/tool-window/
-no-activate styles; the fixture stays the foreground window (the overlay
-never takes focus); the system hit-tests the fixture Window, not the
-overlay, under the pill banner (click-through, asked of the desktop
-directly because winuse serializes Actions); a concurrent
-`get-window-state --screenshot` queues behind the Action and contains
-none of the overlay's accent colour; when the Action
-ends the overlay is gone and the fixture's text field holds exactly the
-typed text — input was delivered under it. A second test pins that
-observation commands never raise the indicator. The overlay's brackets
+The ticket-13 tests (`overlay_test.go`) cover the presence overlay (ADR
+0025): while a long `--headed` type-text Action runs against the
+fixture, the overlay window appears in the desktop's window list,
+carrying the layered/click-through/topmost/tool-window/no-activate
+styles; the fixture stays the foreground window (the overlay never takes
+focus); the system hit-tests a window under the overlay's centre, never
+the overlay (click-through, asked of the desktop directly because winuse
+serializes Actions); a concurrent `get-window-state --screenshot` queues
+behind the Action and contains none of the overlay's accent colour; when
+the Action ends the overlay is still shown (it lingers) and the
+fixture's text field holds exactly the typed text — input was delivered
+under it. A second test pins that observation commands never raise the
+indicator. The overlay shows for Headless Actions too, so the Headless
+tests below check the foreground and the real pointer, not the overlay. The overlay's brackets
 and layout are offline-tested (`internal/helper`, `internal/win`); these
 e2e tests pin the live window.
 
@@ -360,7 +360,7 @@ Window (coverage is checked through DWM frame bounds and the desktop's
 z-order). `TestHeadlessClickUnderCoveringWindow`: a Headless click on the
 button and on the checkbox changes the fixture's state while the
 covering Window stays the foreground window, the real pointer does not
-move, and the in-control banner never shows.
+move.
 `TestHeadlessSetValueKeepsFocusAndForeground`: a Headless set-value
 writes the text field with the foreground unchanged and no UI
 Automation SetFocus call reaching the fixture (its state file counts
@@ -423,7 +423,7 @@ points, `press-key Control_L+a`, `type-text` into the main window and
 `perform-secondary-action Raise` on the window Element are each refused
 with exit 1, empty stdout, "nothing was sent" and the exact
 `winuse --headed ...` retry, with the cover still the foreground window,
-the pointer unmoved, no banner, and the fixture's state generation
+the pointer unmoved, and the fixture's state generation
 unchanged (no canvas click, drag or scroll, no toolbar, no text, no key,
 and the fixture not raised above the cover). Then a Batch
 `click id:button-click then press-key Control_L+a then click
@@ -443,7 +443,7 @@ the list each act on the fixture's own Element under the point (the
 fixture records the button, the selection, the checkbox and the list's
 first visible item: 3 after one notch, three steps, then 0). Each `ok`
 names the Element and the point, the cover stays the foreground window,
-the pointer does not move and no banner shows. A click at the canvas is
+the pointer does not move. A click at the canvas is
 refused with the `--headed` retry and reaches no canvas click.
 
 `TestPostedClicksOnACoveredEdit` (`posted_clicks_test.go`, headless-max
@@ -452,7 +452,7 @@ name Edit, then a screenshot. `click @x,y --count 2 --post` a few pixels
 into the Edit prints the posted output and selects the first word
 (EM_GETSEL from 0 to 5 or 6), and `click @x,y --button right --post` opens
 the Edit's context menu (a `#32768` Window of the fixture, closed with the
-fixture, and reported after the ok). The cover stays the foreground window and no banner shows. The
+fixture, and reported after the ok). The cover stays the foreground window. The
 posted wheel (`scroll @x,y --post`) is not run: the fixture has no classic
 list box.
 
@@ -466,7 +466,7 @@ UI Automation). With the browser covered, a double click on the page's
 input (window messages, no activation pair), `type-text`, `press-key
 Control_L+a` and a second `type-text` each print their window-messages
 `ok`, the Window State shows the input's value after each typing, and
-the cover stays the foreground window with no banner.
+the cover stays the foreground window.
 
 `TestCtrlClickOnASingleSelectListIsRefused` (`modifiers_test.go`,
 desktop-parity ticket 06): `click <item> --modifiers ctrl` on an item of
@@ -478,8 +478,8 @@ Classic Dialog's fruit list view (SysListView32 without LVS_SINGLESEL, its
 last control, so no other Element Index moves; a list box will not do, its
 UI Automation proxy reports no multi-select) takes `click name:Apple --modifiers ctrl`, then
 Cherry, then `--modifiers shift` on Elder (the range from Cherry) and Ctrl
-on Apple again (deselected), each Headless with the cover in front and no
-banner; the test reads the selection back with LVM_GETITEMSTATE after each.
+on Apple again (deselected), each Headless with the cover in front; the
+test reads the selection back with LVM_GETITEMSTATE after each.
 
 Run only these tests:
 
@@ -500,7 +500,7 @@ still the foreground window afterwards. The shared helpers are in
   target has a list item selected and the cover does not, so the image
   must contain the selected item's fill colour: a capture of the screen
   region would show the cover instead. Also checks that the image is not
-  blank, the pointer did not move and the in-control banner never showed.
+  blank and that the pointer did not move.
 - `TestHeadlessScreenshotRefusesMinimizedWindow`: after `minimize-window`,
   the screenshot and zoom fail with "is minimized; there is nothing on
   screen to capture" and the `restore-window` hint. The Window stays
@@ -623,7 +623,7 @@ still the foreground window afterwards. The shared helpers are in
   retry and the `--into` alternative, the cover still in front and the
   text not in the editor (ticket 21; it used to go Headed on its own and
   print `ok (typed Headed: ...)`). It reads the editor's text back with
-  WM_GETTEXT and wants the foreground unchanged and no banner. If
+  WM_GETTEXT and wants the foreground unchanged. If
   Notepad restores sessions, its next start may show that temp file's
   tab with the test text: close it.
 - `TestHeadlessTypeTextIntoElement`: with the focus in the covered
@@ -640,7 +640,7 @@ still the foreground window afterwards. The shared helpers are in
   the box reads `helloxy😀 world` and the output says no key events
   fired. A second `--into` must follow the caret (or the output must say
   it could not be placed, logged as MEASURED). The foreground and the
-  pointer stay put, and no banner shows.
+  pointer stay put.
 - `TestHeadlessSelectTextInClassicEdit` (`select_text_test.go`): types
   `hello world` into the covered Classic Dialog's Edit, `select-text`
   6 5 on it by `id:1001`, then `type-text winuse` replaces the selection
@@ -663,8 +663,7 @@ still the foreground window afterwards. The shared helpers are in
   Locked`, always greyed, is refused with "nothing was sent"; `file >
   FILL NAME` matches without case and &; a Batch step runs Select All
   before a `type-text`; and the main window's drawn menu bar is refused
-  as "no classic menu bar". The foreground and the pointer stay put, and
-  no banner shows.
+  as "no classic menu bar". The foreground and the pointer stay put.
 - `TestPostedKeysIntoClassicEdit` (`posted_keys_test.go`):
   `type-text --post` and `press-key BackSpace --post` reach the Classic
   Dialog's Edit, the output starts with `ok` and `Note: posted;`, and

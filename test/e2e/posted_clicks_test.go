@@ -49,12 +49,9 @@ func TestPostedClicksOnACoveredEdit(t *testing.T) {
 	x, y := shotCoordsOfScreen(t, dialog, info.scale, edit.Rect.Left+8, (edit.Rect.Top+edit.Rect.Bottom)/2)
 	at := fmt.Sprintf("@%d,%d", x, y)
 
-	res, overlaySeen := runWatched(t, []string{"click", dialog, at, "--count", "2", "--post"})
+	res := runAction(t, []string{"click", dialog, at, "--count", "2", "--post"})
 	if res.exit != 0 || res.stdout != postedClickOK {
 		t.Fatalf("click %s --count 2 --post: exit %d, stdout %q, stderr %q", at, res.exit, res.stdout, res.stderr)
-	}
-	if overlaySeen {
-		t.Error("the in-control banner was shown for a posted click")
 	}
 	assertForeground(t, "a posted double click", cover)
 	st, err := win.ReadEditState(edit.HWND)
@@ -66,12 +63,9 @@ func TestPostedClicksOnACoveredEdit(t *testing.T) {
 	}
 
 	// The context menu it opens is reported after the ok (desktop-parity 02).
-	res, overlaySeen = runWatched(t, []string{"click", dialog, at, "--button", "right", "--post"})
+	res = runAction(t, []string{"click", dialog, at, "--button", "right", "--post"})
 	if res.exit != 0 || !strings.HasPrefix(res.stdout, postedClickOK) {
 		t.Fatalf("click %s --button right --post: exit %d, stdout %q, stderr %q", at, res.exit, res.stdout, res.stderr)
-	}
-	if overlaySeen {
-		t.Error("the in-control banner was shown for a posted right click")
 	}
 	// The Edit's context menu: a #32768 popup of the fixture's process. It
 	// closes with the fixture when the test ends.

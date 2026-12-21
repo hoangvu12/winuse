@@ -36,12 +36,9 @@ func TestHeadlessActionsOnMinimizedWindow(t *testing.T) {
 	pointer := pointerPos(t)
 
 	// A click (Toggle) and a set-value, both on the minimized Window.
-	res, overlaySeen := runWatched(t, []string{"click", window, strconv.Itoa(indexes[fixture.ElemCheckboxNotify])})
+	res := runAction(t, []string{"click", window, strconv.Itoa(indexes[fixture.ElemCheckboxNotify])})
 	assertActionOK(t, "click on a minimized Window", res.stdout, res.stderr, res.exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.Checkbox })
-	if overlaySeen {
-		t.Error("the in-control banner was shown during a click on a minimized Window")
-	}
 	stdout, stderr, exit = runSetvalue(t, window, indexes[fixture.ElemTextField], "minimized")
 	assertActionOK(t, "set-value on a minimized Window", stdout, stderr, exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return s.Text == "minimized" })

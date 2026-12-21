@@ -67,7 +67,6 @@ func TestWindowActionsKeepTheForeground(t *testing.T) {
 	stdout, stderr, exit := runActivateWindow(t, window)
 	assertActionOK(t, "activate-window (the fixture)", stdout, stderr, exit)
 	waitForeground(t, id, 5*time.Second)
-	waitOverlayGone(t, 5*time.Second)
 	cover := coverWindow(t, window)
 
 	// minimize-window, then a placement refused while minimized.
@@ -179,7 +178,6 @@ func TestMaximizeWindowNeedsHeaded(t *testing.T) {
 		t.Error("--headed maximize-window printed ok but the Window is not maximized")
 	}
 	waitForeground(t, id, 5*time.Second)
-	waitOverlayGone(t, 5*time.Second)
 
 	stdout, stderr, exit = runWindowAction(t, "restore-window", window)
 	assertActionOK(t, "restore-window after the maximize", stdout, stderr, exit)
@@ -243,7 +241,7 @@ func TestRestoreWindowReportsSelfActivation(t *testing.T) {
 	if fg := win.ForegroundWindow(); fg != id {
 		t.Fatalf("the fixture did not bring itself to the foreground (the foreground is %s; restore-window printed %q)", describeWindow(t, fg), stdout)
 	}
-	if want := "ok\nNote: the App brought itself to the foreground\n"; stdout != want {
+	if want := "ok\nNote: the App brought itself to the foreground\n"; withoutSettle(stdout) != want {
 		t.Errorf("restore-window: stdout = %q, want %q (the fixture took the foreground)", stdout, want)
 	}
 	if stderr != "" {

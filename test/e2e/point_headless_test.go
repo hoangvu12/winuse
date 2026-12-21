@@ -37,15 +37,12 @@ func TestPointFormsActHeadlessOnTheCoveredWindow(t *testing.T) {
 	run := func(what string, args []string, wantIn string) {
 		t.Helper()
 		pointer := pointerPos(t)
-		res, overlaySeen := runWatched(t, args)
+		res := runAction(t, args)
 		if res.exit != 0 {
 			t.Fatalf("%s: exit %d, stderr:\n%s", what, res.exit, res.stderr)
 		}
 		if !strings.HasPrefix(res.stdout, "ok\nNote: ") || !strings.Contains(res.stdout, wantIn) {
 			t.Errorf("%s: stdout %q, want an ok that names %q", what, res.stdout, wantIn)
-		}
-		if overlaySeen {
-			t.Errorf("%s: the in-control banner was shown for a Headless Action", what)
 		}
 		if got := pointerPos(t); got != pointer {
 			t.Errorf("%s: the real pointer moved from %v to %v", what, pointer, got)
@@ -76,7 +73,7 @@ func TestPointFormsActHeadlessOnTheCoveredWindow(t *testing.T) {
 	// The canvas offers no click route: refused with nothing sent and the
 	// --headed retry, as before this ticket.
 	canvas := at(fixture.ElemCanvas)
-	res, _ := runWatched(t, []string{"click", window, canvas})
+	res := runAction(t, []string{"click", window, canvas})
 	assertHeadedRefusal(t, "click at the canvas", res.stdout, res.stderr, res.exit, "winuse --headed click "+window+" "+canvas)
 	assertForeground(t, "click at the canvas", cover)
 	if st := fix.waitState(t, time.Second, func(*fixture.State) bool { return true }); len(st.CanvasClicks) != 0 {

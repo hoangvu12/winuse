@@ -58,12 +58,9 @@ func chromiumMessagesOn(t *testing.T, window string, electron bool) {
 
 	step := func(what string, args []string, wantPrefix string) {
 		t.Helper()
-		res, overlaySeen := runWatched(t, args)
+		res := runAction(t, args)
 		if res.exit != 0 || !strings.HasPrefix(res.stdout, wantPrefix) {
 			t.Fatalf("%s: exit %d, stdout %q, stderr %q", what, res.exit, res.stdout, res.stderr)
-		}
-		if overlaySeen {
-			t.Errorf("%s: the in-control banner was shown", what)
 		}
 		assertForeground(t, what, cover)
 	}

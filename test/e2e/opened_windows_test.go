@@ -49,7 +49,7 @@ func TestActionReportsOpenedAndClosedWindows(t *testing.T) {
 	}
 
 	coverAgain(t, cover)
-	res, _ := runWatched(t, []string{"press-key", dialog, "Escape"})
+	res := runAction(t, []string{"press-key", dialog, "Escape"})
 	assertActionOK(t, "press-key Escape on the Classic Dialog", res.stdout, res.stderr, res.exit)
 	fix.waitState(t, 5*time.Second, func(s *fixture.State) bool { return !s.ClassicOpen })
 	if !strings.Contains(res.stdout, "Note: window "+dialog+" closed\n") {

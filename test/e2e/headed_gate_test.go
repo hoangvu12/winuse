@@ -98,12 +98,9 @@ func TestHeadedOnlyActionsAreRefusedWithoutTheFlag(t *testing.T) {
 		before := fix.waitState(t, time.Second, func(*fixture.State) bool { return true })
 		pointer := pointerPos(t)
 
-		res, overlaySeen := runWatched(t, c.args)
+		res := runAction(t, c.args)
 		assertHeadedRefusal(t, c.name, res.stdout, res.stderr, res.exit, c.retry)
 		assertForeground(t, c.name, cover)
-		if overlaySeen {
-			t.Errorf("%s: the in-control banner was shown for a refused Action", c.name)
-		}
 		if got := pointerPos(t); got != pointer {
 			t.Errorf("%s: the real pointer moved from %v to %v for a refused Action", c.name, pointer, got)
 		}

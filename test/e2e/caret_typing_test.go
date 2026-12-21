@@ -92,15 +92,12 @@ func TestTypeTextIntoAWPFBoxSplicesAtTheCaret(t *testing.T) {
 	// splice: the text goes in there, read back, the caret after it.
 	stdout, stderr, exit := runSelectText(t, window, "id:box", "5", "0")
 	assertActionOK(t, "select-text (the caret after hello)", stdout, stderr, exit)
-	res, overlaySeen := runWatched(t, []string{"type-text", window, "--into", "id:box", "xy😀"})
+	res := runAction(t, []string{"type-text", window, "--into", "id:box", "xy😀"})
 	assertActionOK(t, "type-text --into the WPF box", res.stdout, res.stderr, res.exit)
 	if !strings.Contains(res.stdout, "no key events fired") {
 		t.Errorf("output = %q, want the no-key-events note", res.stdout)
 	}
 	waitText(t, read, "helloxy😀 world")
-	if overlaySeen {
-		t.Error("the in-control banner was shown during the splice")
-	}
 
 	// The caret ended after the text: the next splice follows it.
 	if strings.Contains(res.stdout, "the caret could not be placed") {
