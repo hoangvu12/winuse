@@ -102,8 +102,8 @@ winuse tab group 4242 "Flight search"     # rename your tab group
   you only acted in is yours until 5 minutes pass without your Actions.
   Another agent's Actions in your Tab are refused, and yours in theirs:
   the error names the agent. Reading another agent's Tab is allowed.
-- Your Tabs show your cursor gliding to each click inside the Page, and a
-  dot in your colour over the Tab's icon. Neither appears in screenshots.
+- Your Tabs show a dot in your colour over the Tab's icon. It does not
+  appear in screenshots.
 - `tab done` ends your work in the browser: it closes the Tabs you
   opened, releases the user's Tabs you acted in, and leaves the Tabs you
   name with `--keep` open (out of your group) for the user to look at.

@@ -51,12 +51,11 @@ Agents apart. So:
   the mark. This avoids a request that blocks for minutes.
 - **What the page shows.** `pagekit.js` runs in an isolated world through
   `chrome.debugger`, so it needs no content script and no host permission.
-  - The Agent's cursor glides to each mouse event; the event waits up to
-    1.5 s for it to arrive.
   - A badge sits over the favicon.
   - The hand-over bar shows while a Tab is handed over.
-  - All of these are hidden around `Page.captureScreenshot`. The desktop
-    Agent Cursor still draws as before.
+  - Both are hidden around `Page.captureScreenshot`. The desktop Agent
+    Cursor shows the Agent's Page Actions; no cursor is drawn inside the
+    Page (ADR 0016).
 - **Liveness.**
   - The extension pings the host every 15 s. A host that answered once and
     then goes silent is dropped, with every Tab.
@@ -75,7 +74,5 @@ Agents apart. So:
 - After a Cancel the extension cannot clear the badge without attaching
   again, which would bring the bar back. A cancelled Tab keeps its badge
   until it reloads.
-- A desktop screenshot taken within 3 s of an action can show the in-page
-  cursor.
 - A new manifest permission (`downloads`) makes the browser show a
   warning when the user reloads the extension.

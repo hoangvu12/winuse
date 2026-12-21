@@ -109,9 +109,10 @@ stretches into a needle in flight and lands as a dot.
    of the arrow's own shrink and springs back on the arrow's spring; at
    rest, and with animation effects off, it is drawn as it is. `WINUSE_CURSOR_FLOAT` and `WINUSE_CURSOR_TRAIL`
    are gone.
-8. **The in-page cursor** (`pagekit.js`) draws the same arrow, needle,
-   dot and ring inside a Page, in the agent's colour and with the same
-   timings, and honours `prefers-reduced-motion`. It has no name tag.
+8. **No in-page cursor.** Page Actions show the desktop Agent Cursor
+   only (ADR 0016). `pagekit.js` drew a second arrow inside the Page
+   beside it, left behind at its last point, so it is gone; the Tab's
+   badge and the hand-over bar stay.
 
 ## Consequences
 

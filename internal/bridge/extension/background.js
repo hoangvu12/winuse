@@ -53,8 +53,6 @@ const DEFAULT_COLOR = "#1a73e8";
 
 const PING_EVERY_MS = 15000;
 const PONG_WAIT_MS = 5000;
-const CURSOR_WAIT_MS = 1500;
-const SAME_GESTURE_WITHIN_MS = 150;
 const BADGE_CHECK_MS = 2000;
 const DOWNLOAD_AFTER_ACT_MS = 10000;
 const HANDOVER_POLL_MS = 400;
@@ -117,7 +115,6 @@ const spawned = new Map(); // tab id -> when a held tab opened it
 const selected = new Map(); // window id -> [the tab selected before, the tab selected now]
 const usersSinceAttach = new Map();
 const lastAct = new Map();
-const lastMouse = new Map();
 const badgeChecked = new Map();
 const kitContexts = new Map();
 const kitTabs = new Set();
@@ -933,7 +930,6 @@ async function sessionCall(m, agent) {
   }
   // winuse may outlive an idle detach, so attach again transparently.
   await ensureAttached(tab);
-  if (m.method === "Input.dispatchMouseEvent") await cursorTo(tab, agent, m.params || {});
   if (m.method === "Page.captureScreenshot" && kitTabs.has(tab)) return captureClean(tab, m, agent);
   const result = await command({ targetId: tab }, m, agent);
   refreshBadge(tab, false);
@@ -1104,17 +1100,6 @@ async function kit(targetId, expr) {
       if (attempt > 0) throw e;
     }
   }
-}
-
-async function cursorTo(targetId, agent, p) {
-  if (p.type !== "mouseMoved" && p.type !== "mousePressed" && p.type !== "mouseWheel") return;
-  if (typeof p.x !== "number" || typeof p.y !== "number") return;
-  const now = Date.now();
-  const quick = now - (lastMouse.get(targetId) || 0) < SAME_GESTURE_WITHIN_MS;
-  lastMouse.set(targetId, now);
-  const { color } = style(agent);
-  const call = `K.move(${p.x}, ${p.y}, ${p.type === "mousePressed"}, ${JSON.stringify(color)}, ${quick})`;
-  await within(kit(targetId, call), CURSOR_WAIT_MS, "the cursor").catch(() => {});
 }
 
 function refreshBadge(targetId, now) {
