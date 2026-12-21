@@ -115,6 +115,15 @@ func TestMatchTabNone(t *testing.T) {
 	}
 }
 
+func TestMatchTabWithWindowsTextSizeAbove100(t *testing.T) {
+	tabs := []Tab{{TargetID: "EEEE5555", Title: "Parachuting - Wikipedia", WindowID: 7, HasBounds: true,
+		Bounds: DIPBounds{Left: 31, Top: 19, Width: 1348, Height: 960, State: "normal"}}}
+	g := Geometry{Title: "Parachuting - Wikipedia - Brave", Rect: Box{Left: 33, Top: 20, Right: 1447, Bottom: 1027}, DPI: 96, TextScale: 1.05}
+	if got, err := MatchTab(g, "brave", tabs); err != nil || got.TargetID != "EEEE5555" {
+		t.Errorf("text size 105 %%: %s, %v", got.TargetID, err)
+	}
+}
+
 func TestMatchTabMinimizedAndMaximized(t *testing.T) {
 	_, tabs, _ := probeShape()
 	tabs[1].Bounds.State = "minimized"

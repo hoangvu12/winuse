@@ -17,8 +17,9 @@ import (
 // Geometry is what the matching needs to know about a browser Window.
 type Geometry struct {
 	Title     string
-	Rect      Box    // GetWindowRect, physical pixels
-	DPI       uint32 // GetDpiForWindow; 0 counts as 96
+	Rect      Box     // GetWindowRect, physical pixels
+	DPI       uint32  // GetDpiForWindow; 0 counts as 96
+	TextScale float64 // win.TextScale, which Chromium also scales its windows by; 0 counts as 1
 	Minimized bool
 	Maximized bool
 
@@ -99,7 +100,8 @@ func shortID(id string) string {
 }
 
 // MatchTab picks the active Tab of a browser Window among the browser's
-// Tabs: the Tabs whose window bounds, scaled by the Window's DPI, equal the
+// Tabs: the Tabs whose window bounds, scaled by the Window's DPI and
+// Windows' text size, equal the
 // Window's GetWindowRect within a few px, and whose title the Window title
 // shows (TitleMatches). A minimized Window matches the minimized browser
 // windows and a maximized one the maximized windows on its screen area,
@@ -203,7 +205,11 @@ func scaled(g Geometry, v float64) float64 {
 	if dpi == 0 {
 		dpi = 96
 	}
-	return v * float64(dpi) / 96
+	text := g.TextScale
+	if text == 0 {
+		text = 1
+	}
+	return v * float64(dpi) / 96 * text
 }
 
 // brandNames are the names each browser puts at the end of its Window

@@ -410,6 +410,7 @@ func newLivePages(b BrowserService, maximized func(uint64) bool) PageReader {
 			Title:     title,
 			Rect:      page.Box{Left: r.Left, Top: r.Top, Right: r.Right, Bottom: r.Bottom},
 			DPI:       win.WindowDPI(w.ID),
+			TextScale: win.TextScale(),
 			Minimized: w.Minimized,
 			Maximized: maximized != nil && maximized(w.ID),
 			HWND:      w.ID,
