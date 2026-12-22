@@ -146,11 +146,15 @@ tab you are not looking at.
 Run `winuse browser status` to see how winuse is connected. winuse works
 in the browser you already use first, with your logins and tabs:
 
+- In a browser with its own command line for agents, agents use that and
+  no extension is installed. That is Ask today: it is chosen when it is
+  installed and no other browser is pinned (`winuse browser use ask` pins
+  it). The extension stays as the fallback.
 - `winuse browser ext install <browser> --load` sets up the winuse
   extension and loads it: winuse opens a window of its own on
   `<browser>://extensions`, turns on Developer mode, loads the extension
   folder, waits until it connects and closes that window. An agent does
-  this whenever it needs your browser and the extension is missing, and
+  this when it needs a browser without its own command line, and
   tells you afterwards. Without `--load`, it prints the steps for you to
   do once per browser (`--open` also shows the folder).
 - `winuse browser connect` uses your running browser after its remote

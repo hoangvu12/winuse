@@ -31,11 +31,16 @@ user which, then run `winuse browser use <browser>`, which persists. When
 the user names a browser that is not running ("my Chrome") but another one
 is (Brave), say so and use the running one only if they agree.
 
-Always work in the user's own browser and profile, with their logins and
-tabs, in this order:
+When it prints `route: its own CLI` and a `playbook:`, read that topic and
+drive pages with that CLI: no Browser Connection and no extension. Today
+that is Ask (`winuse skill browser-ask`), chosen when it is installed and no
+other browser is named or pinned.
 
-1. **The winuse extension.** Whenever you need the user's own browser
-   and the extension is not loaded in it, run
+In any other browser, always work in the user's own browser and profile,
+with their logins and tabs, in this order:
+
+1. **The winuse extension.** When the browser has no CLI of its own, or
+   that CLI failed, and the extension is not loaded in it, run
    `winuse browser ext install <browser> --load` yourself, without asking,
    then tell the user you loaded the winuse extension in their browser. It
    starts the browser if it is closed, opens a Window of its own (it takes

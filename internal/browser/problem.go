@@ -63,6 +63,10 @@ const (
 	ExtShotPolicy    // a browser policy forbids screenshots
 	ExtHandedOver    // the tab is handed over to the user
 
+	// A browser with its own CLI (native.go).
+	NativeDown // the CLI cannot be used (Detail: why)
+	NativeOnly // launch, clone, connect or an unnamed ext install meant it
+
 	kindEnd // one past the last kind (tests)
 )
 
@@ -109,9 +113,9 @@ func (p *Problem) arg() string {
 func (p *Problem) Sentence() string {
 	switch p.Kind {
 	case NoBrowser:
-		return "no Chromium browser is installed (winuse looked for Chrome, Brave, Edge, Chromium, Vivaldi and Opera)"
+		return "no Chromium browser is installed (winuse looked for Chrome, Brave, Edge, Chromium, Vivaldi, Opera and Ask)"
 	case UnknownBrowser:
-		return fmt.Sprintf("%q is not a browser winuse knows; use chrome, brave, edge, chromium, vivaldi or opera", p.Browser)
+		return fmt.Sprintf("%q is not a browser winuse knows; use chrome, brave, edge, chromium, vivaldi, opera or ask", p.Browser)
 	case NotInstalled:
 		s := p.name() + " is not installed"
 		if p.Pinned {
@@ -221,6 +225,10 @@ func (p *Problem) Sentence() string {
 		return s
 	case SeveralEndpoints:
 		return fmt.Sprintf("%s process %d answers on %s, so winuse will not guess which one to use", p.name(), p.PID, joinAnd(p.Others))
+	case NativeDown:
+		return fmt.Sprintf("%s's own CLI is not usable (%s)", p.name(), p.Detail)
+	case NativeOnly:
+		return fmt.Sprintf("%s has its own CLI, so winuse does not do this there", p.name())
 	}
 	return "the Browser Connection failed"
 }
@@ -246,8 +254,18 @@ func (p *Problem) Reachable() string {
 }
 
 // Next is the command (or user step) that recovers, worded as winuse's
-// other hints are.
+// other hints are. In a browser with its own CLI, a hint that would set up
+// the extension names that CLI first.
 func (p *Problem) Next() string {
+	next := p.next()
+	n, ok := natives[p.Browser]
+	if !ok || p.Kind == NativeDown || p.Kind == NativeOnly || !strings.Contains(next, "browser ext install") {
+		return next
+	}
+	return fmt.Sprintf("use %s's own CLI (winuse skill %s); only if that fails: %s", p.name(), n.playbook, next)
+}
+
+func (p *Problem) next() string {
 	b := p.arg()
 	switch p.Kind {
 	case NoBrowser:
@@ -337,6 +355,14 @@ func (p *Problem) Next() string {
 		return s + "otherwise run winuse browser launch" + b + " and work in its windows"
 	case SeveralEndpoints:
 		return "restart that " + p.name() + " with one debugging port; if winuse launched it, run winuse browser stop" + b + ", then winuse browser launch" + b
+	case NativeDown:
+		fallback := "fall back to the winuse extension with winuse browser ext install" + b + " --load, and tell the user why"
+		if !p.Running {
+			return "open it with winuse launch-app " + p.name() + " and run winuse browser status" + b + " again; if it still fails, " + fallback
+		}
+		return fallback
+	case NativeOnly:
+		return "read winuse skill " + natives[p.Browser].playbook + ", or name another browser; if its CLI fails, winuse browser ext install" + b + " --load sets up the extension there"
 	}
 	return "run winuse browser status"
 }

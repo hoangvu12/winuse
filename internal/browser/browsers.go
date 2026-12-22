@@ -43,11 +43,12 @@ func (b Browser) Exe() string { return filepath.Base(b.Path) }
 
 // Order is the preference order when nothing names a browser
 // (ub/browsers.go:327).
-var Order = []string{"chrome", "brave", "edge", "chromium", "vivaldi", "opera"}
+var Order = []string{"chrome", "brave", "edge", "chromium", "vivaldi", "opera", "ask"}
 
 var displayNames = map[string]string{
 	"chrome": "Chrome", "brave": "Brave", "edge": "Edge",
 	"chromium": "Chromium", "vivaldi": "Vivaldi", "opera": "Opera",
+	"ask": "Ask",
 }
 
 // exeNames are the browser processes' image names. chrome.exe is shared
@@ -55,6 +56,7 @@ var displayNames = map[string]string{
 var exeNames = map[string]string{
 	"chrome": "chrome.exe", "brave": "brave.exe", "edge": "msedge.exe",
 	"chromium": "chrome.exe", "vivaldi": "vivaldi.exe", "opera": "opera.exe",
+	"ask": "ask_browser.exe",
 }
 
 // DisplayName is a short name's display form; an unknown name is returned
@@ -95,6 +97,7 @@ func (e Env) UserDataDirs() map[string]string {
 		"chromium": filepath.Join(e.LocalAppData, `Chromium\User Data`),
 		"vivaldi":  filepath.Join(e.LocalAppData, `Vivaldi\User Data`),
 		"opera":    filepath.Join(e.AppData, `Opera Software\Opera Stable`),
+		"ask":      filepath.Join(e.LocalAppData, `AskBrowser`),
 	}
 }
 
@@ -125,6 +128,9 @@ func (e Env) CandidatePaths() map[string][]string {
 		},
 		"opera": {
 			filepath.Join(local, `Programs\Opera\opera.exe`),
+		},
+		"ask": {
+			filepath.Join(local, `Programs\Ask\ask_browser.exe`),
 		},
 	}
 }

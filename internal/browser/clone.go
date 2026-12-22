@@ -322,6 +322,9 @@ func (m *Manager) Clone(ctx context.Context, opts CloneOptions) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	if err := notNative(b); err != nil {
+		return "", err
+	}
 	if err := m.sys.SetPin(b.Name); err != nil {
 		return "", err
 	}

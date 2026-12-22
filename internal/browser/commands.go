@@ -27,7 +27,13 @@ const (
 // poll it. Other connections the helper holds (another process of the
 // browser, another browser) follow as one "also connected" line each, and
 // then every line names its process.
+//
+// A browser with its own CLI (native.go) answers with that route instead,
+// and it is the choice when nothing is named or pinned.
 func (m *Manager) Status(ctx context.Context, name string) (string, error) {
+	if n := m.nativeChoice(name); n != "" {
+		return m.nativeStatus(ctx, n)
+	}
 	c, out, err := m.status(ctx, name)
 	if err != nil {
 		return "", err
@@ -85,6 +91,9 @@ func (m *Manager) Use(ctx context.Context, name string) (string, error) {
 		}
 		pin := m.sys.Pin()
 		if pin == "" {
+			if n := m.nativeChoice(""); n != "" {
+				return "browser: auto (no pin: " + n + ", through its own CLI)\ninstalled: " + installed + "\n", nil
+			}
 			return "browser: auto (no pin: the one debuggable browser; with two, winuse asks)\ninstalled: " + installed + "\n", nil
 		}
 		return "browser: " + pin + " (pinned)\ninstalled: " + installed + "\n", nil
@@ -162,6 +171,9 @@ func disableFeatures(args []string, features ...string) []string {
 func (m *Manager) Launch(ctx context.Context, name string) (string, error) {
 	b, err := m.pick(name, false)
 	if err != nil {
+		return "", err
+	}
+	if err := notNative(b); err != nil {
 		return "", err
 	}
 	if err := m.sys.SetPin(b.Name); err != nil {
@@ -246,6 +258,9 @@ func (m *Manager) tookForeground(before foregroundSnapshot, pid int) bool {
 func (m *Manager) Connect(ctx context.Context, name string) (string, error) {
 	b, err := m.pick(name, true)
 	if err != nil {
+		return "", err
+	}
+	if err := notNative(b); err != nil {
 		return "", err
 	}
 	if err := m.sys.SetPin(b.Name); err != nil {

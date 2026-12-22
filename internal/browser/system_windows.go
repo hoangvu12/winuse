@@ -87,7 +87,23 @@ func Live() *System {
 	}
 	s.EndHost = bridge.EndHost
 	s.Extension = s.extensionEndpoint
+	s.NativeDoctor = liveNativeDoctor
 	return s
+}
+
+// liveNativeDoctor runs a native CLI's doctor. A doctor that reports a
+// problem may exit nonzero, so its output counts whenever there is any.
+func liveNativeDoctor(ctx context.Context, cli string) ([]byte, error) {
+	if err := win.LiveDesktopGuard(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := win.NoConsoleWindow(exec.CommandContext(ctx, cli, "cli", "doctor")).Output()
+	if len(out) == 0 && err != nil {
+		return nil, fmt.Errorf("its doctor command failed: %w", err)
+	}
+	return out, nil
 }
 
 func fileExists(path string) bool {

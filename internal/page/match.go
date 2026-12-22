@@ -221,6 +221,7 @@ var brandNames = map[string][]string{
 	"brave":    {"Brave"},
 	"vivaldi":  {"Vivaldi"},
 	"opera":    {"Opera"},
+	"ask":      {"Ask"},
 }
 
 // morePages is Edge's "and N more pages" between the tab title and the
@@ -247,6 +248,9 @@ func TitleMatches(windowTitle, tabTitle, browserName string) bool {
 		return false
 	}
 	rest = morePages.ReplaceAllString(rest, "")
+	if browserName == "ask" {
+		rest = strings.Replace(rest, " \u00b7 ", " - ", 1) // Ask titles a Window "<tab title> · Ask"
+	}
 	rest, ok = strings.CutPrefix(rest, " - ")
 	if !ok {
 		return false

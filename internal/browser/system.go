@@ -116,6 +116,10 @@ type System struct {
 	// unpacked extension (ext install --load). Nil: none set.
 	ExtPolicy func(name string) ExtPolicy
 
+	// NativeDoctor runs `<cli> cli doctor` of a browser with its own CLI
+	// (native.go) and returns its JSON.
+	NativeDoctor func(ctx context.Context, cli string) ([]byte, error)
+
 	Now   func() time.Time
 	Sleep func(d time.Duration)
 }

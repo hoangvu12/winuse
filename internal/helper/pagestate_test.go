@@ -299,6 +299,11 @@ func TestNonBrowserWindowsAreUntouched(t *testing.T) {
 	if got := lp.Browser(win.WindowInfo{Class: chromiumWindowClass, ExePath: `C:\Chrome\chrome.exe`}); got != "chrome" {
 		t.Errorf("Chrome named %q", got)
 	}
+	// Ask's Windows have a class of their own.
+	lp = &livePages{browsers: pageConns{identify: map[string]string{`C:\Ask\ask_browser.exe`: "ask"}}}
+	if got := lp.Browser(win.WindowInfo{Class: "Window Class", ExePath: `C:\Ask\ask_browser.exe`}); got != "ask" {
+		t.Errorf("Ask named %q", got)
+	}
 }
 
 func TestPageReadOutOfTimeFallsBack(t *testing.T) {
@@ -496,6 +501,10 @@ func TestLivePagesReasons(t *testing.T) {
 	_, err := lp.ReadPage(context.Background(), w, "chrome")
 	if r := page.Reason(err); r != "no Browser Connection is open to Chrome; run winuse browser status chrome" {
 		t.Errorf("no connection: %q", r)
+	}
+	_, err = lp.ReadPage(context.Background(), w, "ask")
+	if r := page.Reason(err); r != "Ask's pages go through its own CLI; see winuse skill browser-ask" {
+		t.Errorf("Ask without the extension: %q", r)
 	}
 	lp.browsers = pageConns{conn: &browser.Connection{Browser: "chrome", PID: 999}}
 	_, err = lp.ReadPage(context.Background(), w, "chrome")

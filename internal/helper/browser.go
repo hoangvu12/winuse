@@ -146,6 +146,9 @@ func (s Services) browserStatus(ctx context.Context, name string) (string, error
 	if err != nil {
 		return "", err
 	}
+	if n, ok := s.Browser.(interface{ NativeRoute(name string) bool }); ok && n.NativeRoute(name) {
+		return out, nil // no Browser Connection behind it
+	}
 	nc, ok := s.Browser.(namedConnections)
 	if !ok {
 		return out, nil

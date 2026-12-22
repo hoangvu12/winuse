@@ -164,6 +164,9 @@ func TestTitleMatchesBrowserSuffixes(t *testing.T) {
 		{"Inbox - a - b - Google Chrome", "Inbox", "chrome", false},
 		{"Google Chrome", "", "chrome", false},
 		{"Inbox - Something", "Inbox", "unknown", true},
+		{"Inbox \u00b7 Ask", "Inbox", "ask", true},
+		{"Inboxes \u00b7 Ask", "Inbox", "ask", false},
+		{"Inbox \u00b7 Ask", "Inbox", "chrome", false},
 	}
 	for _, c := range cases {
 		if got := TitleMatches(c.window, c.tab, c.browser); got != c.want {

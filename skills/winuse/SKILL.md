@@ -30,8 +30,9 @@ Esc is the user's hard stop. Everything else is your judgment.
   security or privacy settings.
 - Stop and ask the user to handle logins, auth dialogs, password managers,
   CAPTCHAs and security-sensitive apps. Except winuse's own connection:
-  when you need the user's browser and the winuse extension is missing,
-  run `browser ext install <browser> --load` unasked, then tell them;
+  take the route `winuse browser status` names (Ask: its own CLI); run
+  `browser ext install <browser> --load` only when it says so, then tell
+  them;
   answer "Allow remote debugging?" too (topic `browser`, "Get a Browser
   Connection"). A Page's wall note is such a stop: never
   click or solve the challenge.
@@ -250,6 +251,7 @@ JSON line with `delivery` and `retry` fields (topic `troubleshooting`).
 | Topic | Read when |
 |---|---|
 | `browser` | Any website, browser Window or Electron/WebView2 App: connecting to the user's browser, `navigate`, Page waits, `eval`, uploads, downloads, JavaScript dialogs |
+| `browser-ask` | `winuse browser status` names the Ask route |
 | `tabs` | Working in the user's browser, in a Tab of your own (`<window>:<tab>`) |
 | `input` | Typing refused or not verified, combo boxes, keys, `--into`, `select-text`, Posted Keys, `invoke-menu`, scrolling, the clipboard |
 | `headed` | Before your first `--headed`, to understand a refusal, or a step with no background route |

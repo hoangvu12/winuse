@@ -430,7 +430,9 @@ const usageTail = `);
   browser stop [browser]      close a browser winuse launched or cloned,
                                keeping its profile
   browser ext install [browser|all] [--load|--open]
-                               set up the winuse extension, which drives your
+                               set up the winuse extension (not needed in a
+                               browser with its own CLI, such as Ask, which
+                               all leaves out), which drives your
                                running browser with your logins and no
                                prompts; --load loads it too, in a browser
                                Window winuse opens and closes, and waits

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,6 +55,7 @@ var hostKeys = map[string][]string{
 	"brave":    {`Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\`, chromeHostKey},
 	"vivaldi":  {`Software\Vivaldi\NativeMessagingHosts\`, chromeHostKey},
 	"opera":    {chromeHostKey},
+	"ask":      {`Software\Chromium\NativeMessagingHosts\`, chromeHostKey}, // libcef.dll names these two
 }
 
 // HostKey is the browser's own registry key (under HKCU) that registers
@@ -517,8 +519,9 @@ func LoadSteps(name, dir string) string {
 }
 
 // extTargets resolves the browsers `ext install` acts on: "all" or no
-// name and no pin is every installed browser; a name or the pin is that
-// one.
+// name and no pin is every installed browser without a CLI of its own; a
+// name or the pin is that one, but a pinned browser with its own CLI must
+// be named.
 func (m *Manager) extTargets(name string) ([]Browser, error) {
 	name = normalizeName(name)
 	pinned := false
@@ -530,11 +533,20 @@ func (m *Manager) extTargets(name string) ([]Browser, error) {
 		if len(found) == 0 {
 			return nil, &Problem{Kind: NoBrowser}
 		}
+		// A browser with its own CLI gets the extension only by name.
+		only := found[0]
+		found = slices.DeleteFunc(found, func(b Browser) bool { return notNative(b) != nil })
+		if len(found) == 0 {
+			return nil, &Problem{Kind: NativeOnly, Browser: only.Name}
+		}
 		return found, nil
 	}
 	b, err := m.installed(name, pinned)
 	if err != nil {
 		return nil, err
+	}
+	if pinned && notNative(b) != nil {
+		return nil, notNative(b)
 	}
 	return []Browser{b}, nil
 }

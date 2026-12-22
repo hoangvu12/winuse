@@ -435,10 +435,11 @@ func (p *livePages) Browser(w win.WindowInfo) string {
 			return kind
 		}
 	}
-	if w.Class != chromiumWindowClass {
-		return ""
+	name := p.browsers.Identify(w.ExePath)
+	if w.Class == chromiumWindowClass || (name != "" && w.Class == browser.NativeClass(name)) {
+		return name
 	}
-	return p.browsers.Identify(w.ExePath)
+	return ""
 }
 
 func (p *livePages) ReadPage(ctx context.Context, w win.WindowInfo, name string) (*page.Raw, error) {
@@ -452,6 +453,9 @@ func (p *livePages) ReadPage(ctx context.Context, w win.WindowInfo, name string)
 		// goes on in the background, so a read after the user approves joins
 		// it.
 		return nil, &page.Unavailable{Reason: prob.Sentence() + "; " + prob.Next()}
+	}
+	if topic := browser.Playbook(name); err != nil && topic != "" {
+		return nil, &page.Unavailable{Reason: fmt.Sprintf("%s's pages go through its own CLI; see winuse skill %s", browser.DisplayName(name), topic)}
 	}
 	if err != nil {
 		return nil, &page.Unavailable{Reason: fmt.Sprintf("no Browser Connection is open to %s; run winuse browser status %s", browser.DisplayName(name), name)}

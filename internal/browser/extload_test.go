@@ -262,6 +262,7 @@ func TestExtensionsURLPerBrowser(t *testing.T) {
 	want := map[string]string{
 		"chrome": "chrome://extensions", "brave": "brave://extensions", "edge": "edge://extensions",
 		"chromium": "chrome://extensions", "vivaldi": "vivaldi://extensions", "opera": "opera://extensions",
+		"ask": "chrome://extensions",
 	}
 	for _, name := range Order {
 		if got := ExtensionsURL(name); got != want[name] {
