@@ -61,7 +61,7 @@ type menuHit struct {
 // menuShortcutHits scans the Window's classic menu bar for items showing
 // sc. Each submenu gets WM_INITMENUPOPUP before it is read, so lazily
 // greyed items read current. A Window with no classic menu bar has none.
-func (s Services) menuShortcutHits(w win.WindowInfo, sc keys.Shortcut) []menuHit {
+func (s Services) menuShortcutHits(ctx context.Context, w win.WindowInfo, sc keys.Shortcut) []menuHit {
 	if s.MenuBar == nil || s.ReadMenu == nil {
 		return nil
 	}
@@ -92,7 +92,7 @@ func (s Services) menuShortcutHits(w win.WindowInfo, sc keys.Shortcut) []menuHit
 			off := disabled || it.Unavailable()
 			if it.Popup() {
 				if depth+1 < maxShortcutMenuDepth && it.Submenu != 0 {
-					s.initMenuPopup(w, it)
+					s.initMenuPopup(ctx, w, it)
 					scan(it.Submenu, names, pos, depth+1, off)
 				}
 				continue
@@ -121,7 +121,7 @@ func (s Services) pressShortcut(ctx context.Context, w win.WindowInfo, chord key
 	if !ok {
 		return "", nil, false
 	}
-	if hits := s.menuShortcutHits(w, sc); len(hits) > 0 {
+	if hits := s.menuShortcutHits(ctx, w, sc); len(hits) > 0 {
 		var enabled []menuHit
 		for _, h := range hits {
 			if !h.disabled {

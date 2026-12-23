@@ -106,9 +106,9 @@ func keepUserClipboard(t *testing.T) {
 	t.Cleanup(func() {
 		var err error
 		if hadText {
-			err = clip.Set(win.ClipContent{Format: win.ClipText, Text: saved}, 5*time.Second)
+			err = clip.Set(win.ClipContent{Format: win.ClipText, Text: saved}, 5*time.Second, func() bool { return false })
 		} else {
-			err = clip.Clear(5 * time.Second)
+			err = clip.Clear(5*time.Second, func() bool { return false })
 		}
 		if err != nil {
 			t.Errorf("PUTTING BACK THE USER'S CLIPBOARD FAILED: %v", err)

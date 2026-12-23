@@ -188,6 +188,9 @@ func scrollElement(ctx context.Context, s Services, args json.RawMessage, a prot
 			if rerr != nil {
 				return "", rerr
 			}
+			if s.Esc.Stopped() {
+				return "", escStopError()
+			}
 			already, err := ha.ScrollElementIntoView(ctx, w.ID, index)
 			if err != nil {
 				return "", headlessFailure(err, w, index, run)

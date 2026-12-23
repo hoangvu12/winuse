@@ -229,6 +229,9 @@ func (s Services) openContextMenu(ctx context.Context, cm ContextMenuActor, w wi
 	if !ok {
 		return contextMenuOpened{}, errMenuNoReadback
 	}
+	if s.Esc.Stopped() {
+		return contextMenuOpened{}, &notSentError{err: win.ErrEscStopped}
+	}
 	owner := w.ID
 	if route == menuRoutePost {
 		owner = t.Native
@@ -431,13 +434,14 @@ func (s Services) closeAgentMenu(ctx context.Context, args json.RawMessage) stri
 	if w, rerr := resolveWindow(s, a.Window); rerr == nil && w.ID == lm.menu.ID {
 		return ""
 	}
+	if s.WindowOpen == nil || !s.WindowOpen(lm.menu.ID) {
+		s.Menus.forget(agent, lm.menu.ID)
+		return ""
+	}
 	if stoppedSinceArrival(ctx) {
 		return ""
 	}
 	s.Menus.forget(agent, lm.menu.ID)
-	if s.WindowOpen == nil || !s.WindowOpen(lm.menu.ID) {
-		return "" // closed already: an item was chosen, or Escape
-	}
 	if err := s.closeMenu(lm); err != nil {
 		log.Printf("closing context menu %d: %v", lm.menu.ID, err)
 		return ""

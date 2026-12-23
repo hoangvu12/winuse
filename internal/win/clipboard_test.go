@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -25,7 +26,8 @@ type fakeClip struct {
 	ownerWnd  uintptr
 	seq       uint32
 	hung      map[uintptr]bool
-	openFails int           // OpenClipboard fails this many times first
+	openFails int // OpenClipboard fails this many times first
+	onRetry   func()
 	opens     int           // OpenClipboard calls
 	isOpen    bool          // between open and close
 	block     chan struct{} // data() waits on it, like a delay render
@@ -134,13 +136,20 @@ func (f *fakeClip) responsive(hwnd uintptr) bool {
 
 func (f *fakeClip) pngFormat() uint32            { return fakePNGFormat }
 func (f *fakeClip) writeOwner() (uintptr, error) { return f.writeWnd, nil }
-func (f *fakeClip) sleep(time.Duration)          {}
+
+func (f *fakeClip) sleep(time.Duration) {
+	if f.onRetry != nil {
+		f.onRetry()
+	}
+}
 
 func (f *fakeClip) put(format uint32, b []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.formats[format] = b
 }
+
+func neverStopped() bool { return false }
 
 func fakeClipboard(f *fakeClip) *Clipboard {
 	return &Clipboard{api: f, guard: func() error { return nil }}
@@ -250,10 +259,10 @@ func TestClipboardRefusesAHungOwner(t *testing.T) {
 	if _, err := c.Get(ClipText, time.Second); !errors.As(err, &hung) || hung.Owner != 4242 {
 		t.Fatalf("Get: err = %v, want the hung-owner refusal", err)
 	}
-	if err := c.Set(ClipContent{Format: ClipText, Text: "y"}, time.Second); !errors.As(err, &hung) {
+	if err := c.Set(ClipContent{Format: ClipText, Text: "y"}, time.Second, neverStopped); !errors.As(err, &hung) {
 		t.Fatalf("Set: err = %v, want the hung-owner refusal", err)
 	}
-	if err := c.Clear(time.Second); !errors.As(err, &hung) {
+	if err := c.Clear(time.Second, neverStopped); !errors.As(err, &hung) {
 		t.Fatalf("Clear: err = %v, want the hung-owner refusal", err)
 	}
 	if f.opens != 0 {
@@ -269,7 +278,7 @@ func TestClipboardRefusesAHungOwner(t *testing.T) {
 func TestClipboardSkipsTheProbeForItsOwnWindow(t *testing.T) {
 	f := newFakeClip()
 	c := fakeClipboard(f)
-	if err := c.Set(ClipContent{Format: ClipText, Text: "mine"}, time.Second); err != nil {
+	if err := c.Set(ClipContent{Format: ClipText, Text: "mine"}, time.Second, neverStopped); err != nil {
 		t.Fatal(err)
 	}
 	f.probes = nil
@@ -309,8 +318,8 @@ func TestClipboardAbandonsASlowOwner(t *testing.T) {
 
 	for name, run := range map[string]func() error{
 		"get":   func() error { _, err := c.Get(ClipText, time.Second); return err },
-		"set":   func() error { return c.Set(ClipContent{Format: ClipText, Text: "x"}, time.Second) },
-		"clear": func() error { return c.Clear(time.Second) },
+		"set":   func() error { return c.Set(ClipContent{Format: ClipText, Text: "x"}, time.Second, neverStopped) },
+		"clear": func() error { return c.Clear(time.Second, neverStopped) },
 	} {
 		if err := run(); !errors.Is(err, ErrClipboardWorker) {
 			t.Errorf("%s while the worker waits: err = %v, want ErrClipboardWorker", name, err)
@@ -390,7 +399,7 @@ func TestClipboardSetFormats(t *testing.T) {
 	for _, tc := range cases {
 		f := newFakeClip()
 		f.put(cfUnicodeText, []byte{'o', 0, 0, 0}) // the old content goes
-		if err := fakeClipboard(f).Set(tc.content, time.Second); err != nil {
+		if err := fakeClipboard(f).Set(tc.content, time.Second, neverStopped); err != nil {
 			t.Fatalf("%s: %v", tc.content.Format, err)
 		}
 		var got []uint32
@@ -423,7 +432,7 @@ func TestClipboardSetRefusesBadContentFirst(t *testing.T) {
 		{Format: ClipFiles},
 	} {
 		f := newFakeClip()
-		if err := fakeClipboard(f).Set(content, time.Second); err == nil {
+		if err := fakeClipboard(f).Set(content, time.Second, neverStopped); err == nil {
 			t.Errorf("%s: Set accepted bad content", content.Format)
 		}
 		if f.opens != 0 {
@@ -437,10 +446,33 @@ func TestClipboardSetRefusesBadContentFirst(t *testing.T) {
 func TestClipboardSetChecksOwnership(t *testing.T) {
 	f := newFakeClip()
 	f.stealOn = cfUnicodeText
-	err := fakeClipboard(f).Set(ClipContent{Format: ClipText, Text: "x"}, time.Second)
+	err := fakeClipboard(f).Set(ClipContent{Format: ClipText, Text: "x"}, time.Second, neverStopped)
 	var werr *ClipboardWriteError
 	if !errors.As(err, &werr) || !strings.Contains(err.Error(), "may have taken effect") {
 		t.Errorf("err = %v, want the may-have-taken-effect write failure", err)
+	}
+}
+
+func TestClipboardKeepsItsContentWhenStoppedWhileBusy(t *testing.T) {
+	for name, write := range map[string]func(c *Clipboard, stopped func() bool) error{
+		"set": func(c *Clipboard, stopped func() bool) error {
+			return c.Set(ClipContent{Format: ClipText, Text: "new"}, time.Second, stopped)
+		},
+		"clear": func(c *Clipboard, stopped func() bool) error { return c.Clear(time.Second, stopped) },
+	} {
+		f := newFakeClip()
+		b, _ := encodeClipText("the user's")
+		f.put(cfUnicodeText, b)
+		f.openFails = 1
+		var pressed atomic.Bool
+		f.onRetry = func() { pressed.Store(true) }
+		c := fakeClipboard(f)
+		if err := write(c, pressed.Load); !errors.Is(err, ErrEscStopped) {
+			t.Errorf("%s: err = %v, want ErrEscStopped", name, err)
+		}
+		if got, err := c.Get(ClipText, time.Second); err != nil || got.Text != "the user's" {
+			t.Errorf("%s: the clipboard holds %+v, %v; want the user's text", name, got, err)
+		}
 	}
 }
 
@@ -449,7 +481,7 @@ func TestClipboardClear(t *testing.T) {
 	b, _ := encodeClipText("x")
 	f.put(cfUnicodeText, b)
 	c := fakeClipboard(f)
-	if err := c.Clear(time.Second); err != nil {
+	if err := c.Clear(time.Second, neverStopped); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.formats) != 0 {
@@ -469,7 +501,7 @@ func TestLiveClipboardRefusedInTests(t *testing.T) {
 	if _, err := c.Get(ClipText, time.Second); !errors.Is(err, ErrLiveDesktopInTest) {
 		t.Errorf("Get: err = %v, want ErrLiveDesktopInTest", err)
 	}
-	if err := c.Clear(time.Second); !errors.Is(err, ErrLiveDesktopInTest) {
+	if err := c.Clear(time.Second, neverStopped); !errors.Is(err, ErrLiveDesktopInTest) {
 		t.Errorf("Clear: err = %v, want ErrLiveDesktopInTest", err)
 	}
 }

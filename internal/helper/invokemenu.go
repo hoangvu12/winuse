@@ -140,7 +140,7 @@ type menuTarget struct {
 // posted: no menu bar, a name that matches no item or several, a greyed
 // or disabled item, a command where the path goes on, a submenu where it
 // ends, or an ID that WM_COMMAND cannot carry.
-func (s Services) walkMenu(w win.WindowInfo, path []string) (menuTarget, *Error) {
+func (s Services) walkMenu(ctx context.Context, w win.WindowInfo, path []string) (menuTarget, *Error) {
 	id := strconv.FormatUint(w.ID, 10)
 	menu := s.MenuBar(w.ID)
 	if menu == 0 {
@@ -179,7 +179,7 @@ func (s Services) walkMenu(w win.WindowInfo, path []string) (menuTarget, *Error)
 		}
 		last := i == len(path)-1
 		if it.Popup() {
-			s.initMenuPopup(w, it)
+			s.initMenuPopup(ctx, w, it)
 			menu = it.Submenu
 			if last {
 				sub, err := s.ReadMenu(menu)
@@ -207,8 +207,8 @@ func (s Services) walkMenu(w win.WindowInfo, path []string) (menuTarget, *Error)
 
 // initMenuPopup sends WM_INITMENUPOPUP for a submenu before it is read. A
 // failure (a hung or busy App) is logged and the submenu read as it is.
-func (s Services) initMenuPopup(w win.WindowInfo, it win.MenuItem) {
-	if it.Submenu == 0 {
+func (s Services) initMenuPopup(ctx context.Context, w win.WindowInfo, it win.MenuItem) {
+	if it.Submenu == 0 || stoppedSinceArrival(ctx) {
 		return
 	}
 	if err := s.InitMenuPopup(w.ID, it.Submenu, it.Pos); err != nil {
@@ -237,7 +237,7 @@ func invokeMenu(s Services) Command {
 		}
 		return s.runKeyHeadless(ctx, w, keyRun{
 			prepare: func(run *keyRun) *Error {
-				t, merr := s.walkMenu(w, path)
+				t, merr := s.walkMenu(ctx, w, path)
 				if merr != nil {
 					return merr
 				}

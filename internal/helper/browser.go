@@ -89,6 +89,9 @@ func browserExtInstall(s Services) Command {
 			}
 			out, err := l.ExtLoad(ctx, a.Browser, extDesk{s})
 			if err != nil {
+				if stoppedSinceArrival(ctx) {
+					return "", escStopError()
+				}
 				return "", browserError(err)
 			}
 			return out, nil

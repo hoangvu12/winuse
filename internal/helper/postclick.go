@@ -98,11 +98,11 @@ func (s Services) runPosted(ctx context.Context, ref string, run postedRun) (str
 	defer armPassive(esc)()
 	var shown bool
 	rect, shown = s.cursorTravelRect(ctx, w, rect, run.label)
-	if stoppedBeforeAct(ctx, esc) {
-		return "", escStopBeforeActError()
-	}
 	if rerr := s.sameWindow(ctx, w.ID); rerr != nil {
 		return "", rerr // the identity re-check (identity.go)
+	}
+	if stoppedBeforeAct(ctx, esc) {
+		return "", escStopBeforeActError()
 	}
 	n, err := run.post(target, cx, cy, sx, sy)
 	if shown && n > 0 {

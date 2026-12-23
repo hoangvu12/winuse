@@ -151,7 +151,11 @@ func (s Services) runKeyHeadless(ctx context.Context, w win.WindowInfo, run keyR
 		if rerr := s.sameWindow(ctx, w.ID); rerr != nil {
 			return "", rerr
 		}
-		if perr := run.prepare(&run); perr != nil {
+		perr := run.prepare(&run)
+		if stoppedSinceArrival(ctx) {
+			return "", escStopBeforeActError()
+		}
+		if perr != nil {
 			return "", perr
 		}
 	}
@@ -162,11 +166,11 @@ func (s Services) runKeyHeadless(ctx context.Context, w win.WindowInfo, run keyR
 	defer armPassive(esc)()
 
 	rect, shown := s.cursorTravelRect(ctx, w, run.target, run.label)
-	if stoppedBeforeAct(ctx, esc) {
-		return "", escStopBeforeActError()
-	}
 	if rerr := s.sameWindow(ctx, w.ID); rerr != nil {
 		return "", rerr // the identity re-check (identity.go)
+	}
+	if stoppedBeforeAct(ctx, esc) {
+		return "", escStopBeforeActError()
 	}
 	err := run.act()
 	var notSent *notSentError
@@ -176,6 +180,9 @@ func (s Services) runKeyHeadless(ctx context.Context, w win.WindowInfo, run keyR
 		s.cursorClick(ctx, w, rect, 1)
 	}
 	if esc.Stopped() {
+		if notSent != nil {
+			return "", escStopBeforeActError()
+		}
 		return "", escStopError()
 	}
 	if err != nil {
@@ -273,6 +280,9 @@ func (s Services) typeIntoEdit(ctx context.Context, w win.WindowInfo, edit win.C
 			before, err := s.EditState(edit.HWND)
 			if err != nil {
 				return &notSentError{err: err, hint: "the edit control may have closed or be busy; read the Window State and retry"}
+			}
+			if s.Esc.Stopped() {
+				return &notSentError{err: win.ErrEscStopped}
 			}
 			if err := s.ReplaceSel(edit.HWND, text); err != nil {
 				return err

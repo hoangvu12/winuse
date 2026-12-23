@@ -103,6 +103,9 @@ func tabDone(s Services) Command {
 			}
 			keep = append(keep, tab.TargetID)
 		}
+		if stoppedSinceArrival(ctx) {
+			return "", escStopBeforeActError()
+		}
 		d, err := page.EndWork(ctx, bc.conn.Client, keep)
 		if err != nil {
 			return "", agentTabError(err, bc)
@@ -146,6 +149,9 @@ func tabClaim(s Services) Command {
 		if rerr := listedTabs.check(AgentOf(ctx).ID, bc, tab); rerr != nil {
 			return "", nothingSent(rerr)
 		}
+		if stoppedSinceArrival(ctx) {
+			return "", escStopBeforeActError()
+		}
 		if err := page.ClaimTab(ctx, bc.conn.Client, tab.TargetID, true); err != nil {
 			return "", agentTabError(err, bc)
 		}
@@ -173,6 +179,9 @@ func tabHandover(s Services) Command {
 		if rerr != nil {
 			return "", nothingSent(rerr)
 		}
+		if stoppedSinceArrival(ctx) {
+			return "", escStopBeforeActError()
+		}
 		if err := page.HandOver(ctx, bc.conn.Client, tab.TargetID, strings.TrimSpace(a.Why)); err != nil {
 			return "", agentTabError(err, bc)
 		}
@@ -194,6 +203,9 @@ func tabGroup(s Services) Command {
 		bc, rerr := s.extensionTabs(ctx, "tab-group", a)
 		if rerr != nil {
 			return "", rerr
+		}
+		if stoppedSinceArrival(ctx) {
+			return "", escStopBeforeActError()
 		}
 		if err := page.NameGroup(ctx, bc.conn.Client, strings.TrimSpace(a.Name)); err != nil {
 			return "", agentTabError(err, bc)

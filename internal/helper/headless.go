@@ -390,15 +390,15 @@ func (s Services) runHeadless(ctx context.Context, ref string, actor HeadlessAct
 	if !iconic {
 		rect, shown = s.cursorTravel(ctx, actor, w, index, run.verb)
 	}
-	if stoppedBeforeAct(ctx, esc) {
-		return "", escStopBeforeActError()
-	}
 	// The identity re-check (identity.go). A pattern call is bound to its
 	// Element, which a reused handle does not inherit, but some acts post
 	// to the Window's controls (select-text's EM_SETSEL, the ContextMenu
 	// Secondary Action), and the refusal names the reuse either way.
 	if rerr := s.sameWindow(ctx, w.ID); rerr != nil {
 		return "", rerr
+	}
+	if stoppedBeforeAct(ctx, esc) {
+		return "", escStopBeforeActError()
 	}
 	err := run.act(ctx, w, index)
 	cursorTrace(ctx, "acted")
@@ -411,6 +411,10 @@ func (s Services) runHeadless(ctx context.Context, ref string, actor HeadlessAct
 		s.cursorClick(ctx, w, rect, 1)
 	}
 	if esc.Stopped() {
+		var notSent *notSentError
+		if errors.As(err, &notSent) {
+			return "", escStopBeforeActError()
+		}
 		return "", escStopError()
 	}
 	if err != nil {

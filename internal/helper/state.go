@@ -390,7 +390,7 @@ type Services struct {
 // launch-app, list-displays, status — stay concurrent; get-window-state's --screenshot branch
 // and zoom join the serialized set inside their handlers.
 func CommandsWith(s Services) map[string]Command {
-	s = defaultServices(s)
+	s = defaultServices(s).withStoppableInput()
 	// The indicator's brackets nest (finding 12): a Batch brackets its
 	// whole run and the steps' own brackets ride inside without hiding
 	// the indicator between Actions. Wrapping before the commands are

@@ -60,7 +60,7 @@ func windowStateScreenshot(s Services, ctx context.Context, w win.WindowInfo, a 
 	if locked, desktop := s.Locked(); locked {
 		return "", lockedDesktopFailure(desktop)
 	}
-	capture, perr := prepareObserved(s, w, a.Headed)
+	capture, perr := prepareObserved(ctx, s, w, a.Headed)
 	if perr != nil {
 		return "", perr
 	}
@@ -124,8 +124,8 @@ func captureAndSave(capture func(uint64) (shot.Frame, error), w win.WindowInfo) 
 
 // captureObserved captures w for an observation (prepareObserved, then the
 // chain it picks).
-func captureObserved(s Services, w win.WindowInfo, headed bool) (shot.Frame, *Error) {
-	capture, perr := prepareObserved(s, w, headed)
+func captureObserved(ctx context.Context, s Services, w win.WindowInfo, headed bool) (shot.Frame, *Error) {
+	capture, perr := prepareObserved(ctx, s, w, headed)
 	if perr != nil {
 		return shot.Frame{}, perr
 	}
@@ -143,8 +143,11 @@ func captureObserved(s Services, w win.WindowInfo, headed bool) (shot.Frame, *Er
 // runs without touching the foreground. With headed it is today's v1
 // path: activate (which restores a minimized Window), then the full
 // chain, whose screen region method needs the foreground.
-func prepareObserved(s Services, w win.WindowInfo, headed bool) (func(uint64) (shot.Frame, error), *Error) {
+func prepareObserved(ctx context.Context, s Services, w win.WindowInfo, headed bool) (func(uint64) (shot.Frame, error), *Error) {
 	if headed {
+		if stoppedSinceArrival(ctx) {
+			return nil, escStopBeforeActError()
+		}
 		if err := s.Activate(w.ID); err != nil {
 			return nil, activationError(err)
 		}
@@ -206,7 +209,7 @@ func zoom(s Services) Command {
 		if locked, desktop := s.Locked(); locked {
 			return "", lockedDesktopFailure(desktop)
 		}
-		frame, cerr := captureObserved(s, w, a.Headed)
+		frame, cerr := captureObserved(ctx, s, w, a.Headed)
 		if cerr != nil {
 			return "", cerr
 		}
