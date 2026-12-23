@@ -349,6 +349,18 @@ const usageTail = `);
                                group words (\" is a quote inside them), and
                                blank lines and lines starting with # are
                                skipped; --observe goes on the command line
+  session                     run many commands in one process, for a script
+                               that reads, branches and acts: each stdin line
+                               is {"id":1,"args":["click","4242","name:Save"]},
+                               args being what follows winuse on a command
+                               line, and each gets one stdout line, in order:
+                               the id, the command's exit code as "exit" and
+                               what --json prints. A flag applies to its own
+                               request only, and nothing may read stdin
+                               (batch -, --stdin, --file -). Once the user
+                               presses Esc, even between two requests, every
+                               later request exits 130 with nothing sent. The
+                               end of stdin ends the session
   scroll <window> <element index | name: | id:> <up|down|left|right> [steps]
                                scroll the list or page holding an Element by
                                steps (1 to 50, default 3)
@@ -837,6 +849,8 @@ var commandGroups = []struct {
 			"winuse batch 4242 click name:Delete then in new press-key Return",
 			"winuse batch 4242 --observe set-value id:qty 3 then press-key Return",
 			"winuse batch 4242 click name:Open then in new get-window-state --interactive"}},
+		{"session", "many commands in one process, for a script", []string{
+			"winuse session"}},
 		{"wait", "wait for a change, text, a state, a Window or a Page", []string{
 			`winuse wait 4242 change --until name:Stop gone --timeout 90`,
 			`winuse wait 4242 text "Saved"`,

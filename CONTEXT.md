@@ -83,6 +83,10 @@ _Avoid_: Selector, locator
 Several Actions sent in one call and run in order, each one's output printed under its number. A step may also read: `get-window-state` and `find` are steps, so one call can act, read and act again. A failed Action does not stop the Batch unless the agent asks for that; the Batch then fails as a whole, naming every Action that failed and marking those that may have taken effect. The Actions act on the Batch's Window, unless one names its own Window or the Window the Action before it opened.
 _Avoid_: Script, macro, sequence
 
+**Session**:
+One `winuse session` process that runs many commands for one script, each as if it were its own command line (ADR 0027). Once the user presses the physical Escape key, during a command or between two, or the helper restarts, it refuses every later command with nothing sent.
+_Avoid_: Connection, REPL, code mode
+
 **Headless Action**:
 An Action that winuse can deliver reliably without the foreground: no foreground change, no pointer, no real keys, no banner. Every Window Action is Headless (maximize also has a Headed form), and so are selecting text in a field and running a command of a classic menu bar. These are Headless unless the agent asks for Headed: a click on an Element (left button, single), a set value, every Secondary Action except Raise, scrolling an Element, the same four at a point of a screenshot (they act on the Window's own Element under the point, never on whatever covers it), Return or Escape on a classic dialog, Escape on the open tray overflow, a toast's button through `notification-action` or `notification-dismiss`, a chord that runs the command the Window labels with it (its shortcut), and typing into a classic edit box that has the focus or that the agent names as the Element to type into, and typing into another text field the agent names that has a text caret (its value rewritten at the caret, with no key events). Actions on a Page Element through a Browser Connection are Headless too, whatever the button or click count, and so are keys and typing while the Page has the focus and scrolling at a point of the Page. In a Chromium or Electron Window without a Browser Connection, keys, typing and double, right or middle clicks go as window messages without the foreground (typed text is read back where the field has a value). The Actions on a Tab's Page as a whole (navigate, back, forward, reload, upload, dialog, wait and eval) are always Headless. A click, set value, Secondary Action or text selection by Element reaches a minimized Window too, except a packaged Store App's.
 _Avoid_: Background action, silent action, pattern action
@@ -109,7 +113,7 @@ Each Agent has its own Agent Cursor (ADR 0014), with its own colour and, for a n
 _Avoid_: Fake cursor, ghost cursor, pointer
 
 **Esc stop**:
-The user pressing the physical Escape key while winuse is acting: the running command stops immediately and the agent is told the user stopped winuse (exit code 130). During a Headed Action the key never reaches the controlled app; during a Headless Action it still reaches whatever app the user is working in. The user's own key press, click or wheel turn during a Headed Action stops it the same way; it reaches its app, and the agent is told the user took over.
+The user pressing the physical Escape key while winuse is acting: the running command stops immediately and the agent is told the user stopped winuse (exit code 130). During a Headed Action the key never reaches the controlled app; during a Headless Action it still reaches whatever app the user is working in. The user's own key press, click or wheel turn during a Headed Action stops it the same way; it reaches its app, and the agent is told the user took over. In a Session a press also counts between two commands, and ends the Session's work for good (ADR 0027).
 _Avoid_: Interrupt, cancel, kill switch
 
 **Delivery**:

@@ -244,6 +244,7 @@ func (s *Server) handle(req *protocol.Request) (resp protocol.Response) {
 	if req.Observe != nil {
 		ctx = withObserve(ctx, req.Observe) // observe.go: the registry's wrapper reads it
 	}
+	ctx = withSession(ctx, req.Session)
 	if req.NoWait {
 		ctx = withNoWait(ctx) // briefwait.go: a refusal fails at once
 	}

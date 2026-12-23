@@ -39,6 +39,7 @@ restore-window <window> | minimize-window <window> | close-window <window>
 move-window <window> <x> <y> | resize-window <window> <width> <height>
 maximize-window <window>            # Headless; --headed maximizes in the foreground
 batch <window>|- [--timeout <s>] [--stop-on-error] [in <window>|new] <action> [args] [then ...]
+session                             # one JSON request per stdin line, one JSON response per stdout line, for scripts (topic batch-and-wait)
 navigate <window> <url> [--wait load|domcontentloaded|none] [--block images,fonts,media|none] | back | forward | reload <window>
 wait <window> change [--quiet <ms>] [--until text <text> | name:<name> gone | id:<id> gone] [--timeout <s>]
 wait <window> selector <css> [--gone] | text <text> [--gone] | url <url> | load | idle | js <expr> | download [--timeout <s>]

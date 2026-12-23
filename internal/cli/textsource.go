@@ -114,7 +114,7 @@ func (s textSource) read() (string, error) {
 		if stdinIsTerminal() {
 			return "", fmt.Errorf("%s reads piped or redirected input, and stdin is a terminal: pipe the text in, or use a file", s.flag)
 		}
-		r, where = os.Stdin, "stdin"
+		r, where = commandStdin(), "stdin"
 	} else {
 		f, err := os.Open(s.path)
 		if err != nil {

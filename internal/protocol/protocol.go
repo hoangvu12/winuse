@@ -259,7 +259,15 @@ type Request struct {
 	// WINUSE_NOTES=off, and the CLI's own reads that never reach the agent
 	// (pick, run). Hidden Notes still show on the Agent's next read.
 	NoNotes bool `json:"no_notes,omitempty"`
+
+	// Session is the mark SessionMarkCommand answered when the winuse session
+	// sending this request started; the helper refuses the request once the
+	// user has pressed Esc since, or when another helper process gave the
+	// mark (ADR 0027). Empty outside a session.
+	Session string `json:"session,omitempty"`
 }
+
+const SessionMarkCommand = "session"
 
 // ListWindowsArgs are list-windows's optional arguments (desktop-parity
 // 22): Details adds the details column (visible frame, pid, focused,

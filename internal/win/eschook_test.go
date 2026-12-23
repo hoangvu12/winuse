@@ -44,6 +44,29 @@ func TestEscLatchPassesEverythingWhileNotArmed(t *testing.T) {
 	}
 }
 
+func TestPhysicalEscKeyDownsCountWhetherArmedOrNot(t *testing.T) {
+	w := &EscWatcher{}
+	if verdict := physicalEscDown.event(&w.latch); verdict != escPass || w.PhysicalEscKeyDowns() != 1 {
+		t.Errorf("not armed: verdict %v with %d presses, want the key passed on and 1 press", verdict, w.PhysicalEscKeyDowns())
+	}
+	w.Arm()
+	physicalEscDown.event(&w.latch)
+	w.Disarm()
+	if w.PhysicalEscKeyDowns() != 2 {
+		t.Errorf("after an armed press: %d presses, want 2", w.PhysicalEscKeyDowns())
+	}
+	for _, other := range []escEvent{
+		{msg: wmKeyDown, vk: vkEscape, flags: llkhfInjected},
+		{msg: wmKeyUp, vk: vkEscape},
+		{msg: wmKeyDown, vk: 'A'},
+	} {
+		other.event(&w.latch)
+	}
+	if w.PhysicalEscKeyDowns() != 2 {
+		t.Errorf("injected keys, key-ups and other keys count: %d presses, want 2", w.PhysicalEscKeyDowns())
+	}
+}
+
 func TestEscLatchLatchesAndSwallowsPhysicalEscWhileArmed(t *testing.T) {
 	// While winuse acts, the physical Esc key-down is swallowed (Codex
 	// swallows the key) and latched; its key-up is swallowed too, so the

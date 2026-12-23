@@ -112,6 +112,17 @@ func extractJSON(args []string) (rest []string, on bool, command string) {
 // runJSON runs the command with its output captured and prints its JSON
 // line; the exit code is the command's.
 func runJSON(command string, run func() int) int {
+	code, line := runForJSON(command, run)
+	b, err := json.Marshal(line)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "winuse: --json: %v\n", err)
+		return 1
+	}
+	os.Stdout.Write(append(b, '\n'))
+	return code
+}
+
+func runForJSON(command string, run func() int) (int, jsonLine) {
 	lastResponse = nil
 	jsonActive = true
 	code, stdout, stderr, err := captureOutput(run)
@@ -123,13 +134,7 @@ func runJSON(command string, run func() int) int {
 	if line.OK && stderr != "" {
 		os.Stderr.WriteString(stderr) // a note beside a success stays on stderr
 	}
-	b, err := json.Marshal(line)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "winuse: --json: %v\n", err)
-		return 1
-	}
-	os.Stdout.Write(append(b, '\n'))
-	return code
+	return code, line
 }
 
 // jsonLineFor builds the line of a command that exited with code after

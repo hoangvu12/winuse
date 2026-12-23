@@ -95,7 +95,8 @@ func DefaultClient() (*Client, error) {
 //   - helper answers "stale" (different build): it exits itself; retry once
 //     with a fresh helper, and the answer notes the restart (restartNote);
 //   - connection drops before a response (helper exited under us): retry
-//     once, which respawns it.
+//     once, which respawns it. A session's request is not retried: the new
+//     helper would refuse it as never sent (ADR 0027).
 //
 // A helper on its way out (a stale one finishing its requests in flight)
 // is waited for, up to the request's budget, and the answer notes the
@@ -134,7 +135,7 @@ func (c *Client) Call(ctx context.Context, req *protocol.Request) (*protocol.Res
 			return resp, nil
 		}
 		lastErr = err
-		if !isConnDropped(err) {
+		if !isConnDropped(err) || req.Session != "" {
 			return nil, err
 		}
 		// Helper died under us (idle exit race). Retry once: the next dial
@@ -392,7 +393,7 @@ var callingAgent = sync.OnceValue(agent.Resolve)
 // Agent.
 func Request(cmd string, args any) (*protocol.Request, error) {
 	who := callingAgent()
-	req := &protocol.Request{V: protocol.Version, Ver: version.Version, Cmd: cmd, Agent: who.ID, AgentLabel: who.Label, AgentColor: who.Color, Build: version.Build()}
+	req := &protocol.Request{V: protocol.Version, Ver: version.Version, Cmd: cmd, Agent: who.ID, AgentLabel: who.Label, AgentColor: who.Color, Build: version.Build(), Session: activeSession}
 	if args != nil {
 		raw, err := json.Marshal(args)
 		if err != nil {

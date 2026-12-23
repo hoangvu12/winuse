@@ -229,6 +229,18 @@ func TestCallRetriesOnceWhenConnectionDrops(t *testing.T) {
 	}
 }
 
+func TestCallDoesNotRepeatASessionRequestWhoseConnectionDropped(t *testing.T) {
+	refusal := &protocol.Response{Err: "the winuse helper restarted during this session; nothing was sent", Exit: 1}
+	script := &dialScript{steps: []dialStep{{conn: droppingConn()}, {conn: respondingConn(refusal)}}}
+	spawns := 0
+	req := testRequest()
+	req.Session = "helper:0"
+	resp, err := testClient(script, &spawns, nil).Call(context.Background(), req)
+	if err == nil {
+		t.Errorf("answer = %+v, want the drop reported: the first request may have acted", resp)
+	}
+}
+
 func TestCallReturnsFatalErrorsWithoutRetry(t *testing.T) {
 	// Verification failure (pipe squatted by a foreign process) must not be
 	// retried: it is fatal, not transient.

@@ -57,8 +57,8 @@ code 130 and says the user stopped it with the physical Escape key. During
 a Headed Action the key never reaches the app; during a Headless one it
 still reaches the user's app, and stops winuse all the same. One press
 stops every running and waiting command, whichever agent sent them (a
-waiting one says nothing was sent); a command sent after the press runs as
-usual.
+waiting one says nothing was sent); a later command runs as usual, except in
+the same `winuse session`.
 
 After exit 130, stop sending winuse commands for the task and leave the
 stopped Action as it is. Tell the user what you were doing and where the
@@ -258,7 +258,7 @@ JSON line with `delivery` and `retry` fields (topic `troubleshooting`).
 | `windows` | `list-windows` and `launch-app` flags (`--cdp` too), dialogs, displays, moving, resizing, maximizing, closing Windows and Apps |
 | `reading` | Element References in full, tree details, screenshots and `zoom`, thin Chromium trees, slow reads, big Windows (`find`, `--skeleton`, `--root`) |
 | `shell` | The taskbar, Start, the tray, quick settings, toast notifications |
-| `batch-and-wait` | `--observe`, reads as Batch steps, long Batches, `batch -` from stdin, `in new`, failed steps, every `wait` form |
+| `batch-and-wait` | `--observe`, reads as Batch steps, long Batches, `batch -` from stdin, `session` for scripts, `in new`, failed steps, every `wait` form |
 | `multi-agent` | More than one agent on the desktop |
 | `notes` | Leaving a Note for the next agent, or removing a wrong one |
 | `troubleshooting` | Every result phrase and note, refusals, timeouts, `--json`, `--trace`, `winuse status` |

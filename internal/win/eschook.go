@@ -136,7 +136,8 @@ type escLatch struct {
 	// latch.
 	yielded atomic.Bool
 	// flushes counts the flush sentinels the hook swallowed (FlushInput).
-	flushes atomic.Uint64
+	flushes       atomic.Uint64
+	physicalDowns atomic.Uint64
 }
 
 // The flush sentinel (FlushInput): an unassigned virtual key injected with
@@ -225,6 +226,7 @@ func (l *escLatch) onKey(msg uint32, vk, flags uint32) bool {
 	}
 	switch msg {
 	case wmKeyDown, wmSysKeyDown:
+		l.physicalDowns.Add(1)
 		if l.armed.Load() > 0 {
 			l.pressed.Store(true)
 			l.gen.Add(1)
@@ -553,6 +555,8 @@ func (w *EscWatcher) StoppedSince(g uint64) bool {
 	}
 	return w.latch.stoppedSince(g)
 }
+
+func (w *EscWatcher) PhysicalEscKeyDowns() uint64 { return w.latch.physicalDowns.Load() }
 
 // ErrEscStopped is returned by input injection aborted mid-way by the
 // user's Esc press: the events already injected landed; nothing further

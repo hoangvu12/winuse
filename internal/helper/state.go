@@ -469,6 +469,8 @@ func CommandsWith(s Services) map[string]Command {
 	cmds["notification-dismiss"] = notificationDismiss(s)
 	cmds["open-shell"] = openShell(s)
 	cmds[DoneCommand] = done(s)
+	session := newSessionGate(s.Esc)
+	cmds[protocol.SessionMarkCommand] = session.currentMark
 	// The Notes (notes.go, ADR 0024): they read and write notes.json only.
 	for name, cmd := range noteCommands(s) {
 		cmds[name] = cmd
@@ -509,7 +511,7 @@ func CommandsWith(s Services) map[string]Command {
 		if name != "wait" && !observationOnlyCommand(name) {
 			cmd = actionDelivered(cmd) // delivery.go: an Action's failure says whether it was sent
 		}
-		out[name] = cmd
+		out[name] = session.guard(cmd)
 	}
 	return out
 }
@@ -531,7 +533,8 @@ func observationOnlyCommand(name string) bool {
 		"list-displays", // a Desktop command that only reads the monitors (display.go)
 		"extract",       // reads a Page's rows in an isolated world, or a native list's (extract.go)
 		"logs",          // reads a Tab's log, which winuse keeps (logs.go)
-		StatusCommand:   // read-only probes (status.go): never waits behind an Action
+		protocol.SessionMarkCommand,
+		StatusCommand: // read-only probes (status.go): never waits behind an Action
 		return true
 	case "list-notifications": // a Desktop command that only reads the toast banners (notifications.go)
 		return true

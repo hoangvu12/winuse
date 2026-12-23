@@ -4,6 +4,9 @@
 
 Accepted (ticket 12 — Esc stop).
 
+Amended by ADR 0027: the hook also counts every physical press, armed or
+not, and a `winuse session` stays stopped after one.
+
 Amended by ADR 0014: one press stops every agent's running and waiting
 commands (multi-agent ticket 05), and while a Headed Action is armed the
 hook also yields to the user: their own key presses and, through a

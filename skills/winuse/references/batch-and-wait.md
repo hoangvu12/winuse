@@ -1,6 +1,6 @@
 # Batches and waits
 
-Read when: you want to see an Action's effect in the same call (`--observe`, reads as Batch steps), send a Batch (`then` steps, `batch -` from stdin, `in <window>` and `in new`, failed steps, its budget) or wait for an effect (every `wait` form).
+Read when: you want to see an Action's effect in the same call (`--observe`, reads as Batch steps), send a Batch (`then` steps, `batch -` from stdin, `in <window>` and `in new`, failed steps, its budget), drive winuse from a script (`winuse session`) or wait for an effect (every `wait` form).
 
 This is one topic of the winuse skill. `winuse skill batch-and-wait` prints it, and `winuse skill` prints the core, SKILL.md, which holds the safety rules, the Esc stop and recovery.
 
@@ -40,6 +40,52 @@ needs. Page and tab commands are steps too, and so are the reads:
 `get-window-state` and `find` take their own flags and no Window, so one
 Batch can act, read what opened and act again:
 `batch 101 click name:Open then in new get-window-state --interactive`.
+
+## Drive winuse from a script: winuse session
+
+When the next step depends on what the last one printed, write one Python or
+Node script that owns a `winuse session` process, instead of one shell call
+per step. A session call takes a few milliseconds. The script runs with your
+shell's full access: there is no sandbox.
+
+```python
+import json, subprocess
+
+winuse = subprocess.Popen(["winuse", "session"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, encoding="utf-8")
+
+def call(*args):
+    winuse.stdin.write(json.dumps({"id": 1, "args": args}) + "\n")
+    winuse.stdin.flush()
+    answer = json.loads(winuse.stdout.readline())
+    if not answer["ok"]:
+        raise SystemExit(json.dumps(answer))
+    return answer["out"]
+
+if "name:Save" not in call("get-window-state", "4242"):
+    print(call("get-window-state", "4242", "--interactive"))
+winuse.stdin.close()
+```
+
+- `args` is what follows `winuse` on a command line, one string per
+  argument. Every command and flag works, and a flag applies to its own
+  request only.
+- Write one line, then read one line. The answer has your `id`, the
+  command's exit code as `exit`, and the fields `--json` prints: `ok`,
+  `command`, `out`, and on a failure `error` with `code`, `message`, `hint`,
+  `delivery` and `retry`. A failure does not end the session. A line that is
+  not a valid request gets an error answer too.
+- A command cannot read stdin in a session: `batch -`, `--stdin` and
+  `--file -` are refused. Put the text in `args`.
+- Once the user presses the physical Esc, during a request or between two,
+  every later request of the session exits 130 with nothing sent. Let the
+  script end, then ask the user. Never start a new session to get past it.
+- If the helper restarts (it exits after 5 idle minutes), the session refuses
+  every later request too, since it may have missed an Esc. Start a new one
+  and read the Window again.
+- winuse names the caller after the program that ran it, so a script is an
+  agent of its own, without the Window States you read outside it. Read the
+  Window in the script, or set the same `WINUSE_AGENT` for both.
 
 ## See the effect in the same call: --observe
 

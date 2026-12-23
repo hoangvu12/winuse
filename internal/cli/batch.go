@@ -389,7 +389,7 @@ func batchCmd(args []string, headed bool) int {
 	var stopOnError bool
 	var err error
 	if len(args) > 0 && args[0] == batchStdinArg {
-		window, steps, timeout, stopOnError, err = batchFromStdin(args[1:], os.Stdin)
+		window, steps, timeout, stopOnError, err = batchFromStdin(args[1:], commandStdin())
 	} else {
 		args, stopOnError = takeBatchStopOnError(args)
 		args, timeout, err = takeBatchTimeout(args)

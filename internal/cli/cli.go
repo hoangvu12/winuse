@@ -26,6 +26,9 @@ func Main(args []string) int {
 		return win.RunPointerGuard(args[1:])
 	}
 	args, asJSON, command := extractJSON(hoistGlobalFlags(args))
+	if command == sessionCommand {
+		return sessionCmd(args)
+	}
 	activeJSON = asJSON // note.go: a command with a JSON answer of its own asks for it
 	if asJSON {
 		return runJSON(command, func() int { return runCommand(args) })
@@ -154,6 +157,8 @@ func runCommand(args []string) (code int) {
 		return noteCmd(args[1:]) // note.go, ADR 0024
 	case "skill":
 		return skillCmd(args[1:])
+	case sessionCommand:
+		return nestedSessionCmd()
 	case "status":
 		return statusCmd(args[1:])
 	case "done":

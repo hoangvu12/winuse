@@ -328,7 +328,7 @@ func readEvalFile(path string) (string, error) {
 	var b []byte
 	var err error
 	if path == "-" {
-		b, err = io.ReadAll(os.Stdin)
+		b, err = io.ReadAll(commandStdin())
 	} else {
 		b, err = os.ReadFile(path)
 	}
