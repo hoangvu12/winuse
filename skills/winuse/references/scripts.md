@@ -6,8 +6,7 @@ This is one topic of the winuse skill. `winuse skill scripts` prints it, and `wi
 
 `winuse run task.py` (or `task.mjs`) runs a script with your own Python or
 Node and winuse's library, so a loop, a branch or a retry is one call
-instead of one per step. For one or two steps, run the commands
-themselves; for a fixed sequence, use `batch`.
+instead of one per step.
 
 Read the Window first, do one item, and check that the App did what you
 meant. Then loop over the rest: an Action can say `ok` while the App
