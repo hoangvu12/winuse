@@ -60,6 +60,11 @@ func TestJSONLineForEachOutcome(t *testing.T) {
 			want: jsonLine{OK: true, Command: "click", Out: "ok\nNote: the Page changed (text only)\n", Effect: "text"},
 		},
 		{
+			name: "a session's data", stdout: "x\n",
+			resp: &protocol.Response{OK: true, Out: "x\n", Elements: []protocol.FoundElement{{Index: 3, Name: "Save"}}, Value: json.RawMessage(`{"n":2}`)},
+			want: jsonLine{OK: true, Command: "click", Out: "x\n", Elements: []protocol.FoundElement{{Index: 3, Name: "Save"}}, Value: json.RawMessage(`{"n":2}`)},
+		},
+		{
 			name: "helper failure", code: 1,
 			stderr: "element 3 is not available in the cached Window State for window 5; nothing was sent\nhint: run winuse get-window-state 5 again\n",
 			resp: &protocol.Response{Err: "element 3 is not available in the cached Window State for window 5; nothing was sent",

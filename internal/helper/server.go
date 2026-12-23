@@ -265,6 +265,7 @@ func (s *Server) handle(req *protocol.Request) (resp protocol.Response) {
 		f := fields.fields()
 		if resp.OK && req.Cmd != "batch" {
 			resp.Effect, resp.HTTPStatus, resp.Settle = f.Effect, f.HTTPStatus, f.Settle
+			resp.Elements, resp.Value = f.Elements, f.Value
 			if f.Settle != nil && req.Observe == nil && protocol.Observable(req.Cmd) && req.Cmd != "eval" {
 				resp.Out = withNotes(resp.Out, settleLine(f.Settle))
 			}

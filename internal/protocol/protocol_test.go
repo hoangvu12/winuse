@@ -37,7 +37,7 @@ func TestReadLineCarriageReturn(t *testing.T) {
 	if err := ReadLine(bufio.NewReader(bytes.NewReader(line)), &got); err != nil {
 		t.Fatalf("ReadLine: %v", err)
 	}
-	if got != resp {
+	if !reflect.DeepEqual(got, resp) {
 		t.Fatalf("round trip mismatch: got %+v want %+v", got, resp)
 	}
 }

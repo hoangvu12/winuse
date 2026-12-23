@@ -1170,6 +1170,8 @@ func evalInput(a protocol.EvalArgs) (int, *Error) {
 	return a.Max, nil
 }
 
+const maxSessionValue = protocol.MaxLine / 2
+
 // pageEval runs `winuse eval <window> <expression>`. It is a page Action
 // with no Agent Cursor (it has no target); winuse keeps no history of
 // Window States to list it in.
@@ -1196,6 +1198,13 @@ func pageEval(s Services) Command {
 				var ce *cdp.Error
 				switch {
 				case err == nil:
+					if inSession(ctx) {
+						if len(res.Value) > maxSessionValue {
+							return "", true, Fail(fmt.Sprintf("the expression ran, and its result has %d bytes, more than the %d a session answer carries", len(res.Value), maxSessionValue),
+								"run it again with an expression that returns less")
+						}
+						record(ctx, func(f *responseFields) { f.Value = res.Value })
+					}
 					out := res.Text + "\n"
 					if res.Cut() {
 						out += fmt.Sprintf("note: the result has %d characters, and winuse printed the first %d; return less, for example with .slice(0, 1000), or raise the cut with --max (up to %d)\n", res.Total, limit, page.EvalMaxLimit)

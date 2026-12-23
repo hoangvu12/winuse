@@ -9,10 +9,12 @@ package helper
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 
 	"github.com/hoangvu12/winuse/internal/page"
 	"github.com/hoangvu12/winuse/internal/protocol"
+	"github.com/hoangvu12/winuse/internal/wstate"
 )
 
 // responseFields are the recorded values; zero is none.
@@ -21,6 +23,8 @@ type responseFields struct {
 	Effect     string
 	HTTPStatus int
 	Wall       string
+	Elements   []protocol.FoundElement
+	Value      json.RawMessage
 }
 
 // responseRecord is a request's slot for its responseFields.
@@ -61,6 +65,15 @@ func recordWall(ctx context.Context, kind string) {
 	if kind != "" {
 		record(ctx, func(f *responseFields) { f.Wall = kind })
 	}
+}
+
+func recordFound(ctx context.Context, index int, e wstate.Element) {
+	if !inSession(ctx) {
+		return
+	}
+	record(ctx, func(f *responseFields) {
+		f.Elements = append(f.Elements, protocol.FoundElement{Index: index, Role: e.Role, Name: e.Name, ID: e.AutomationId, Value: e.Value, States: e.StateNames()})
+	})
 }
 
 func (r *responseRecord) fields() responseFields {

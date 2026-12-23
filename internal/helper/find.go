@@ -87,6 +87,9 @@ func find(s Services) Command {
 		if res.Count == 0 {
 			return "", noMatch(w, q, res.RolesPresent)
 		}
+		for i, e := range res.Added.Elements {
+			recordFound(ctx, res.Added.Indexes[i], e)
+		}
 		cut := newFindCut(a, res.Count, res.SharedIDs)
 		return renderAdded(w, res.Added, true, "matched "+q.String(), cut), nil
 	}
@@ -202,6 +205,7 @@ func findInFreshRead(s Services, ctx context.Context, w win.WindowInfo, q wstate
 	for _, i := range matches {
 		if a.Limit <= 0 || len(lines) < a.Limit {
 			lines = append(lines, cut.line(1, i, tree.Elements[i], hintAt(hints, i)))
+			recordFound(ctx, i, tree.Elements[i])
 		}
 	}
 	var tail strings.Builder

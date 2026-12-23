@@ -2,15 +2,18 @@ package helper
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/hoangvu12/winuse/internal/page"
 	"github.com/hoangvu12/winuse/internal/protocol"
 	"github.com/hoangvu12/winuse/internal/uia"
 	"github.com/hoangvu12/winuse/internal/win"
+	"github.com/hoangvu12/winuse/internal/wstate"
 )
 
 type countingEsc struct {
@@ -206,5 +209,79 @@ func TestSessionNeedsAnEscStop(t *testing.T) {
 	}
 	if resp := h.click(""); !resp.OK {
 		t.Errorf("a command outside a session = %+v, want it to run", resp)
+	}
+}
+
+func answersInAndOutOfASession(t *testing.T, s Services, cmd string, args any) (in, out protocol.Response) {
+	t.Helper()
+	raw, err := json.Marshal(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Esc = &countingEsc{}
+	h := &sessionHelper{Server: New("0.1.0", time.Hour, 5*time.Second, CommandsWith(s), discardLogger())}
+	in, out = h.send(h.startSession(t), cmd, raw), h.send("", cmd, raw)
+	if out.Elements != nil || out.Value != nil {
+		t.Errorf("outside a session %s answered with data: %+v", cmd, out)
+	}
+	return in, out
+}
+
+func TestFindAnswersASessionWithItsElements(t *testing.T) {
+	s, trees := findServices()
+	trees.found = uia.FindResult{Count: 2, Added: uia.Added{Indexes: []int{3, 7}, Elements: []wstate.Element{
+		{Role: "button", Name: "Save", AutomationId: "save", Disabled: true},
+		{Role: "check box", Name: "Wrap", Toggle: "on"},
+	}}}
+	in, out := answersInAndOutOfASession(t, s, "find", protocol.FindArgs{Window: "101"})
+	want := []protocol.FoundElement{
+		{Index: 3, Role: "button", Name: "Save", ID: "save", States: []string{"disabled"}},
+		{Index: 7, Role: "check box", Name: "Wrap", States: []string{"enabled", "on", "interactive"}},
+	}
+	if !reflect.DeepEqual(in.Elements, want) {
+		t.Errorf("elements = %+v, want %+v", in.Elements, want)
+	}
+	if in.Out != out.Out || !strings.Contains(in.Out, "button (disabled) Save") {
+		t.Errorf("the text differs in a session: %q, outside %q", in.Out, out.Out)
+	}
+}
+
+func TestFindOnAPageAnswersASessionWithItsElements(t *testing.T) {
+	s, _ := pageServices(t, &fakePages{raw: pageFixture(t, "login-form")}, -1)
+	in, _ := answersInAndOutOfASession(t, s, "find", protocol.FindArgs{Window: "301", Role: "edit", Name: "Email"})
+	want := []protocol.FoundElement{{Index: 10, Role: "edit", Name: "Email", Value: "ada@example.com", States: []string{"enabled", "settable", "interactive"}}}
+	if !reflect.DeepEqual(in.Elements, want) {
+		t.Errorf("elements = %+v, want %+v", in.Elements, want)
+	}
+}
+
+func TestEvalAnswersASessionWithTheValue(t *testing.T) {
+	long := strings.Repeat("a", page.EvalLimit+5)
+	for _, c := range []struct {
+		result map[string]any
+		want   string
+	}{
+		{map[string]any{"type": "object", "value": map[string]any{"n": 2}}, `{"n":2}`},
+		{map[string]any{"type": "string", "value": "2"}, `"2"`},
+		{map[string]any{"type": "string", "value": long}, `"` + long + `"`},
+		{map[string]any{"type": "undefined"}, `null`},
+		{map[string]any{"type": "object", "subtype": "null", "value": nil}, `null`},
+		{map[string]any{"type": "number", "unserializableValue": "NaN"}, `"NaN"`},
+	} {
+		r := newWinRig(t)
+		r.evalReply = map[string]any{"result": c.result}
+		in, _ := answersInAndOutOfASession(t, r.svc, "eval", protocol.EvalArgs{Window: "301", Expression: "x"})
+		if !in.OK || string(in.Value) != c.want {
+			t.Errorf("%v: value = %.80s (%+v), want %.80s", c.result, in.Value, in.Err, c.want)
+		}
+	}
+}
+
+func TestEvalRefusesASessionMoreThanAnAnswerCarries(t *testing.T) {
+	r := newWinRig(t)
+	r.evalReply = map[string]any{"result": map[string]any{"type": "string", "value": strings.Repeat("a", maxSessionValue)}}
+	in, out := answersInAndOutOfASession(t, r.svc, "eval", protocol.EvalArgs{Window: "301", Expression: "x"})
+	if in.OK || !strings.Contains(in.Err, "more than") || !out.OK {
+		t.Errorf("in a session %.200s, outside ok %v; want a refusal only in the session", in.Err, out.OK)
 	}
 }

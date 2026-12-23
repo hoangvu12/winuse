@@ -16,6 +16,11 @@ func withSession(ctx context.Context, mark string) context.Context {
 	return context.WithValue(ctx, sessionKey{}, mark)
 }
 
+func inSession(ctx context.Context) bool {
+	mark, _ := ctx.Value(sessionKey{}).(string)
+	return mark != ""
+}
+
 type physicalEscCounter interface{ PhysicalEscKeyDowns() uint64 }
 
 type sessionGate struct {

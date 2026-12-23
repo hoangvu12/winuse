@@ -61,7 +61,9 @@ type jsonLine struct {
 	// Wall names the challenge or block wall a Page looks like
 	// (bladebro-ideas 05, protocol.Response.Wall): one of
 	// protocol.WallKinds. A failure keeps it, as its out keeps the note.
-	Wall string `json:"wall,omitempty"`
+	Wall     string                  `json:"wall,omitempty"`
+	Elements []protocol.FoundElement `json:"elements,omitempty"`
+	Value    json.RawMessage         `json:"value,omitempty"`
 }
 
 // jsonError is a failed command's error object.
@@ -147,6 +149,7 @@ func jsonLineFor(command string, code int, stdout, stderr string, resp *protocol
 	if line.OK {
 		if resp != nil && resp.OK {
 			line.Effect, line.HTTPStatus = resp.Effect, resp.HTTPStatus
+			line.Elements, line.Value = resp.Elements, resp.Value
 		}
 		return line
 	}

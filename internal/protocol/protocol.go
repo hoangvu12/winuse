@@ -774,6 +774,22 @@ type Response struct {
 	// (bladebro-ideas 05): the last one, a Batch step's too. Printed only
 	// under --json.
 	Wall string `json:"wall,omitempty"`
+
+	// Elements are the Elements find printed, and Value is what eval's
+	// expression returned, both only in answer to a session's request.
+	Elements []FoundElement  `json:"elements,omitempty"`
+	Value    json.RawMessage `json:"value,omitempty"`
+}
+
+// FoundElement is one Element of find's answer to a session. States are
+// find's --state names.
+type FoundElement struct {
+	Index  int      `json:"index"`
+	Role   string   `json:"role"`
+	Name   string   `json:"name"`
+	ID     string   `json:"id"`
+	Value  string   `json:"value"`
+	States []string `json:"states"`
 }
 
 // ErrLineTooLarge is returned when a line exceeds MaxLine.

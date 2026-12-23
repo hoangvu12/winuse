@@ -8,6 +8,7 @@ package wstate
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -73,6 +74,11 @@ func (q Query) String() string {
 // fold lower-cases and whitespace-collapses s for matching.
 func fold(s string) string {
 	return strings.ToLower(Collapse(s))
+}
+
+// StateNames are the States the Element shows, in States' order.
+func (e Element) StateNames() []string {
+	return slices.DeleteFunc(slices.Clone(States), func(s string) bool { return !e.hasState(s) })
 }
 
 // hasState reports whether the Element shows one of States.
