@@ -150,6 +150,9 @@ func setValue(s Services) Command {
 				if serr != nil {
 					return "", serr
 				}
+				if s.Esc.Stopped() {
+					return "", escStopError()
+				}
 				if err := actor.SetValueAtPoint(ctx, int32(pt.X), int32(pt.Y), a.Value); err != nil {
 					return "", valueError(err, w, -1)
 				}
@@ -166,6 +169,9 @@ func setValue(s Services) Command {
 			index, rerr := target.resolve(ctx, s, w)
 			if rerr != nil {
 				return "", rerr
+			}
+			if s.Esc.Stopped() {
+				return "", escStopError()
 			}
 			if err := actor.SetValue(ctx, w.ID, index, a.Value); err != nil {
 				return "", valueError(err, w, index)
@@ -262,6 +268,9 @@ func performSecondaryAction(s Services) Command {
 				if serr != nil {
 					return "", serr
 				}
+				if s.Esc.Stopped() {
+					return "", escStopError()
+				}
 				if err := actor.PerformSecondaryActionAtPoint(ctx, int32(pt.X), int32(pt.Y), action); err != nil {
 					return "", secondaryError(err, w, -1)
 				}
@@ -287,6 +296,9 @@ func performSecondaryAction(s Services) Command {
 			index, rerr := target.resolve(ctx, s, w)
 			if rerr != nil {
 				return "", rerr
+			}
+			if s.Esc.Stopped() {
+				return "", escStopError()
 			}
 			if err := actor.PerformSecondaryAction(ctx, w.ID, index, action); err != nil {
 				return "", secondaryError(err, w, index)

@@ -69,7 +69,9 @@ script and the tool runs it.
    when it is set.
 8. **The script ends with `winuse run`.** An agent that gives up on a call kills
    `winuse run`, and the script must not keep acting. A job object ends the
-   interpreter then. Programs the script started keep running.
+   interpreter then. Programs the script started keep running. A request already
+   in flight finishes and nothing more is sent, as when an ordinary command is
+   killed.
 9. **Data for branching goes to sessions only.** `find` adds its Elements (index,
    role, name, ID, value, states) and `eval` its decoded value, from the helper's
    own data. `--json` does not carry them, because its reader is an agent that

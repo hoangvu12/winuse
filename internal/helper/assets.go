@@ -306,6 +306,9 @@ func (s Services) startNewTab(ctx context.Context, tw tabWindow, targetID, url s
 		return nil
 	}
 	page.WatchLog(ctx, tw.conn.Client, session, targetID).Capture(ctx, session)
+	if s.Esc.Stopped() {
+		return escStopError()
+	}
 	_, err = page.Navigate(ctx, tw.conn.Client, session, page.NavURL(url))
 	var nav *page.NavigateError
 	if err == nil || errors.As(err, &nav) || errors.Is(err, page.ErrDownloadStarted) {

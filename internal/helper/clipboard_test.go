@@ -28,6 +28,8 @@ type fakeClipboard struct {
 	set     []win.ClipContent
 	clears  int
 	timeout time.Duration
+
+	beforeWrite func()
 }
 
 func (f *fakeClipboard) Get(format win.ClipFormat, timeout time.Duration) (win.ClipContent, error) {
@@ -36,13 +38,25 @@ func (f *fakeClipboard) Get(format win.ClipFormat, timeout time.Duration) (win.C
 	return f.content, f.err
 }
 
-func (f *fakeClipboard) Set(content win.ClipContent, timeout time.Duration) error {
+func (f *fakeClipboard) Set(content win.ClipContent, timeout time.Duration, stopped func() bool) error {
+	if f.beforeWrite != nil {
+		f.beforeWrite()
+	}
+	if stopped() {
+		return win.ErrEscStopped
+	}
 	f.set = append(f.set, content)
 	f.timeout = timeout
 	return f.err
 }
 
-func (f *fakeClipboard) Clear(timeout time.Duration) error {
+func (f *fakeClipboard) Clear(timeout time.Duration, stopped func() bool) error {
+	if f.beforeWrite != nil {
+		f.beforeWrite()
+	}
+	if stopped() {
+		return win.ErrEscStopped
+	}
 	f.clears++
 	f.timeout = timeout
 	return f.err

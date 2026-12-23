@@ -383,7 +383,9 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 	defer s.guardUsersTab(ctx)() // a Tab target's: a new Tab never keeps the user's place (ADR 0017)
 	rippled := s.rippleOnDelivery(ctx, w, rect, shown, in, run.presses)
 	markPageLogs(ctx, o.Client, o.TopSession(), o.TargetID, w.ID) // logs.go: the requests that fail from here are noted
-	err = run.act(ctx, in, aim)
+	if !esc.Stopped() {
+		err = run.act(ctx, in, aim)
+	}
 	rippled()
 	if esc.Stopped() {
 		if in.Sent == 0 {

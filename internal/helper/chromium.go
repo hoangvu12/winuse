@@ -75,11 +75,11 @@ func (s Services) runChromium(ctx context.Context, w win.WindowInfo, run chromiu
 	}
 	defer armPassive(esc)()
 	rect, shown := s.cursorTravelRect(ctx, w, run.cursorTo, run.label)
-	if stoppedBeforeAct(ctx, esc) {
-		return "", escStopBeforeActError()
-	}
 	if rerr := s.sameWindow(ctx, w.ID); rerr != nil {
 		return "", rerr // the identity re-check (identity.go)
+	}
+	if stoppedBeforeAct(ctx, esc) {
+		return "", escStopBeforeActError()
 	}
 	n, err := run.send()
 	if shown && n > 0 {

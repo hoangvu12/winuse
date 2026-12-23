@@ -325,6 +325,9 @@ func (s Services) runWindowAction(ctx context.Context, ref string, act func(ctx 
 	}
 	out, e := act(ctx, w)
 	if s.Esc.Stopped() {
+		if e != nil && e.Delivery == protocol.DeliveryNotDelivered {
+			return "", escStopBeforeActError()
+		}
 		return "", escStopError()
 	}
 	return out, e

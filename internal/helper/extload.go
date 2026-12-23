@@ -62,7 +62,7 @@ func (d extDesk) PressKeyHeaded(ctx context.Context, window uint64, chord string
 }
 
 func (d extDesk) TypeTextHeaded(ctx context.Context, window uint64, text string) error {
-	return d.headed(ctx, window, func() error { return d.s.TypeText(text, func() bool { return false }) })
+	return d.headed(ctx, window, func() error { return d.s.TypeText(text, d.s.Esc.Stopped) })
 }
 
 func (d extDesk) Close(ctx context.Context, window uint64) error {
@@ -74,7 +74,12 @@ func (d extDesk) headless(ctx context.Context, act func(ctx context.Context, a H
 	if !ok {
 		return errors.New("this helper's tree reader cannot act on Elements")
 	}
-	return d.onDesk(ctx, func(ctx context.Context) error { return act(ctx, a) })
+	return d.onDesk(ctx, func(ctx context.Context) error {
+		if stoppedSinceArrival(ctx) {
+			return win.ErrEscStopped
+		}
+		return act(ctx, a)
+	})
 }
 
 func (d extDesk) headed(ctx context.Context, window uint64, send func() error) error {

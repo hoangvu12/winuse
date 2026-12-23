@@ -27,8 +27,8 @@ import (
 // touch the user's clipboard.
 type ClipboardService interface {
 	Get(format win.ClipFormat, timeout time.Duration) (win.ClipContent, error)
-	Set(content win.ClipContent, timeout time.Duration) error
-	Clear(timeout time.Duration) error
+	Set(content win.ClipContent, timeout time.Duration, stopped func() bool) error
+	Clear(timeout time.Duration, stopped func() bool) error
 }
 
 // The clipboard command names.
@@ -153,7 +153,7 @@ func clipboardSet(s Services) Command {
 			}
 			content = win.ClipContent{Format: win.ClipFiles, Files: a.Files}
 		}
-		if err := s.Clipboard.Set(content, clipboardBudget(ctx)); err != nil {
+		if err := s.Clipboard.Set(content, clipboardBudget(ctx), func() bool { return stoppedSinceArrival(ctx) }); err != nil {
 			return "", clipboardError(err)
 		}
 		return okOutput, nil
@@ -185,7 +185,7 @@ func clipboardClear(s Services) Command {
 		if len(args) > 0 && string(args) != "null" && string(args) != "{}" {
 			return "", Fail("clipboard-clear takes no arguments", "usage: winuse clipboard-clear")
 		}
-		if err := s.Clipboard.Clear(clipboardBudget(ctx)); err != nil {
+		if err := s.Clipboard.Clear(clipboardBudget(ctx), func() bool { return stoppedSinceArrival(ctx) }); err != nil {
 			return "", clipboardError(err)
 		}
 		return okOutput, nil
@@ -202,6 +202,8 @@ func clipboardError(err error) *Error {
 		write   *win.ClipboardWriteError
 	)
 	switch {
+	case errors.Is(err, win.ErrEscStopped):
+		return escStopBeforeActError()
 	case errors.As(err, &missing):
 		if len(missing.Has) == 0 {
 			return Fail(err.Error(), "copy something first, or put it there with winuse clipboard-set")

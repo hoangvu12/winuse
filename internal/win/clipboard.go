@@ -200,8 +200,9 @@ func (c *Clipboard) Get(format ClipFormat, timeout time.Duration) (ClipContent, 
 
 // Set replaces the clipboard's content with one representation, waiting
 // at most timeout. Text goes on as CF_UNICODETEXT, an image (PNG bytes) as
-// the "PNG" format and a CF_DIB, files as CF_HDROP.
-func (c *Clipboard) Set(content ClipContent, timeout time.Duration) error {
+// the "PNG" format and a CF_DIB, files as CF_HDROP. A stopped that reports
+// true before the content is replaced fails it with ErrEscStopped.
+func (c *Clipboard) Set(content ClipContent, timeout time.Duration, stopped func() bool) error {
 	if err := c.guard(); err != nil {
 		return err
 	}
@@ -209,15 +210,15 @@ func (c *Clipboard) Set(content ClipContent, timeout time.Duration) error {
 	if err != nil {
 		return fmt.Errorf("%v; nothing was sent", err)
 	}
-	return c.write(formats, timeout)
+	return c.write(formats, timeout, stopped)
 }
 
-// Clear empties the clipboard, waiting at most timeout.
-func (c *Clipboard) Clear(timeout time.Duration) error {
+// Clear empties the clipboard, waiting at most timeout; stopped is Set's.
+func (c *Clipboard) Clear(timeout time.Duration, stopped func() bool) error {
 	if err := c.guard(); err != nil {
 		return err
 	}
-	return c.write(nil, timeout)
+	return c.write(nil, timeout, stopped)
 }
 
 // clipPayload is one format to write and its bytes.
@@ -257,7 +258,7 @@ func (c *Clipboard) prepare(content ClipContent) ([]clipPayload, error) {
 }
 
 // write empties the clipboard and puts formats on it (none: a clear).
-func (c *Clipboard) write(formats []clipPayload, timeout time.Duration) error {
+func (c *Clipboard) write(formats []clipPayload, timeout time.Duration, stopped func() bool) error {
 	if err := c.ownerAnswers(); err != nil {
 		return err
 	}
@@ -267,6 +268,9 @@ func (c *Clipboard) write(formats []clipPayload, timeout time.Duration) error {
 	}
 	c.ownWindow.Store(owner)
 	return c.session(owner, time.Now().Add(timeout), true, func() error {
+		if stopped() {
+			return ErrEscStopped
+		}
 		if !c.api.empty() {
 			return errors.New("EmptyClipboard failed; nothing was changed")
 		}

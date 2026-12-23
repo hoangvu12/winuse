@@ -121,14 +121,17 @@ func closeApp(s Services) Command {
 		}()
 
 		defer armPassive(s.Esc)()
-		if stoppedBeforeAct(ctx, s.Esc) {
-			return "", escStopBeforeActError()
-		}
 		var (
 			posted   int
 			firstErr error
 		)
 		for _, w := range ws {
+			if stoppedBeforeAct(ctx, s.Esc) {
+				if posted == 0 {
+					return "", escStopBeforeActError()
+				}
+				return "", escStopError()
+			}
 			if err := s.CloseWindow(w.ID); err != nil {
 				// A dialog closes with its owner: only a Window still open failed.
 				if firstErr == nil && s.WindowOpen(w.ID) {
@@ -232,6 +235,9 @@ func (s Services) forceEnd(ctx context.Context, name string, procs []AppProcess)
 	for _, p := range procs {
 		if p.Exited() {
 			continue
+		}
+		if s.Esc.Stopped() {
+			return "", escStopError()
 		}
 		if err := p.Terminate(); err != nil {
 			return "", Fail(err.Error(), fmt.Sprintf("the close was delivered and %s is still running; read winuse list-windows", name))

@@ -572,6 +572,9 @@ func (s Services) navigate(ctx context.Context, pw pageWin, cmd, target, state s
 	var emptyHTTP *page.NavigateError
 	switch cmd {
 	case "navigate":
+		if stopped() {
+			return "", false, escStopBeforeActError()
+		}
 		loader, err := page.Navigate(ctx, c, sess, target)
 		// A 4xx/5xx with an empty body: Chrome shows its own error page,
 		// so the navigation was delivered and landed there (bladebro-ideas
@@ -610,6 +613,9 @@ func (s Services) navigate(ctx context.Context, pw pageWin, cmd, target, state s
 			return "", false, nothingSent(Fail(fmt.Sprintf("the Tab of window %d has no %s page in its history", pw.w.ID, which),
 				"open a page with winuse navigate "+id+" <url>"))
 		}
+		if stopped() {
+			return "", false, escStopBeforeActError()
+		}
 		if err := page.GoToEntry(ctx, c, sess, entries[to].ID); err != nil {
 			return s.navFailure(err, pw, "move "+cmd)
 		}
@@ -620,6 +626,9 @@ func (s Services) navigate(ctx context.Context, pw pageWin, cmd, target, state s
 		}
 	case "reload":
 		before, _, _ := page.MainFrame(ctx, c, sess)
+		if stopped() {
+			return "", false, escStopBeforeActError()
+		}
 		if err := page.Reload(ctx, c, sess); err != nil {
 			return s.navFailure(err, pw, "reload")
 		}
