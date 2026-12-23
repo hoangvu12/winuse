@@ -24,3 +24,12 @@ func LiveDesktopGuard() error {
 	}
 	return nil
 }
+
+var errSelfSpawnInTest = errors.New("starting winuse's own executable refused inside a go test binary: it would run the whole test suite again, and each copy would start more")
+
+func selfExecutable() (string, error) {
+	if testing.Testing() {
+		return "", errSelfSpawnInTest
+	}
+	return os.Executable()
+}
