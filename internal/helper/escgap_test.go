@@ -215,6 +215,20 @@ func elementGap(rig *pageRig, write string) gapDesk {
 	}
 }
 
+func TestEscAfterAPageScrolledIntoViewSaysItMayHaveTakenEffect(t *testing.T) {
+	rig := newPageRig(t)
+	esc := &countingEsc{}
+	rig.svc.Esc = esc
+	rig.srv.Handle("DOM.scrollIntoViewIfNeeded", func(*cdptest.Conn, cdptest.Message) (any, error) {
+		esc.physicalPress()
+		return nil, nil
+	})
+	_, e := rig.run(t, "scroll", protocol.ScrollArgs{Window: "301", ElementIndex: idx(7), Direction: "into-view"})
+	if e == nil || e.Exit != protocol.ExitEsc || !strings.Contains(e.Hint, "may have partly taken effect") {
+		t.Errorf("%+v; want the stop to say it may have partly taken effect", e)
+	}
+}
+
 func TestEscAnywhereBeforeTheActStopsIt(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "cv.pdf")
 	if err := os.WriteFile(file, []byte("pdf"), 0o644); err != nil {

@@ -62,7 +62,7 @@ set-value 2 --headed 4 -- --observe
 type-text 2 --into name:Tên xin chào
 press-key 2 Return
 scroll 2 4 down 3
-perform-secondary-action 2 id:ten Expand
+perform-secondary-action 2 id:ten Expand --observe
 invoke-menu 2 File > Save
 wait 2 text xong
 get-window-state 2 --interactive

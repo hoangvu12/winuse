@@ -22,17 +22,20 @@ for row in csv.DictReader(open("new.csv", encoding="utf-8")):
     dialog.set_value("id:name", row["name"])
     dialog.set_value("id:phone", row["phone"])
     dialog.click("name:OK")
+    w.wait("text", row["name"])
     print("added", row["name"])
 ```
 
-- `winuse.window(app=, title=, id=)` returns the one Window that matches,
+- `winuse.window(app=, title=)` returns the one Window that matches,
+  `winuse.window(id=)` the one with that Window ID,
   `winuse.windows(app=, title=)` a list, and `winuse.launch(app)` starts an
   App and returns its Window.
 - A Window has `state`, `find`, `click`, `set_value`, `type_text`,
   `press_key`, `scroll`, `secondary_action`, `invoke_menu`, `wait`, `read`,
   `eval`, `navigate`, `screenshot`, `new_tab` and `close`. They take the
   command's arguments without the Window, flags last:
-  `w.wait("text", "Saved", "--timeout", 60)`.
+  `w.wait("text", "Saved", "--timeout", 60)`. `invoke_menu` takes only the
+  menu path: `w.invoke_menu("File", "Save As...")`.
 - `w.find(role=, name=, text=, state=, limit=)` returns Elements with
   `index`, `role`, `name`, `id`, `value` and `states`. Pass one wherever an
   Element Reference goes: `w.click(found[0])`.
@@ -43,6 +46,8 @@ for row in csv.DictReader(open("new.csv", encoding="utf-8")):
 - A failed command raises `winuse.WinuseError`, and so does a `find` that
   matches nothing: catch it and check `e.code == "NOT_FOUND"` where "none"
   is a normal answer.
+- The user's Esc raises `winuse.Stopped` instead, and so does every later
+  call: let it end the script. A Node `catch` gets it too, so rethrow it.
 - A script that fails halfway has already done the items before. Print each
   one as it is done, and have the next run skip them.
 

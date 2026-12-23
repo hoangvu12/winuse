@@ -127,8 +127,8 @@ class Window {
   scroll(target, ...args) {
     return this.run("scroll", target, ...args);
   }
-  secondaryAction(target, action) {
-    return this.run("perform-secondary-action", target, action);
+  secondaryAction(target, action, ...flags) {
+    return this.run("perform-secondary-action", target, action, ...flags);
   }
   invokeMenu(...path) {
     return this.run("invoke-menu", path.join(" > "));

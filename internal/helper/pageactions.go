@@ -345,6 +345,9 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 			return "", s.pageFailure(err, run, 0)
 		}
 	}
+	if run.intoView && stoppedBeforeAct(ctx, esc) {
+		return "", escStopBeforeActError()
+	}
 	aim, err := o.Aim(ctx, run.aim)
 	if err != nil {
 		var na *page.NotActionableError
@@ -362,6 +365,9 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 		rect, shown = s.cursorTravelRect(ctx, w, r, label)
 	}
 	if stoppedBeforeAct(ctx, esc) {
+		if run.intoView {
+			return "", escStopError()
+		}
 		return "", escStopBeforeActError()
 	}
 	if run.act == nil {

@@ -9,7 +9,7 @@ $want = @(0..23 | ForEach-Object {
     '{0}={1}' -f $names[$_], ($cents / 100).ToString('0.00', [cultureinfo]::InvariantCulture)
 })
 $wrong = @(0..23 | Where-Object { $got[$_] -cne $want[$_] })
-if ($got.Count -ne 24 -or $wrong) {
+if ($got.Count -ne 24 -or $wrong.Count) {
     Write-Output "$($wrong.Count) of 24 prices are wrong, the first is '$($got[$wrong[0]])' and should be '$($want[$wrong[0]])'"
     exit 1
 }

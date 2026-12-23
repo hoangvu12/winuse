@@ -141,8 +141,8 @@ class Window:
     def scroll(self, target, *args):
         return self.run("scroll", target, *args)
 
-    def secondary_action(self, target, action):
-        return self.run("perform-secondary-action", target, action)
+    def secondary_action(self, target, action, *flags):
+        return self.run("perform-secondary-action", target, action, *flags)
 
     def invoke_menu(self, *path):
         return self.run("invoke-menu", " > ".join(path))
