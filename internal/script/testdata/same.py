@@ -1,0 +1,35 @@
+import winuse
+
+def attempt(call, *args, **filters):
+    try:
+        print(call(*args, **filters))
+    except winuse.WinuseError as e:
+        print(e.code, e.message, e.hint.replace("\n", "/"), e.delivery, e.retry, e.exit, e.out, sep="|")
+
+w = winuse.window(app="Notepad", title="TWO")
+print(w.ref, w.app, w.title)
+print(winuse.window(id=7).title, winuse.launch("notepad.exe", "--minimized"), len(winuse.windows()))
+attempt(winuse.window, "Notepad")
+attempt(winuse.window, title="nothing")
+[e] = w.find(role="edit", name="Tên", limit=2)
+print(e.index, e.role, e.name, e.id, e.value, e.states[0])
+attempt(w.click, e, "--button", "right")
+attempt(w.set_value, e, "--observe", "--headed")
+attempt(w.type_text, "xin chào", "--into", "name:Tên")
+attempt(w.press_key, "Return")
+attempt(w.scroll, e, "down", 3)
+attempt(w.secondary_action, "id:ten", "Expand")
+attempt(w.invoke_menu, "File", "Save")
+attempt(w.wait, "text", "xong")
+attempt(w.state, "--interactive")
+attempt(w.read)
+attempt(w.navigate, "https://x.test/", "--wait", "none")
+print(w.eval("x")["n"][2], w.screenshot())
+tab = w.new_tab("https://x.test/")
+attempt(tab.click, 5)
+attempt(tab.screenshot)
+attempt(tab.close)
+attempt(w.close)
+attempt(winuse.run, "fail")
+attempt(winuse.run, "die")
+attempt(winuse.run, "version")

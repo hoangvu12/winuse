@@ -1,0 +1,32 @@
+import json
+import sys
+
+stopped = False
+for line in sys.stdin:
+    request = json.loads(line)
+    command, *args = request["args"]
+    answer = {"id": request["id"], "exit": 0, "ok": True, "command": command, "out": " ".join(request["args"])}
+    if command == "press-esc":
+        stopped = True
+    if stopped or command == "fail":
+        code = 130 if stopped else 1
+        error = {"code": "STOPPED" if stopped else "STALE_REF", "message": "it failed", "hint": "read again", "delivery": "not_delivered", "retry": "safe"}
+        answer.update(exit=code, ok=False, out="partial", error=error)
+    elif command == "die":
+        sys.exit(3)
+    elif command == "list-windows":
+        listed = [("1", "Notepad", "sổ tay\tone"), ("2", "Notepad", "sổ tay two"), ("3", "Paint", "drawing")]
+        answer["out"] = "Note: a note\n" + "".join("\t".join(w) + "\n" for w in listed if args[1:] in ([], [w[1]]))
+    elif command in ("get-window", "launch-app"):
+        answer["out"] = "7\tNotepad\tnew ✓\nNote: the App took the foreground\n"
+    elif command == "find":
+        answer["elements"] = [{"index": 4, "role": "edit", "name": "Tên", "id": "ten", "value": answer["out"], "states": ["enabled"]}]
+    elif command == "eval":
+        answer["value"] = {"n": [1, None, "á"]}
+    elif command == "tab":
+        answer["out"] = "ok ab12cd34\n"
+    elif "--screenshot" in args and ":" in args[0]:
+        answer["out"] = "the tree\nNote: no screenshot of tab ab12cd34: no frame\n"
+    elif "--screenshot" in args:
+        answer["out"] = "Window: x\nScreenshot: C:\\a (1)\\b.jpg (10x20 px, scale 1)\n"
+    print(json.dumps(answer), flush=True)

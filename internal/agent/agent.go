@@ -29,6 +29,21 @@ import (
 // EnvVar names the override: the Agent's name, which is also its label.
 const EnvVar = "WINUSE_AGENT"
 
+const callerEnvVar = "WINUSE_CALLER"
+
+func CallerEnv() string {
+	id := resolveIdentity()
+	if id.ID == "" {
+		id = Identity{ID: DefaultID, Label: DefaultID}
+	}
+	return callerEnvVar + "=" + id.ID + " " + id.Label
+}
+
+func fromCallerEnv() (Identity, bool) {
+	id, label, ok := strings.Cut(os.Getenv(callerEnvVar), " ")
+	return Identity{ID: id, Label: label}, ok
+}
+
 // ColorEnvVar names the Agent Cursor's colour option (multi-agent ticket
 // 04): "#RRGGBB". The helper parses it; an unreadable value is ignored.
 const ColorEnvVar = "WINUSE_CURSOR_COLOR"
@@ -141,6 +156,9 @@ func Resolve() Identity {
 // resolveIdentity is Resolve without the colour.
 func resolveIdentity() Identity {
 	if id, ok := FromEnv(os.Getenv(EnvVar)); ok {
+		return id
+	}
+	if id, ok := fromCallerEnv(); ok {
 		return id
 	}
 	procs, err := snapshot()

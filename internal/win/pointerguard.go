@@ -172,7 +172,7 @@ func pointerGuardPrefix(pid uint32, nonce int64) string {
 }
 
 func spawnPointerGuard(prefix string) error {
-	exe, err := selfExecutable()
+	exe, err := SelfExecutable()
 	if err != nil {
 		return err
 	}

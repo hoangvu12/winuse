@@ -53,6 +53,33 @@ script and the tool runs it.
    nothing sent, and the script must start a new session. For the same reason a
    session's request is not sent again when its connection drops: the new helper
    would refuse it as never sent, although the first try may have acted.
+6. **`winuse run` starts the script and brings the library.** The Python and the
+   Node library are embedded in winuse and unpacked to
+   `%LOCALAPPDATA%\winuse\lib\<hash of their content>`, so nothing is installed
+   and a library always matches its winuse. `PYTHONPATH` makes `import winuse`
+   work. Node has no such variable for `import`, so a preload registers a
+   resolver with `module.registerHooks`, which covers `import` and `require` and
+   needs Node 22.15. Older Node lines are past their end of life, and a second
+   mechanism for them was not worth its upkeep. The library opens its session
+   with the `winuse.exe` that ran the script, not the one on PATH.
+7. **The script acts as the Agent that ran it.** `winuse run` passes the caller's
+   identity on in `WINUSE_CALLER`, so an Element Index the agent read before is
+   valid in the script. `WINUSE_AGENT` could not carry it: it makes an Agent
+   named by its text, which is a different Agent from the caller. It still wins
+   when it is set.
+8. **The script ends with `winuse run`.** An agent that gives up on a call kills
+   `winuse run`, and the script must not keep acting. A job object ends the
+   interpreter then. Programs the script started keep running.
+9. **Data for branching goes to sessions only.** `find` adds its Elements (index,
+   role, name, ID, value, states) and `eval` its decoded value, from the helper's
+   own data. `--json` does not carry them, because its reader is an agent that
+   already pays for the text.
+10. **The libraries are thin and never retry.** A method builds a command line and
+    passes it on, and `run` and `request` take any command. A failure raises
+    `WinuseError` with the fields of the JSON error. The Esc stop raises
+    `Stopped`, which is not a `WinuseError`; in Python it is a `BaseException`, so
+    `except Exception` does not catch it. An uncaught one ends the script with
+    exit 130 and the stop message.
 
 ## Consequences
 
@@ -64,5 +91,12 @@ script and the tool runs it.
   0014), not the session.
 - A press after an Action's first write is caught by that Action's own
   checkpoints (ADR 0007), as outside a session.
-- The Agent is found by walking up the parent processes, so a script is an Agent
-  of its own, apart from the Harness that started it. `WINUSE_AGENT` joins them.
+- The Agent is found by walking up the parent processes, so a script that opens
+  `winuse session` without `winuse run` is an Agent of its own, apart from the
+  Harness that started it. `WINUSE_AGENT` joins them.
+- The first interpreter on PATH runs the script, so a virtual environment works
+  when it is active. The Microsoft Store's Python placeholder is skipped.
+- JavaScript has no exception a plain `catch` lets through. A Node script can
+  catch `Stopped`; its later calls are refused all the same.
+- Each new library content leaves a folder of about 25 KB behind. Nothing removes
+  the old ones, because a running script may still read them.

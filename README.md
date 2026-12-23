@@ -195,6 +195,7 @@ at all, and winuse says so.
 | `restore-window`, `minimize-window`, `maximize-window`, `move-window`, `resize-window`, `close-window` | Manages a window without bringing it to the front |
 | `close-app <app> [--force]` | Closes every window of an app and waits for it to exit; `--force` ends it if it stays open |
 | `batch <window> [--timeout <s>] [--stop-on-error] ... then ...` | Runs several actions in one call and prints each one's output; a failed action does not stop the rest unless `--stop-on-error`; `batch -` reads it from stdin, one action per line; `in <window>` before an action runs it in another Window, `in new` in the one the action before opened |
+| `run <script.py\|.mjs\|.js\|.cjs> [arguments]...` | Runs a script with your own Python (3.8 or newer) or Node (22.15 or newer), with winuse's library ready to import: `import winuse`, or `import { window } from "winuse"`. `run python -` and `run node -` read the script from stdin |
 | `session` | Runs many commands in one process for a Python or Node script: one JSON request per input line, one JSON response per output line |
 | `navigate`, `back`, `forward`, `reload` | Opens a URL or moves through a tab's history |
 | `wait <window> change [--until text <text>] [--quiet <ms>]` | Prints the diff from your last read after a change and 300 ms of quiet. For a slow reply, try `wait 4242 change --until name:Stop gone --timeout 90` once Stop is visible. |

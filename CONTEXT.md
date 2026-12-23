@@ -84,7 +84,7 @@ Several Actions sent in one call and run in order, each one's output printed und
 _Avoid_: Script, macro, sequence
 
 **Session**:
-One `winuse session` process that runs many commands for one script, each as if it were its own command line (ADR 0027). Once the user presses the physical Escape key, during a command or between two, or the helper restarts, it refuses every later command with nothing sent.
+One `winuse session` process that runs many commands for one script, each as if it were its own command line (ADR 0027). `winuse run` starts the script, and winuse's library in it opens the Session. Once the user presses the physical Escape key, during a command or between two, or the helper restarts, it refuses every later command with nothing sent.
 _Avoid_: Connection, REPL, code mode
 
 **Headless Action**:

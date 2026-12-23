@@ -171,8 +171,7 @@ func (s Services) keepBlocking(ctx context.Context, bt *bgTab) {
 }
 
 // blockReads are the commands whose output a blocking Tab's note ends:
-// the reads (a screenshot is get-window-state's; find takes no Tab
-// target, only a Window). --observe adds any Action.
+// the reads (a screenshot is get-window-state's). --observe adds any Action.
 var blockReads = map[string]bool{"get-window-state": true, "find": true, "read": true, "extract": true}
 
 // endWithWindowBlockNote is endWithBlockNote for a command that named a

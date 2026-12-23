@@ -349,15 +349,34 @@ const usageTail = `);
                                group words (\" is a quote inside them), and
                                blank lines and lines starting with # are
                                skipped; --observe goes on the command line
+  run <script.py|.mjs|.js|.cjs> [arguments]...
+  run python|node - [arguments]...
+                               run a script with your own Python (3.8 or
+                               newer) or Node (22.15 or newer), the first on
+                               PATH, with winuse's library importable: import
+                               winuse, or import { window } from "winuse"
+                               (require works too). With - the script comes
+                               from stdin. The arguments, stdin, stdout,
+                               stderr and exit code are the script's own. Its
+                               commands run in one winuse session, as the
+                               agent that ran winuse run, so Element Indexes
+                               read before still work. run comes first on the
+                               command line and takes no winuse flags. Once
+                               the user presses Esc every later command raises
+                               Stopped, and a script that does not catch it
+                               exits 130. Ending winuse run ends the script
   session                     run many commands in one process, for a script
                                that reads, branches and acts: each stdin line
                                is {"id":1,"args":["click","4242","name:Save"]},
                                args being what follows winuse on a command
                                line, and each gets one stdout line, in order:
                                the id, the command's exit code as "exit" and
-                               what --json prints. A flag applies to its own
-                               request only, and nothing may read stdin
-                               (batch -, --stdin, --file -). Once the user
+                               what --json prints; find adds its Elements as
+                               "elements", and eval its result as "value". A
+                               flag applies to its own request only, and
+                               nothing may read stdin (batch -, --stdin,
+                               --file -). It does not start when winuse cannot
+                               watch the physical Escape key. Once the user
                                presses Esc, even between two requests, every
                                later request exits 130 with nothing sent. The
                                end of stdin ends the session
@@ -849,7 +868,11 @@ var commandGroups = []struct {
 			"winuse batch 4242 click name:Delete then in new press-key Return",
 			"winuse batch 4242 --observe set-value id:qty 3 then press-key Return",
 			"winuse batch 4242 click name:Open then in new get-window-state --interactive"}},
-		{"session", "many commands in one process, for a script", []string{
+		{"run", "run a Python or Node script that uses winuse", []string{
+			"winuse run rename.py report.xlsx",
+			"winuse run check.mjs",
+			"winuse run python - < task.py"}},
+		{"session", "many commands in one process", []string{
 			"winuse session"}},
 		{"wait", "wait for a change, text, a state, a Window or a Page", []string{
 			`winuse wait 4242 change --until name:Stop gone --timeout 90`,

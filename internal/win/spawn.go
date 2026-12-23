@@ -30,7 +30,7 @@ const HelperCommand = "__helper"
 // job object being closed; when the job forbids breakaway the spawn is retried
 // without the flag (CreateProcess fails with access denied in that case).
 func SpawnHelper() error {
-	exe, err := selfExecutable()
+	exe, err := SelfExecutable()
 	if err != nil {
 		return fmt.Errorf("locating winuse binary: %w", err)
 	}

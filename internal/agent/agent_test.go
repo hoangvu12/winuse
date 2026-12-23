@@ -111,3 +111,19 @@ func TestResolvePrefersTheOverride(t *testing.T) {
 		t.Errorf("Resolve with %s=builder = %+v", EnvVar, got)
 	}
 }
+
+func TestAScriptActsAsItsCaller(t *testing.T) {
+	t.Setenv(EnvVar, "")
+	want := Identity{ID: "proc:17048:99", Label: "claude 17048"}
+	t.Setenv("WINUSE_CALLER", "proc:17048:99 claude 17048")
+	if got := Resolve(); got != want {
+		t.Errorf("the script's Agent = %+v, want %+v", got, want)
+	}
+	if got := CallerEnv(); got != "WINUSE_CALLER=proc:17048:99 claude 17048" {
+		t.Errorf("a script run by the script gets %q, want the same caller", got)
+	}
+	t.Setenv(EnvVar, "builder")
+	if got := Resolve(); got.ID != "name:builder" {
+		t.Errorf("the script's Agent = %+v, want the name it set itself", got)
+	}
+}

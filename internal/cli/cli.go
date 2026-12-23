@@ -25,6 +25,12 @@ func Main(args []string) int {
 	if len(args) > 0 && args[0] == win.PointerGuardCommand {
 		return win.RunPointerGuard(args[1:])
 	}
+	if len(args) > 0 && args[0] == runCommandName {
+		if len(args) > 1 && (args[1] == helpFlag || args[1] == helpShortFlag) {
+			return helpCmd(args[:1])
+		}
+		return runScriptCmd(args[1:])
+	}
 	args, asJSON, command := extractJSON(hoistGlobalFlags(args))
 	if command == sessionCommand {
 		return sessionCmd(args)
@@ -159,6 +165,8 @@ func runCommand(args []string) (code int) {
 		return skillCmd(args[1:])
 	case sessionCommand:
 		return nestedSessionCmd()
+	case runCommandName:
+		return misplacedRunCmd()
 	case "status":
 		return statusCmd(args[1:])
 	case "done":
