@@ -16,6 +16,7 @@ import (
 	"image"
 	"image/jpeg"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -657,7 +658,6 @@ func TestTabTargetRefusals(t *testing.T) {
 		{"click", protocol.ClickArgs{Window: "301:e200", ElementIndex: idx(1), Post: true}, "--post does not reach a Tab target (301:e200)"},
 		{"scroll", protocol.ScrollArgs{Window: "301:e200", X: 4, Y: 4, ScrollY: 120}, "scroll at an @x,y point does not take a Tab target"},
 		{"perform-secondary-action", protocol.SecondaryActionArgs{Window: "301:e200", ElementIndex: idx(1), Action: "Toggle"}, "perform-secondary-action does not take a Tab target (301:e200)"},
-		{"find", map[string]any{"window": "301:e200", "name": "x"}, "find does not take a Tab target"},
 		{"activate-window", protocol.GetWindowArgs{Window: "301:e200"}, "activate-window does not take a Tab target"},
 		{"wait", protocol.WaitArgs{Window: "301:e200", For: "enabled"}, "wait on a Tab target (301:e200) waits for the Page"},
 		{"batch", protocol.BatchArgs{Window: "301:e200", Steps: []protocol.Step{{Kind: "click", Window: "302", Args: json.RawMessage(`{"element_index":1}`)}}}, "Action 1 of a Batch on a Tab target names its own Window"},
@@ -802,6 +802,23 @@ func TestTabCommandsTakeATabTargetsWindow(t *testing.T) {
 	out, e := r.as(t, "claude", "tab-list", protocol.TabArgs{Window: "301:e200"})
 	if e != nil || !strings.Contains(out, "* e1000000 \"Inbox\"") || !strings.Contains(out, "  e2000000 \"Docs\"") {
 		t.Errorf("tab list = %q, %+v", out, e)
+	}
+	r.noUserImpact(t)
+}
+
+func TestFindInATabTargetNamesElementsToActOn(t *testing.T) {
+	r := newBgRig(t)
+	out, e := r.as(t, "claude", "find", protocol.FindArgs{Window: "301:e200", Role: "button"})
+	if e != nil {
+		t.Fatalf("find: %+v", e)
+	}
+	index := regexp.MustCompile(`(?m)^\t(\d+) button `).FindStringSubmatch(out)
+	if index == nil || !strings.HasPrefix(out, `Window: "Docs", App: `) || !strings.Contains(out, "find read tab e2000000's Window State afresh") {
+		t.Fatalf("find printed %q", out)
+	}
+	i, _ := strconv.Atoi(index[1])
+	if _, e := r.as(t, "claude", "click", protocol.ClickArgs{Window: "301:e200", ElementIndex: &i}); e != nil {
+		t.Errorf("clicking the index find printed: %+v", e)
 	}
 	r.noUserImpact(t)
 }

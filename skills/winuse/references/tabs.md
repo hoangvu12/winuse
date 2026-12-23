@@ -29,12 +29,12 @@ winuse wait 4242:1a2b3c4d text "Saved"
 
 - Never `tab switch` in the user's window to do your work: it changes the
   Tab they are looking at. Use it only to show the user something.
-- A Tab target takes `get-window-state` (`--screenshot` too), `click`,
+- A Tab target takes `get-window-state` (`--screenshot` too), `find`, `click`,
   `set-value`, `scroll` and `hover` on an Element, `drag` from an Element
   to an Element, `select-text`, `type-text` (with or without `--into`),
   `press-key`, `upload`, `navigate`, `back`, `forward`, `reload`,
   `dialog`, the Page `wait`s, `eval` and `batch`. Everything is
-  Headless; `--headed`, `--post`, `@x,y` points, `find`, `zoom` and the
+  Headless; `--headed`, `--post`, `@x,y` points, `zoom` and the
   other commands are refused with nothing sent.
 - Its Element Indexes are yours for that Tab only; read it with
   `get-window-state <window>:<tab>` before you act, and again after the

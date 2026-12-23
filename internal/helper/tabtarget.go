@@ -87,8 +87,8 @@ func splitTabRef(ref string) (window, tab string, ok bool) {
 // reads and Actions. Every one of them reaches the Tab over CDP alone.
 var tabTargetCommands = func() map[string]bool {
 	m := map[string]bool{
-		"get-window-state": true,
-		"click":            true, "set-value": true, "scroll": true, "hover": true, "drag": true,
+		"get-window-state": true, "find": true,
+		"click": true, "set-value": true, "scroll": true, "hover": true, "drag": true,
 		"select-text": true, "type-text": true, "press-key": true,
 		"batch":   true,
 		"read":    true, // read.go, bladebro-ideas ticket 25
@@ -102,7 +102,7 @@ var tabTargetCommands = func() map[string]bool {
 }()
 
 // tabTargetsWord names them in a refusal's hint.
-const tabTargetsWord = "get-window-state, click, set-value, scroll, hover, drag, select-text, type-text, press-key, upload, navigate, back, forward, reload, dialog, wait, eval, read, extract, logs and batch"
+const tabTargetsWord = "get-window-state, find, click, set-value, scroll, hover, drag, select-text, type-text, press-key, upload, navigate, back, forward, reload, dialog, wait, eval, read, extract, logs and batch"
 
 // pageWaitKinds are the waits a Tab target takes: the Page's.
 var pageWaitKinds = map[string]bool{protocol.WaitChange: true, page.WaitLoadKind: true, page.WaitURL: true, page.WaitDownload: true, page.WaitSelector: true, page.WaitText: true, page.WaitIdle: true, page.WaitJS: true}

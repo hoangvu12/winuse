@@ -718,8 +718,8 @@ a <window> is a Window ID, or an App name when that App has exactly one Window;
 an element index, name:<text>, id:<AutomationId> or @x,y (the latest
 screenshot's pixels) name an Element of the Window's latest Window State.
 A Tab target, <window>:<tab> (a tab id from tab list or tab new), names a Tab
-of that browser shown or not: get-window-state, click, set-value, scroll,
-hover, drag, select-text, type-text, press-key, upload, navigate, back,
+of that browser shown or not: get-window-state, find, click, set-value,
+scroll, hover, drag, select-text, type-text, press-key, upload, navigate, back,
 forward, reload, dialog, wait, eval, read, extract, logs and batch read and act
 on that Tab through its Browser Connection, headless, without switching
 the Tab the user sees; its Element Indexes are its own, and --headed,

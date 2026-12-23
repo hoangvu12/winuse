@@ -180,12 +180,22 @@ func (c findCut) hint() string {
 	return "Narrow the filters, pass --limit, or raise --max-chars"
 }
 
-// findInFreshRead is find on a browser Window: a full read (its Page over
-// CDP), filtered, printed with the read's own Element Indexes.
+// findInFreshRead is find on a browser Window or one Tab of it: a full read
+// (its Page over CDP), filtered, printed with the read's own Element Indexes.
 func findInFreshRead(s Services, ctx context.Context, w win.WindowInfo, q wstate.Query, a protocol.FindArgs) (string, *Error) {
-	tree, terr := readWindowTree(s, ctx, w)
+	tab := tabTargetOf(ctx)
+	read := func() (*wstate.Tree, *Error) { return readWindowTree(s, ctx, w) }
+	what := fmt.Sprintf("window %d", w.ID)
+	if tab != nil {
+		read = func() (*wstate.Tree, *Error) { return s.readTabTree(ctx, tab) }
+		what = "tab " + tab.short()
+	}
+	tree, terr := read()
 	if terr != nil {
 		return "", terr
+	}
+	if tab != nil {
+		w.Title = tree.Title
 	}
 	var matches []int
 	for i := range tree.Elements {
@@ -217,7 +227,7 @@ func findInFreshRead(s Services, ctx context.Context, w win.WindowInfo, q wstate
 		}
 	}
 	tail.WriteString(cut.limitNote(len(lines)))
-	fmt.Fprintf(&tail, "%sfind read window %d's Window State afresh%s, so its earlier Element Indexes were replaced by these\n", notePrefix, w.ID, how)
+	fmt.Fprintf(&tail, "%sfind read %s's Window State afresh%s, so its earlier Element Indexes were replaced by these\n", notePrefix, what, how)
 	return wstate.Cut(header(w), lines, tail.String(), cut.maxChars, cut.hint()), nil
 }
 
