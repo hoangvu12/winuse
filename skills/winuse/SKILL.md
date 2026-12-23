@@ -63,7 +63,7 @@ ordinary Escape; only the physical key stops winuse.
 | `window <id>'s App is not responding; nothing was sent` | Wait until it responds and retry, or work in another App's Window |
 | `agent <name> is using window <id>` | Retry later, or work in another App's Window |
 | The Window has not been read by this agent | `get-window-state` it first; if that comes on every command, set one `WINUSE_AGENT` for all |
-| `winuse request timed out: <command>` | Wait two seconds, retry once (a longer `--timeout` where it fits); if it fails again, report the exact error and stop |
+| `winuse request timed out: <command>` | An Action may have acted: read first. A read: retry once (longer `--timeout` if it fits), then report the exact error and stop |
 | A tree that stays nearly empty (a note says so) | `--screenshot` and `@x,y` points; a browser: `winuse browser status` |
 | A launcher, splash screen or unexpected permission prompt | Stop, observe and rethink, never click through |
 | `Note: the helper was restarted for another winuse build` | Your indexes are gone: read the Window again, or use `name:`/`id:` |

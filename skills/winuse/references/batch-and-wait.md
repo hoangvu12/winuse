@@ -20,8 +20,7 @@ the Window and flags on line 1, then one step per line without `then`; `"`
 groups words (`\"` inside), and blank and `#` lines are skipped. A
 malformed Batch, an unknown Window or a bad value in any step (a key name,
 an action, an Element Reference, a `wait` kind or timeout, a missing
-upload file) sends nothing and names the step. Batch only sequences you
-understand well. A Batch has 60 s; `--timeout <s>` (up to 300) after the
+upload file) sends nothing and names the step. A Batch has 60 s; `--timeout <s>` (up to 300) after the
 Window widens it (a later one is a `wait` step's).
 
 A step starting `in <window>` acts in that Window, and `in new` in the one

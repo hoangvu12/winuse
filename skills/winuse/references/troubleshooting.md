@@ -91,11 +91,12 @@ again, or use `name:` or `id:`.
   Window meanwhile; other Apps are not held up.
 - A timeout fails with `winuse request timed out: <command>`. Requests have
   10 seconds; `launch-app` 15, a Batch 60, Page, tab and most browser
-  commands 30, `browser connect` 90 and `browser clone` 180. Only
+  commands 30, `browser connect` 90, `browser clone` and `browser ext install` 180. Only
   `get-window-state` and `find` (up to 60), `launch-app` (120), `batch` and
   `wait` (300) take `--timeout <seconds>`; a slow Action means a bug or a hung
-  App. Wait two seconds and retry once, with a longer `--timeout` where it
-  fits; if it fails again, report the exact error and stop.
+  App. A timed-out Action may have acted: decide from a fresh Window State.
+  For a read, wait two seconds and retry once, with a longer `--timeout`
+  where it fits; if it fails again, report the exact error and stop.
 - A stale Element, shifted UI or moved Window needs a fresh Window State
   (and screenshot) and one retry.
 - A launcher screen, splash screen or unexpected permission prompt is a

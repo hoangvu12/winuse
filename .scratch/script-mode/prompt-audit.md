@@ -77,7 +77,7 @@ Rows 1g (Fable and Mythos) and 1h (an application's own prompts) do not apply to
 | Confidence | Low |
 | Action | `flag`: decide from the A/B run |
 
-## Findings in the older text (proposed, not applied)
+## Findings in the older text (O1 to O9 applied afterwards)
 
 ### O1. Cancel on the debugging bar
 
@@ -213,7 +213,7 @@ Rows 1g (Fable and Mythos) and 1h (an application's own prompts) do not apply to
 - The frontmatter description: it names kinds of request, not sample phrases.
 - `commands.md` repeating `winuse help`: deliberate, apart from O3 and O5.
 
-## Proposed diff (older text, not applied)
+## Diff (older text, applied afterwards)
 
 One diff per finding, against this branch. Each applies on its own with `git apply`.
 

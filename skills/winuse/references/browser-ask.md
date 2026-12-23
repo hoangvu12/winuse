@@ -31,10 +31,9 @@ ask close --session <name>              # always, when the task ends: closes you
 
 ## A click right after a page loads can be lost
 
-Measured on Ask 0.1.69.6: when a script clicks at once after `goto`, the
-click sometimes never reaches the page (no pointer event), yet the command
-reports no error. 0.6 s after the load, none was lost. So wait
-briefly, click, then check for the result itself:
+When a script clicks at once after `goto`, the click sometimes never
+reaches the page (no pointer event), yet the command reports no error. So
+wait a second, click, then check for the result itself:
 
 ```
 await page.goto(url);

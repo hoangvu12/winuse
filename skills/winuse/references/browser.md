@@ -32,8 +32,8 @@ the user names a browser that is not running ("my Chrome") but another one
 is (Brave), say so and use the running one only if they agree.
 
 When it prints `route: its own CLI` and a `playbook:`, read that topic and
-drive pages with that CLI: no Browser Connection and no extension. Today
-that is Ask (`winuse skill browser-ask`), chosen when it is installed and no
+drive pages with that CLI: no Browser Connection and no extension. That
+is Ask (`winuse skill browser-ask`), chosen when it is installed and no
 other browser is named or pinned.
 
 In any other browser, always work in the user's own browser and profile,
@@ -103,9 +103,9 @@ the inspector, so run `winuse browser detach <window>` when done (the
 helper also closes it when it exits).
 
 Through the extension, the browser shows a "started debugging this
-browser" bar; it is expected, so never press its Cancel. Cancel only
-releases the tabs winuse was driving; the next command attaches again and
-the bar comes back. When the user turns winuse off with the winuse toolbar
+browser" bar; it is expected, so never press its Cancel. When the user
+presses it, your commands in that browser fail until they ask you to go on
+(topic `tabs`). When the user turns winuse off with the winuse toolbar
 icon, commands say so: stop and tell the user, and use `launch` or `clone`
 only when they ask.
 winuse never reaches that browser through the inspect toggle while its

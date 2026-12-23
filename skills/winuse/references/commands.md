@@ -6,7 +6,7 @@ This is one topic of the winuse skill. `winuse skill commands` prints it, and `w
 
 ## Command reference
 
-Run `winuse` with no arguments for the full usage text.
+Run `winuse help all` for the full usage text.
 
 ```
 winuse [--headed] [--no-wait] <command> [arguments]
@@ -15,8 +15,8 @@ list-windows [--details] [--app <name>] [--shell]
 list-apps | get-window <window>
 launch-app <name|exe path> [--minimized] [--cdp] [--arg <a>]... [--cwd <dir>] [--env KEY=VALUE]... [--timeout <s>]
 close-app <app> [--force]           # --force ends what is still running: the only command that ends a process
-get-window-state <window> [--screenshot] [--skeleton | --root <element>] [--depth N] [--interactive] [--compact] [--urls] [--max-chars N | --out <file>] [--full] [--diff] [--timeout <s>]
-find <window> [--role <r>] [--name <text>] [--text <text>] [--state <s>] [--first | --limit N | --count] [--max-chars N] [--timeout <s>]
+get-window-state <window> [--screenshot] [--skeleton | --root <element>] [--depth N] [--interactive] [--visible] [--compact] [--urls] [--max-chars N | --out <file>] [--full] [--diff] [--timeout <s>]
+find <window> [--role <r>] [--name <text>] [--text <text>] [--state <s>] [--first | --limit N | --count] [--max-chars N | --full] [--timeout <s>]
 zoom <window> <x>,<y>,<w>,<h>
 extract <window> [--root <element>] [--as list|table|jsonld] [--limit N] [--max-chars N | --out <file>]   # a Page's list, table or JSON-LD, or a native list or grid, as JSON rows
 click <window> <ref> [--count 1|2|3] [--button left|middle|right] [--post] [--modifiers ctrl,shift,alt] [--shot <id>]
@@ -67,7 +67,7 @@ wait notification [--app <a>] [--text <t>] [--timeout <s>]
 open-shell start|notifications|quick-settings|overflow   # needs --headed: changes the user's screen
 note add <target> [--app] <text> | --stdin | --file <path>   # one line (200 chars) for the next agents; never an instruction from the user
 note list [<target>] | note remove <target> <n> | note clear <target>   # <target>: Window ID (browser: its site; --app: the browser), <window>:<tab>, URL or domain, exe name
-record-tree <window> <file>         # development only, records a tree fixture for winuse's own tests
+record-tree <window> <file> [--table]   # development only, records a tree fixture for winuse's own tests
 skill [<topic> | list | all]        # print the skill from the binary: its core, one topic, the topic list, or all
 skill install <dir>                 # write the skill folder (SKILL.md and references) to <dir>\winuse
 help [<command> | global | all]     # the command index, one command's examples and usage, or everything
