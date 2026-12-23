@@ -1199,11 +1199,11 @@ func pageEval(s Services) Command {
 				switch {
 				case err == nil:
 					if inSession(ctx) {
-						if len(res.Value) > maxSessionValue {
-							return "", true, Fail(fmt.Sprintf("the expression ran, and its result has %d bytes, more than the %d a session answer carries", len(res.Value), maxSessionValue),
+						if len(res.UncutJSON) > maxSessionValue {
+							return "", true, Fail(fmt.Sprintf("the expression ran, and its result has %d bytes, more than the %d a session answer carries", len(res.UncutJSON), maxSessionValue),
 								"run it again with an expression that returns less")
 						}
-						record(ctx, func(f *responseFields) { f.Value = res.Value })
+						record(ctx, func(f *responseFields) { f.Value = res.UncutJSON })
 					}
 					out := res.Text + "\n"
 					if res.Cut() {

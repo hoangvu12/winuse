@@ -391,8 +391,6 @@ func (s Services) runHeadless(ctx context.Context, ref string, actor HeadlessAct
 		rect, shown = s.cursorTravel(ctx, actor, w, index, run.verb)
 	}
 	if stoppedBeforeAct(ctx, esc) {
-		// The user pressed Esc during the cursor's travel: stop before the
-		// pattern call.
 		return "", escStopBeforeActError()
 	}
 	// The identity re-check (identity.go). A pattern call is bound to its

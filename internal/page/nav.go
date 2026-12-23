@@ -495,9 +495,9 @@ const (
 
 // EvalResult is eval's printed value.
 type EvalResult struct {
-	Text  string          // the value: a string as is, anything else as compact JSON or its JS form
-	Total int             // its length in characters before the cut
-	Value json.RawMessage // the uncut value as JSON: null for undefined, a string for NaN, Infinity, -0 and a BigInt
+	Text      string // the value: a string as is, anything else as compact JSON or its JS form
+	Total     int    // its length in characters before the cut
+	UncutJSON json.RawMessage
 }
 
 // Cut reports whether the printed text was cut at EvalLimit.
@@ -610,7 +610,7 @@ func formatResult(r RemoteObject, limit int) EvalResult {
 	if len(value) == 0 {
 		value = json.RawMessage("null")
 	}
-	res := EvalResult{Text: text, Total: len(runes), Value: value}
+	res := EvalResult{Text: text, Total: len(runes), UncutJSON: value}
 	if len(runes) > limit {
 		res.Text = string(runes[:limit])
 	}
