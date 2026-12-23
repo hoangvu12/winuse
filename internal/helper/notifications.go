@@ -434,10 +434,10 @@ func (s Services) pressNotification(ctx context.Context, cmd string, n int, pick
 		esc = noopEscWatch{}
 	}
 	defer armPassive(esc)()
-	if esc.Stopped() {
+	fg := s.Foreground()
+	if stoppedBeforeAct(ctx, esc) {
 		return "", escStopBeforeActError()
 	}
-	fg := s.Foreground()
 	if _, err := clicker.HeadlessClick(ctx, target.Window, index); err != nil {
 		if errors.Is(err, uia.ErrNoClickRoute) || refusedBeforeCall(err) || errors.Is(err, uia.ErrStale) || errors.Is(err, uia.ErrNoState) {
 			return "", nothingSent(Fail(fmt.Sprintf("%s on notification %d: %v", cmd, n, err),

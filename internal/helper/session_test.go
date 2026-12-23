@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,17 +14,75 @@ import (
 )
 
 type countingEsc struct {
-	escFake
-	count atomic.Uint64
+	mu         sync.Mutex
+	scopes     int
+	waiting    int
+	pressed    bool
+	generation uint64
+	downs      uint64
 }
 
-func (e *countingEsc) PhysicalEscKeyDowns() uint64 { return e.count.Load() }
+func (e *countingEsc) Arm()           { e.enter() }
+func (e *countingEsc) ArmPassive()    { e.enter() }
+func (e *countingEsc) Disarm()        { e.leave() }
+func (e *countingEsc) DisarmPassive() { e.leave() }
+
+func (e *countingEsc) enter() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.scopes++
+}
+
+func (e *countingEsc) leave() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.scopes--
+	if e.scopes == 0 {
+		e.pressed = false
+	}
+}
+
+func (e *countingEsc) Stopped() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.pressed
+}
+
+func (e *countingEsc) BeginWait() uint64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.waiting++
+	return e.generation
+}
+
+func (e *countingEsc) EndWait() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.waiting--
+}
+
+func (e *countingEsc) StoppedSince(generation uint64) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.generation != generation
+}
+
+func (e *countingEsc) PhysicalEscKeyDowns() uint64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.downs
+}
 
 func (e *countingEsc) physicalPress() {
-	e.count.Add(1)
 	e.mu.Lock()
-	e.pressed = e.armed > 0
-	e.mu.Unlock()
+	defer e.mu.Unlock()
+	e.downs++
+	if e.scopes > 0 {
+		e.pressed = true
+	}
+	if e.scopes > 0 || e.waiting > 0 {
+		e.generation++
+	}
 }
 
 type sessionHelper struct {
@@ -137,5 +195,16 @@ func TestSessionFromAnotherHelperIsRefused(t *testing.T) {
 	}
 	if steps := restarted.spy.recorded(); slices.Contains(steps, "click") {
 		t.Errorf("the refused click ran: %v", steps)
+	}
+}
+
+func TestSessionNeedsAnEscStop(t *testing.T) {
+	h := &sessionHelper{Server: New("0.1.0", time.Hour, 5*time.Second, CommandsWith((&actionSpy{}).services()), discardLogger())}
+	resp := h.send("", protocol.SessionMarkCommand, nil)
+	if resp.OK || resp.Exit != 1 || !strings.Contains(resp.Err, "Esc stop") || !strings.Contains(resp.Hint, "without a session") {
+		t.Errorf("starting a session without an Esc stop = %+v, want a refusal that says how to go on", resp)
+	}
+	if resp := h.click(""); !resp.OK {
+		t.Errorf("a command outside a session = %+v, want it to run", resp)
 	}
 }

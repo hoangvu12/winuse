@@ -320,6 +320,9 @@ func (s Services) runWindowAction(ctx context.Context, ref string, act func(ctx 
 	if rerr := s.sameWindow(ctx, w.ID); rerr != nil {
 		return "", rerr // the identity re-check (identity.go)
 	}
+	if stoppedBeforeAct(ctx, s.Esc) {
+		return "", escStopBeforeActError()
+	}
 	out, e := act(ctx, w)
 	if s.Esc.Stopped() {
 		return "", escStopError()

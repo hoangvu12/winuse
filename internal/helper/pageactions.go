@@ -361,7 +361,7 @@ func (s Services) runPage(ctx context.Context, run pageRun) (string, *Error) {
 	if r, ok := s.pageScreenRect(ctx, w, o, aim.Rect); ok {
 		rect, shown = s.cursorTravelRect(ctx, w, r, label)
 	}
-	if esc.Stopped() {
+	if stoppedBeforeAct(ctx, esc) {
 		return "", escStopBeforeActError()
 	}
 	if run.act == nil {
@@ -832,7 +832,7 @@ func (s Services) runPageInput(ctx context.Context, w win.WindowInfo, o *page.Or
 		}
 	}
 	rect, shown := s.cursorTravelRect(ctx, w, p.target, p.label)
-	if esc.Stopped() {
+	if stoppedBeforeAct(ctx, esc) {
 		return "", escStopBeforeActError()
 	}
 	run := pageRun{noun: p.noun, participle: "sent", w: w, index: -1, origin: o}

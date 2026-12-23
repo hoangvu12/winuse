@@ -20,22 +20,23 @@ type physicalEscCounter interface{ PhysicalEscKeyDowns() uint64 }
 
 type sessionGate struct {
 	helperID string
-	keyDowns func() uint64
+	esc      physicalEscCounter
 }
 
 func newSessionGate(esc EscWatch) sessionGate {
-	g := sessionGate{helperID: rand.Text(), keyDowns: func() uint64 { return 0 }}
-	if counter, ok := esc.(physicalEscCounter); ok {
-		g.keyDowns = counter.PhysicalEscKeyDowns
-	}
-	return g
+	counter, _ := esc.(physicalEscCounter)
+	return sessionGate{helperID: rand.Text(), esc: counter}
 }
 
 func (g sessionGate) mark() string {
-	return g.helperID + ":" + strconv.FormatUint(g.keyDowns(), 10)
+	return g.helperID + ":" + strconv.FormatUint(g.esc.PhysicalEscKeyDowns(), 10)
 }
 
 func (g sessionGate) currentMark(context.Context, json.RawMessage) (string, *Error) {
+	if g.esc == nil {
+		return "", Fail("winuse could not start its Esc stop, so the user could not stop a session with the physical Escape key; no session was started",
+			"tell the user, and run the commands one at a time without a session; %LOCALAPPDATA%\\winuse\\helper.log says why the Esc stop is unavailable")
+	}
 	return g.mark(), nil
 }
 
@@ -43,7 +44,7 @@ func (g sessionGate) guard(cmd Command) Command {
 	return func(ctx context.Context, args json.RawMessage) (string, *Error) {
 		mark, _ := ctx.Value(sessionKey{}).(string)
 		switch {
-		case mark == "" || mark == g.mark():
+		case mark == "" || g.esc != nil && mark == g.mark():
 			return cmd(ctx, args)
 		case strings.HasPrefix(mark, g.helperID+":"):
 			return "", sessionStoppedError()

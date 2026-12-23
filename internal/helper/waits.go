@@ -111,6 +111,9 @@ func (s Services) runDesktopWait(ctx context.Context, a protocol.WaitArgs) (stri
 		esc = noopEscWatch{}
 	}
 	defer armPassive(esc)()
+	if stoppedBeforeAct(ctx, esc) {
+		return "", escStopBeforeActError()
+	}
 	kind := strings.ToLower(strings.TrimSpace(a.For))
 	if kind == protocol.WaitMS {
 		return s.waitPause(ctx, a, esc.Stopped)

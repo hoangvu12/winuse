@@ -34,7 +34,8 @@ Put `--json` before the command for one JSON line instead:
 `{"ok":false,"command":"click","out":"","error":{"code":"STALE_REF",...}}`.
 `error` carries the message, hint, a code, and the phrases above as
 `delivery` (`not_delivered`, `delivered_unverified`, `delivery_uncertain`)
-and `retry` (`safe` or `unsafe`). A Window State stays text in `out`. A
+and `retry` (`safe` or `unsafe`). Every failed Action has both; a usage error
+or a failed read may have neither. A Window State stays text in `out`. A
 Page `click` or `press-key` that succeeded adds `effect`: `navigated`,
 `changed`, `text` (only text changed), `none` or `unknown` (topic
 `browser`). `navigate`, `back`, `forward` and `reload` add

@@ -72,8 +72,10 @@ winuse.stdin.close()
   request only.
 - Write one line, then read one line. The answer has your `id`, the
   command's exit code as `exit`, and the fields `--json` prints: `ok`,
-  `command`, `out`, and on a failure `error` with `code`, `message`, `hint`,
-  `delivery` and `retry`. A failure does not end the session. A line that is
+  `command`, `out`, and on a failure `error` with `code` and `message`, a
+  `hint` when there is one, and `delivery` and `retry` when winuse knows them
+  (every failed Action has both; a usage error or a failed read may have
+  neither). A failure does not end the session. A line that is
   not a valid request gets an error answer too.
 - A command cannot read stdin in a session: `batch -`, `--stdin` and
   `--file -` are refused. Put the text in `args`.

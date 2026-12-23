@@ -161,8 +161,8 @@ func (s Services) pressShellAccelerator(ctx context.Context, taskbar win.WindowI
 	s.Esc.Arm()
 	defer s.Esc.Disarm()
 	markHeaded(ctx) // selfactivation.go: the foreground moves on purpose
-	if s.Esc.Stopped() {
-		return stopErrorFor(s.Esc)
+	if stoppedBeforeAct(ctx, s.Esc) {
+		return stopBeforeInputErrorFor(s.Esc)
 	}
 	if err := s.PressKeys(chord); err != nil {
 		return inputError(err)

@@ -378,3 +378,9 @@ func stopErrorFor(esc EscWatch) *Error {
 	}
 	return escStopError()
 }
+
+func stopBeforeInputErrorFor(esc EscWatch) *Error {
+	stop := stopErrorFor(esc)
+	stop.Delivery = protocol.DeliveryNotDelivered
+	return stop
+}

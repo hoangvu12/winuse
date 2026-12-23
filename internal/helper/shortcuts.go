@@ -148,6 +148,9 @@ func (s Services) pressShortcut(ctx context.Context, w win.WindowInfo, chord key
 		esc = noopEscWatch{}
 	}
 	defer armPassive(esc)()
+	if stoppedBeforeAct(ctx, esc) {
+		return "", escStopBeforeActError(), true
+	}
 	res, err := ai.InvokeAccelerator(ctx, w.ID, sc.ShownBy, shortcutExpandsMenus(w.Class))
 	if esc.Stopped() {
 		if res.Invoked {

@@ -121,6 +121,9 @@ func closeApp(s Services) Command {
 		}()
 
 		defer armPassive(s.Esc)()
+		if stoppedBeforeAct(ctx, s.Esc) {
+			return "", escStopBeforeActError()
+		}
 		var (
 			posted   int
 			firstErr error

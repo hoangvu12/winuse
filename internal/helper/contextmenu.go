@@ -431,6 +431,9 @@ func (s Services) closeAgentMenu(ctx context.Context, args json.RawMessage) stri
 	if w, rerr := resolveWindow(s, a.Window); rerr == nil && w.ID == lm.menu.ID {
 		return ""
 	}
+	if stoppedSinceArrival(ctx) {
+		return ""
+	}
 	s.Menus.forget(agent, lm.menu.ID)
 	if s.WindowOpen == nil || !s.WindowOpen(lm.menu.ID) {
 		return "" // closed already: an item was chosen, or Escape

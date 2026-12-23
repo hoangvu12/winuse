@@ -162,7 +162,7 @@ func (s Services) runKeyHeadless(ctx context.Context, w win.WindowInfo, run keyR
 	defer armPassive(esc)()
 
 	rect, shown := s.cursorTravelRect(ctx, w, run.target, run.label)
-	if esc.Stopped() {
+	if stoppedBeforeAct(ctx, esc) {
 		return "", escStopBeforeActError()
 	}
 	if rerr := s.sameWindow(ctx, w.ID); rerr != nil {

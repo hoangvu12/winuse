@@ -362,6 +362,9 @@ func (s Services) runAction(ctx context.Context, ref string, act func(ctx contex
 	if rerr := s.sameWindow(ctx, w.ID); rerr != nil {
 		return "", rerr
 	}
+	if stoppedBeforeAct(ctx, s.Esc) {
+		return "", stopBeforeInputErrorFor(s.Esc)
+	}
 	markHeaded(ctx) // selfactivation.go: this foreground is winuse's own doing
 	if err := s.Activate(w.ID); err != nil {
 		var modal *win.ModalDialogError

@@ -368,7 +368,7 @@ func (s Services) runPageWindow(ctx context.Context, ref string, run pageWindowR
 		target, _ := run.target(ctx, pw)
 		rect, shown = s.cursorTravelRect(ctx, pw.w, target, run.label)
 	}
-	if esc.Stopped() {
+	if stoppedBeforeAct(ctx, esc) {
 		return "", escStopBeforeActError()
 	}
 	rippled := false

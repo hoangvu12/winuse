@@ -39,6 +39,15 @@ script and the tool runs it.
    each request, so commands the CLI answers alone (`help`, `version`) and
    usage errors are refused too. Requests without a mark, which is every
    command outside a session, behave as in ADR 0007.
+
+   A press can also land while a request is running but has not acted yet: while
+   it waits for its turn, during the checks that follow, or between two tries of
+   a brief wait. So every request, in a session or not, remembers the press
+   count it arrived with, and each Action compares it right before its first
+   write. A request that arrives after the press is not affected.
+
+   A session does not start when the helper has no keyboard hook, because
+   nothing could then stop it. Single commands still run without one.
 5. **A session does not outlive its helper.** Nothing watches the keyboard
    while no helper runs, so a new helper refuses the old mark, with exit 1 and
    nothing sent, and the script must start a new session. For the same reason a
@@ -53,7 +62,7 @@ script and the tool runs it.
   start a new session, unless something else kept the helper running.
 - The user's own mouse or keys during a Headed Action stop that Action (ADR
   0014), not the session.
-- A request that already passed the check when Esc is pressed is stopped by its
-  own checkpoints (ADR 0007), as outside a session.
+- A press after an Action's first write is caught by that Action's own
+  checkpoints (ADR 0007), as outside a session.
 - The Agent is found by walking up the parent processes, so a script is an Agent
   of its own, apart from the Harness that started it. `WINUSE_AGENT` joins them.

@@ -229,8 +229,8 @@ func launchApp(s Services, store *apps.StoreSource) Command {
 		// The checkpoint before the App starts: a stop during the name
 		// resolution (the catalog sources can take a second or two) must
 		// not start anything.
-		if esc.Stopped() {
-			return "", escStopError()
+		if stoppedBeforeAct(ctx, esc) {
+			return "", escStopBeforeActError()
 		}
 		budget := launchPoll(ctx)
 		deadline := time.Now().Add(budget)

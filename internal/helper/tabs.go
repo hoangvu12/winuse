@@ -455,7 +455,7 @@ func (s Services) tabHeadless(ctx context.Context, tw tabWindow, tab *page.Tab, 
 	}
 	defer armPassive(esc)()
 	rect, shown := s.tabCursor(ctx, tw, tab, verb)
-	if esc.Stopped() {
+	if stoppedBeforeAct(ctx, esc) {
 		return "", escStopBeforeActError()
 	}
 	out, e, delivered := act(ctx)
