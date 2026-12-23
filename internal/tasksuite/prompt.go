@@ -21,8 +21,8 @@ apps really end up in the required state.
 - Do the task through the apps' UIs. The shell may start the apps the
   task needs (the commands it gives you, or an app's own launch
   command); everything else — creating, editing, moving, renaming or
-  deleting the task's files — must happen through the apps, never
-  through the shell or code you write.
+  deleting the task's files — must happen through the apps' UIs, never
+  by a command or code that touches the files directly.
 - The machine is yours while you work: nobody else is using the screen.
   If you cannot finish after reasonable retries, stop and report exactly
   what you tried and what failed.

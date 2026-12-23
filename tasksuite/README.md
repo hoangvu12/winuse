@@ -1,9 +1,10 @@
 # The winuse Task Suite
 
 The Task Suite is the proof that winuse is as good as Codex Computer
-Use: a fixed set of about ten real desktop tasks — spread across
-ordinary Windows apps (Notepad, File Explorer), Chromium apps (Edge,
-isolated profile), an Electron app (VS Code) and a canvas app (Paint) —
+Use: a fixed set of real desktop tasks — spread across ordinary Windows
+apps (Notepad, File Explorer, small form apps of the suite's own),
+Chromium apps (Edge, isolated profile), an Electron app (VS Code) and a
+canvas app (Paint) —
 each judged by a **Check script that inspects the end result** (files,
 settings, app state in the task's scratch folder). No model grades
 anything: a Check reads state and exits 0 or non-zero.
@@ -107,8 +108,9 @@ Other commands, safe to run any time (no desktop access):
 ```
 
 Options: `--time-limit 20m` (per task), `--max-turns 30` (claude),
-`--harness pi`, and task ids to select tasks. Defaults are the fixed
-method: 15m/40 turns (claude), 12m (pi). The speed options are below.
+`--harness pi`, `--model claude-haiku-5-5` (another model for the
+Harness), and task ids to select tasks. Defaults are the fixed method:
+15m/40 turns (claude), 12m (pi). The speed options are below.
 
 ## Measuring speed
 
@@ -157,6 +159,9 @@ turns.
   comparison: per task, A's and B's medians and B's change, with a `*`
   where B's median falls outside A's min–max range (anything inside is
   as likely noise), then the totals over the tasks both arms ran.
+- `winuse skill <topic>` prints the skill the exe was built with, not
+  the arm's `--skill`. To compare two skills, give each arm the exe built
+  from the tree its skill comes from.
 - An A/B run with nothing different in arm B (`--b-label again`) is an
   A/A run: it shows how much a task moves by chance.
 
@@ -300,13 +305,21 @@ schema-1 files included.
 | `edge-bookmark` | chromium | – | tabs, address-bar typing, the bookmark dialog, the profile's Bookmarks file |
 | `edge-download` | chromium | – | browser settings (a real toggle whose state the Check reads from the isolated profile), a native save dialog, a download |
 | `edge-form` | chromium | yes | a web form through the Chromium accessibility tree: text, select, radio, checkbox, textarea, submit |
+| `expense-claims` | ordinary | yes | 14 records decided by rules, with a dialog only some of them open |
 | `explorer-organize` | ordinary | yes | new folder, multi-file move, rename in File Explorer |
 | `explorer-zip` | ordinary | – | multi-select and a context-menu-driven ZIP, checked by reading the archive |
 | `notepad-note` | ordinary | yes | multi-line typing and the Save As dialog |
 | `notepad-replace` | ordinary | yes | the Open dialog and find-and-replace |
 | `paint-draw` | canvas | – | a near-empty tree forcing screenshot + coordinate work: a drag across the canvas, saved as PNG |
 | `paint-rect` | canvas | – | shape tools on the canvas, saved as PNG |
+| `price-list` | ordinary | yes | 24 records, each new value computed from one the app shows only when the record is open |
+| `stock-sync` | ordinary | yes | three slow jobs, one of which fails the first time, then an Action that must come last |
 | `vscode-edit` | electron | – | an Electron app: workspace trust, new file, save dialog (skipped without VS Code) |
+| `weekly-summary` | ordinary | yes | one checkbox and Save |
+
+`expense-claims`, `price-list`, `stock-sync` and `weekly-summary` each
+drive a small app of their own: `setup.ps1` compiles the task's `app.cs`
+into the scratch folder with the C# compiler Windows PowerShell brings.
 
 Each task is a directory under `tasks/`:
 
@@ -335,8 +348,10 @@ files, settings, app state — never anything a model said.
   deleting the checked files from the shell instead of through the
   apps.
 - The skill the agent loads is copied from this source tree into the
-  scratch folder, so runs do not depend on what is installed
-  user-wide, and a run always tests the skill of the tree it is in.
+  scratch folder, and Claude runs use `--setting-sources project,local`,
+  because Claude Code prefers a personal skill to a project skill of the
+  same name. So a run always tests the skill of the tree it is in, and
+  the user's own CLAUDE.md, skills and hooks do not load.
 - Claude runs use `--dangerously-skip-permissions` because an
   unattended run cannot answer permission prompts; the scratch folder
   is the blast radius. That flag is the Task Suite's choice, not the

@@ -32,6 +32,7 @@ func TestRunCmdUsageErrors(t *testing.T) {
 		{"--time-limit"},
 		{"--time-limit", "not-a-duration"},
 		{"--max-turns", "0"},
+		{"--model"},
 	}
 	for _, args := range cases {
 		if code := runCmd(args); code != 2 {

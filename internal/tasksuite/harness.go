@@ -92,6 +92,9 @@ func harnessFlags(spec HarnessSpec) []string {
 			"-p", // headless: run the prompt (read from stdin) and exit
 			"--model", spec.ModelID,
 			"--max-turns", strconv.Itoa(spec.MaxTurns),
+			// Claude Code prefers a personal skill to a project skill of the
+			// same name, so an installed winuse skill would replace the arm's.
+			"--setting-sources", "project,local",
 			// One JSON event per line, the result (num_turns, usage, cost)
 			// last: a run killed at its time limit still leaves the turns
 			// and tokens it used. stream-json needs --verbose.

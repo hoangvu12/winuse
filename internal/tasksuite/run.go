@@ -26,6 +26,7 @@ type RunOptions struct {
 	TaskIDs   []string      // run only these task IDs (all tasks otherwise)
 	TimeLimit time.Duration // overrides every task's limit when > 0
 	MaxTurns  int           // overrides the claude turn limit when > 0
+	Model     string        // overrides the Harness's model when set
 	RepoRoot  string        // the winuse repository root; found from the cwd when empty
 	RunRoot   string        // the run directory; %TEMP%\winuse-tasks-<stamp> when empty
 	Out       io.Writer     // progress output; os.Stdout when nil
@@ -130,6 +131,9 @@ func Run(opts RunOptions) error {
 	}
 	if opts.MaxTurns > 0 {
 		spec.MaxTurns = opts.MaxTurns
+	}
+	if opts.Model != "" {
+		spec.ModelID = opts.Model
 	}
 	out := opts.Out
 	if out == nil {

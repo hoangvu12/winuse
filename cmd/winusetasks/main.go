@@ -43,6 +43,8 @@ run options:
                              pi: the text-only subset, glm-5.3
   --time-limit <duration>    per-task wall-clock limit (default: 15m claude, 12m pi)
   --max-turns <n>            claude only (default 40)
+  --model <id>               the Harness's model instead of its default,
+                             e.g. claude-haiku-5-5
   --repeats <n>              runs per task (and per arm); the summary gives
                              medians and ranges (default 1)
   --winuse <exe|tree>        the winuse the run measures: a winuse.exe (copied
@@ -253,6 +255,13 @@ func runCmd(args []string) int {
 				return 2
 			}
 			opts.Repeats = n
+		case "--model":
+			v, ok := need("model")
+			if !ok || strings.TrimSpace(v) == "" {
+				fmt.Fprintf(os.Stderr, "winusetasks: --model needs a model id\n\n%s", usage)
+				return 2
+			}
+			opts.Model = v
 		case "--winuse", "--skill", "--label", "--b-winuse", "--b-skill", "--b-label":
 			v, ok := need(a)
 			if !ok || strings.TrimSpace(v) == "" {

@@ -148,7 +148,7 @@ func TestResolveHarnessClaudeExe(t *testing.T) {
 		t.Errorf("argv[0] = %q", inv.Argv[0])
 	}
 	joined := strings.Join(inv.Argv, " ")
-	for _, want := range []string{"-p", "--model claude-opus-5-5", "--max-turns 40", "--output-format stream-json --verbose", "--dangerously-skip-permissions"} {
+	for _, want := range []string{"-p", "--model claude-opus-5-5", "--max-turns 40", "--setting-sources project,local", "--output-format stream-json --verbose", "--dangerously-skip-permissions"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("claude argv missing %q: %v", want, inv.Argv)
 		}
