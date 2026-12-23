@@ -26,7 +26,7 @@ script and the tool runs it.
    nothing else; diagnostics go to stderr. A command that would read stdin is
    refused, because stdin carries the requests.
 3. **One pipe connection per request stays.** On the development laptop,
-   100 calls of `list-displays` had a median of 1.4 ms in a session and 44 ms as
+   100 calls of `list-displays` had a median of 0.7 ms in a session and 24 ms as
    one process per call. The session's own check of the helper is a full
    connection, identity check included, and costs under 1 ms, so a held
    connection would save nothing a user notices.
